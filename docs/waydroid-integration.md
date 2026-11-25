@@ -439,3 +439,12 @@ list** (1 app, against 15 once ready). `getAppsInfo` answers as soon as
 `waydroidplatform` is registered, which happens before the package manager has
 finished. Fix: `ListApps` waits for `Ready` while `running && !ready`
 (docs/api.md).
+
+### GPU info (2026-11-25, same machine)
+
+| Check | Result |
+|---|---|
+| Session discovered `frozen` after a daemon restart | ✅ `gpu*` stay empty and the container is not thawed |
+| First `running && Ready` | ✅ Fetched once: `gpu=software`, `gpu_egl=angle`, `gpu_vulkan=pastel` (one `GPU:` journal line) |
+| Freeze → thaw in the same session | ✅ Values kept, no second fetch |
+| `stop` then `start` | ✅ Cleared while stopped, fetched again for the new session |
