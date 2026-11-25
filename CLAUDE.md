@@ -1,0 +1,53 @@
+# zx-player
+
+A BlueStacks-style Android app manager for Linux. **Not an emulator.** It is a
+product layer on top of Waydroid (LXC Android container), with a backend
+abstraction so Redroid can be added later.
+
+## Layout
+
+- `daemon/`: Rust (tokio + zbus) user service. It wraps Waydroid and exposes
+  our own D-Bus API on the session bus. It contains the `Backend` trait and the
+  Waydroid backend.
+- `frontend/`: Qt6/QML (C++). It talks **only** to our daemon, never to
+  Waydroid directly.
+- `docs/waydroid-integration.md`: every Waydroid interface we rely on, with
+  `file:line` refs into `refs/waydroid`. Update it when we start depending on
+  something new.
+- `docs/api.md`: our D-Bus API (the contract between daemon and frontend).
+- `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
+  gitignored**. Read them before designing anything that touches Waydroid.
+  Don't guess its interfaces.
+
+## Identifiers and privacy
+
+- D-Bus name `io.github.Azalea224.ZxPlayer`, object `/io/github/Azalea224/ZxPlayer`,
+  interface `io.github.Azalea224.ZxPlayer.Manager1`, errors
+  `io.github.Azalea224.ZxPlayer.Error.*`.
+- **Never put the maintainer's real name, surname or personal domain in code,
+  docs, commit messages or config.** Use `Azalea224` / `io.github.Azalea224`
+  for any identifier that needs an owner.
+
+## Licensing
+
+- Waydroid and waydroid_script are GPL-3.0. **Never vendor or copy code from
+  `refs/`** without asking first. Recording interface facts (bus names,
+  signatures, CLI syntax, paths, binder transaction codes) is fine. Copying
+  implementation is not.
+
+## Conventions
+
+- Small, conventional commits: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`,
+  `test:`. **Never push.** The maintainer handles remotes and history rewrites.
+- Shell snippets in docs and instructions are written for **fish**. Use `eza`,
+  not `ls`.
+- Daemon design rules (rationale in the integration doc §6):
+  - Never D-Bus-activate `id.waydro.Container` as a side effect. Call
+    `NameHasOwner` first and use `no_autostart` on proxy methods.
+  - The Waydroid session runs as the transient user unit
+    `zx-waydroid-session.service`, never as a child of the daemon.
+  - Session paths (icons, `.desktop` files) come from the `GetSession()` dict,
+    not the daemon's own environment.
+  - Every `waydroid` CLI call has a timeout, runs in its own process group and
+    is killed on timeout. Waydroid exits 0 on most errors, so parse the log
+    lines.
