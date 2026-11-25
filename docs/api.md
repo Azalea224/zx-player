@@ -8,9 +8,9 @@ Status: **approved with changes (2026-11-25)**. The design rationale is in
 | | |
 |---|---|
 | Bus | **session bus** (the daemon runs as `systemd --user` unit, part of `graphical-session.target`) |
-| Well-known name | `dev.example.ZxPlayer` |
-| Object | `/dev/example/ZxPlayer` |
-| Interface | `dev.example.ZxPlayer.Manager1` (versioned. A breaking change means `Manager2`, served alongside) |
+| Well-known name | `io.github.Azalea224.ZxPlayer` |
+| Object | `/io/github/Azalea224/ZxPlayer` |
+| Interface | `io.github.Azalea224.ZxPlayer.Manager1` (versioned. A breaking change means `Manager2`, served alongside) |
 | Standard ifaces | `org.freedesktop.DBus.Properties` (with `PropertiesChanged`), `Introspectable`, `Peer` |
 
 The frontend talks **only** to this interface. It never sees Waydroid names or
@@ -60,7 +60,7 @@ must treat every state as possibly externally entered.
 ## Methods
 
 The **M1** column marks what the scaffold implements. Every other method exists
-in the interface and returns `dev.example.ZxPlayer.Error.NotSupported` until
+in the interface and returns `io.github.Azalea224.ZxPlayer.Error.NotSupported` until
 it is implemented.
 
 | Method | Signature | M1 | Semantics |
@@ -86,7 +86,7 @@ it is implemented.
 
 ## Errors
 
-All in the `dev.example.ZxPlayer.Error.*` namespace. The message is
+All in the `io.github.Azalea224.ZxPlayer.Error.*` namespace. The message is
 human-readable.
 
 | Name | When |
@@ -166,7 +166,7 @@ interface above, with no backend logic.
 
 | Question | Decision |
 |---|---|
-| Bus name | `dev.example.ZxPlayer`, object `/dev/example/ZxPlayer`, iface `dev.example.ZxPlayer.Manager1` |
+| Bus name | `io.github.Azalea224.ZxPlayer`, object `/io/github/Azalea224/ZxPlayer`, iface `io.github.Azalea224.ZxPlayer.Manager1` |
 | Apps/props transport in M1 | `waydroid` CLI. libgbinder possibly later |
 | External sessions | Adopted. `Stop` stops them too |
 | Install API | `InstallApk(s path)` now, `InstallApkFd(h)` later |
