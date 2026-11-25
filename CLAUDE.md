@@ -1,5 +1,7 @@
 # zx-player
 
+Read docs/STATUS.md first.
+
 A BlueStacks-style Android app manager for Linux. **Not an emulator.** It is a
 product layer on top of Waydroid (LXC Android container), with a backend
 abstraction so Redroid can be added later.
