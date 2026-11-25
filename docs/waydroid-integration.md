@@ -371,3 +371,25 @@ different `XDG_DATA_HOME`.
     trait therefore talks in generic terms (`start`, `stop`, `status`,
     `list_apps`) with optional capabilities (`freeze`), not in Waydroid's
     session/container split.
+
+---
+
+## 7. Verified on hardware
+
+### Milestone 1 (2026-11-25)
+
+Arch Linux, Hyprland, Nvidia GPU, Waydroid 1.6.3. Driven with `zxctl`:
+
+| Check | Result |
+|---|---|
+| `status` while Waydroid is stopped | ✅ Reported `stopped` **without** starting `waydroid-container.service` (§6.4 activation guard works) |
+| `start` | ✅ Session ran as transient unit `zx-waydroid-session.service`; state went `starting → running` |
+| `Ready` | ✅ Flipped to `true` about **1 min** after `running` |
+| `apps` | ✅ Full list once ready |
+| `stop` | ✅ Session unit and container went down; state `stopped` |
+
+**Finding:** `waydroid app list` before boot completes returns a **partial
+list** (1 app, against 15 once ready). `getAppsInfo` answers as soon as
+`waydroidplatform` is registered, which happens before the package manager has
+finished. Fix: `ListApps` waits for `Ready` while `running && !ready`
+(docs/api.md).
