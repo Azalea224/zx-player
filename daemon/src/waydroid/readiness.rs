@@ -22,46 +22,45 @@ use tokio::time::sleep;
 use tracing::{debug, info};
 
 use super::cli;
-use crate::backend::{State, Status};
+use crate::backend::{Error, State, Status};
 
 pub const SESSION_PID: &str = "session_pid";
 pub const SESSION_START_USEC: &str = "session_start_usec";
 pub const XDG_DATA_HOME: &str = "xdg_data_home";
 
-/// Asks Android whether boot completed. Implementations may thaw a frozen
-/// container, so the poller only calls this while `running`.
+/// Reads a runtime Android property. Implementations may thaw a frozen
+/// container (prop.py:11-20), so callers only use it while `running`.
 #[async_trait]
-pub trait BootProbe: Send + Sync + 'static {
-    async fn boot_completed(&self, st: &Status) -> bool;
+pub trait PropReader: Send + Sync + 'static {
+    async fn get_prop(&self, st: &Status, key: &str) -> Result<String, Error>;
 }
 
-/// `waydroid prop get sys.boot_completed`, 3 s timeout, process group killed on timeout.
-pub struct CliBootProbe {
+/// `waydroid prop get <key>` with the session's XDG_DATA_HOME, a timeout, and
+/// the process group killed on timeout.
+pub struct CliProps {
     pub waydroid: PathBuf,
     pub timeout: Duration,
 }
 
 #[async_trait]
-impl BootProbe for CliBootProbe {
-    async fn boot_completed(&self, st: &Status) -> bool {
+impl PropReader for CliProps {
+    async fn get_prop(&self, st: &Status, key: &str) -> Result<String, Error> {
         let env: Vec<(&str, &str)> = st
             .details
             .get(XDG_DATA_HOME)
             .map(|d| vec![("XDG_DATA_HOME", d.as_str())])
             .unwrap_or_default();
-        match cli::run(
-            &self.waydroid,
-            &["prop", "get", "sys.boot_completed"],
-            &env,
-            self.timeout,
-        )
-        .await
-        {
-            Ok(out) => cli::prop_value(&out) == "1",
-            Err(e) => {
-                debug!("ready poll: {e}");
-                false
-            }
+        let out = cli::run(&self.waydroid, &["prop", "get", key], &env, self.timeout).await?;
+        Ok(cli::prop_value(&out))
+    }
+}
+
+async fn boot_completed(props: &dyn PropReader, st: &Status) -> bool {
+    match props.get_prop(st, "sys.boot_completed").await {
+        Ok(v) => v == "1",
+        Err(e) => {
+            debug!("ready poll: {e}");
+            false
         }
     }
 }
@@ -118,7 +117,7 @@ fn mark_ready(tx: &watch::Sender<Status>, key: &Option<String>, why: &str) {
 /// in the applications dir).
 pub async fn run(
     tx: watch::Sender<Status>,
-    probe: impl BootProbe,
+    props: Arc<dyn PropReader>,
     kick: Arc<Notify>,
     poll_interval: Duration,
 ) {
@@ -141,7 +140,7 @@ pub async fn run(
         }
 
         if st.state == State::Running && !st.ready {
-            if probe.boot_completed(&st).await {
+            if boot_completed(props.as_ref(), &st).await {
                 mark_ready(&tx, &key, "sys.boot_completed=1");
                 continue;
             }
@@ -195,10 +194,16 @@ mod tests {
     }
 
     #[async_trait]
-    impl BootProbe for FakeProbe {
-        async fn boot_completed(&self, _st: &Status) -> bool {
+    impl PropReader for FakeProbe {
+        async fn get_prop(&self, _st: &Status, key: &str) -> Result<String, Error> {
+            assert_eq!(key, "sys.boot_completed");
             self.calls.fetch_add(1, Ordering::SeqCst);
-            self.booted.load(Ordering::SeqCst)
+            Ok(if self.booted.load(Ordering::SeqCst) {
+                "1"
+            } else {
+                "0"
+            }
+            .into())
         }
     }
 
@@ -236,7 +241,7 @@ mod tests {
     fn spawn(st: Status, probe: FakeProbe) -> (watch::Sender<Status>, Arc<Notify>) {
         let (tx, _) = watch::channel(st);
         let kick = Arc::new(Notify::new());
-        tokio::spawn(run(tx.clone(), probe, kick.clone(), TICK));
+        tokio::spawn(run(tx.clone(), Arc::new(probe), kick.clone(), TICK));
         (tx, kick)
     }
 

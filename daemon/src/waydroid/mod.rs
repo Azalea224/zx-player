@@ -28,7 +28,9 @@ use zbus::Connection;
 
 use crate::backend::{AppInfo, Backend, Error, Result, State, Status};
 use proxies::*;
-use readiness::{proc_start_usec, session_key, CliBootProbe, SESSION_PID, SESSION_START_USEC};
+use readiness::{
+    proc_start_usec, session_key, CliProps, PropReader, SESSION_PID, SESSION_START_USEC,
+};
 
 pub const SESSION_UNIT: &str = "zx-waydroid-session.service";
 
@@ -123,13 +125,13 @@ impl WaydroidBackend {
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
         if let Some(waydroid) = inner.waydroid.clone() {
-            let probe = CliBootProbe {
+            let props: Arc<dyn PropReader> = Arc::new(CliProps {
                 waydroid,
                 timeout: READY_POLL_TIMEOUT,
-            };
+            });
             tokio::spawn(readiness::run(
                 inner.tx.clone(),
-                probe,
+                props,
                 inner.ready_kick.clone(),
                 POLL_INTERVAL,
             ));
