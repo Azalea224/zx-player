@@ -51,3 +51,21 @@ abstraction so Redroid can be added later.
   - Every `waydroid` CLI call has a timeout, runs in its own process group and
     is killed on timeout. Waydroid exits 0 on most errors, so parse the log
     lines.
+
+## Daemon: build, test, run (fish)
+
+```fish
+cd daemon
+cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --check
+
+./target/debug/zx-playerd &                 # RUST_LOG=debug for more
+./target/debug/zxctl status                 # also: start | stop | apps [--json]
+busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
+journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log
+```
+
+- Unit tests cover CLI output parsing (`src/waydroid/cli.rs`). Anything that
+  needs a live Waydroid can only be checked by hand with `zxctl`.
+- Verify each commit builds from a clean export (`git archive`) with its own
+  `CARGO_TARGET_DIR`. A shared target dir gives false results because archive
+  mtimes defeat Cargo's fingerprinting.
