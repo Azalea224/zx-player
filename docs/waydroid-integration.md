@@ -350,17 +350,42 @@ different `XDG_DATA_HOME`.
      `Failed to access IPlatform service`, `Waydroid is not initialized`,
      `Failed to uninstall package`.
 
-9. **Readiness ≠ running.** `Ready` = `waydroid prop get sys.boot_completed`
-   prints `1`.
-   * A single poller task, so polls never overlap. Each poll has a 3 s timeout
-     and the process group is killed on timeout.
-   * Poll **only while the state is `running`**, never while `frozen`: `prop get`
-     would thaw and re-freeze it (§3). `Ready` drops on any transition out of
-     `running` except `frozen`, where it is kept as last known.
-   * Extra signal: on user unlock the session rewrites every
-     `waydroid.*.desktop` file (`user_manager.py:143-150`). An inotify burst on
-     `<xdg_data_home>/applications` while `running && !ready` triggers an
-     immediate poll.
+9. **Readiness ≠ running.** `Ready` means Android finished booting and the
+   user is unlocked. **`frozen` is the normal idle state, not an edge case:**
+   Android asks to suspend whenever no app window is open, and with the default
+   `suspend_action=freeze` Waydroid freezes the container (§2.4). So a daemon
+   that starts or restarts while a session exists will usually find it `frozen`,
+   with no last-known `Ready` and no safe way to ask Android (`prop get` would
+   thaw it, §3). One task owns `Ready` (`daemon/src/waydroid/readiness.rs`):
+
+   * **Inference, once per session, without touching Android.** It runs when a
+     session is first seen `running` or `frozen` with `Ready` unknown: at daemon
+     startup, on adopting an external session, or after our own start. If any
+     `<xdg_data_home>/applications/waydroid.*.desktop` has an mtime **after the
+     session start**, then `Ready = true`. The session rewrites all of them when
+     Android reports user unlock (`user_manager.py:133-150`), which happens after
+     boot. The session start is the `ActiveEnterTimestamp` of
+     `zx-waydroid-session.service` when the session is ours, or the start time
+     of the session pid (`GetSession()["pid"]`) from `/proc/<pid>/stat` field 22
+     plus `btime` for an adopted session. No evidence (no files, files older than
+     the session, or unknown start) means `Ready = false`.
+   * **Polling** `waydroid prop get sys.boot_completed` == `1` whenever
+     `running && !ready`, whatever caused that state: discovery, adoption,
+     `frozen → running`, or the ext reboot/upgrade edges. It is driven by the
+     status watch channel, not by `Start`. It is a single task, so polls never
+     overlap. Each poll has a 3 s timeout and its process group is killed on
+     timeout. It **never polls while `frozen`**.
+   * **Inotify hint:** a burst of changes to `waydroid.*.desktop` triggers an
+     immediate poll. `Notify` coalesces the burst into one poll, and it is
+     ignored while `frozen`.
+   * **Lifetime:** `Ready` survives `running ↔ frozen` within one session
+     (session pid + start time). It drops when the state leaves
+     `running`/`frozen` or the session changes.
+   * **Known limit:** inference runs only once per session. After an Android
+     reboot or upgrade (same session, old `.desktop` mtimes) `Ready` comes back
+     only through polling. However, if the *daemon* restarts while Android is
+     rebooting inside a session that had already unlocked once, the
+     inference sees the old unlock and reports `Ready` early.
 
 10. **App list fallback (later):** when the session is down, list apps from the
    `.desktop` files (launcher apps only, last-known state) and flag them as
@@ -387,6 +412,16 @@ Arch Linux, Hyprland, Nvidia GPU, Waydroid 1.6.3. Driven with `zxctl`:
 | `Ready` | ✅ Flipped to `true` about **1 min** after `running` |
 | `apps` | ✅ Full list once ready |
 | `stop` | ✅ Session unit and container went down; state `stopped` |
+
+### Install, activation, Ready (2026-11-25, same machine)
+
+| Check | Result |
+|---|---|
+| D-Bus activation | ✅ `zxctl status` starts `zx-playerd` on demand |
+| `install.fish` install / reinstall / `--uninstall` | ✅ Reinstall restarts the daemon and the session keeps running. Uninstall leaves the session alone and removes both files and both binaries |
+| `ListApps` waiting for `Ready` | ✅ 15 apps every time |
+| Boot times | Warm boot ≈ 10 s (`stop` + `start` + `apps` = 11 s). First boot after `waydroid init` ≈ 1 min. The 60 s `ListApps` wait stays the default |
+| `Ready` after daemon restart | ❌ → fixed. The session was `frozen` (Android auto-suspend, no windows), so the new daemon had no last-known `Ready` and couldn't poll. Fixed by the inference in §6.9 |
 
 **Finding:** `waydroid app list` before boot completes returns a **partial
 list** (1 app, against 15 once ready). `getAppsInfo` answers as soon as

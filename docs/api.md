@@ -22,7 +22,7 @@ paths, except icon file paths, which are plain files.
 |---|---|---|
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
-| `Ready` | `b` | Android has finished booting and app calls will succeed. Only meaningful in `running` / `frozen`. |
+| `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
 | `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `props`, `launch`. The frontend hides UI for anything missing. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 
