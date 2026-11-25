@@ -47,8 +47,19 @@ through zbus.
   (`dbus/id.waydro.Container.conf:5-11`).
 * D-Bus activation goes through systemd: `waydroid-container.service`
   (`dbus/id.waydro.Container.service:1-5`, `systemd/waydroid-container.service:1-10`).
-  **Any method call auto-starts the container service.** That is not the same
-  as starting the LXC container.
+  **Any method call auto-starts the root container service.** That is not the
+  same as starting the LXC container. **Our daemon must never call it blindly:**
+  check `org.freedesktop.DBus.NameHasOwner("id.waydro.Container")` first and
+  report `stopped` if it is not owned. Use `ListActivatableNames` (does it
+  contain `id.waydro.Container`?) to tell "installed but not running" apart from
+  "not installed" (→ `unavailable`).
+* Errors: methods raise plain Python exceptions, which dbus-python maps to the
+  D-Bus error name `org.freedesktop.DBus.Python.<ExceptionClass>` with the
+  traceback as the message. Waydroid's own client matches that prefix and takes
+  the message's last line (`session_manager.py:101-102`). Not-initialized
+  appears as `org.freedesktop.DBus.Python.RuntimeError` with
+  `Waydroid is not initialized` on the last line (`container_manager.py:46,53,60`).
+  We map that to our `NotInitialized` error.
 * The name is claimed at `tools/actions/container_manager.py:122` with
   `do_not_queue`. A second instance logs "already running" and returns (`:123-125`).
 
@@ -129,6 +140,26 @@ listening (`session_manager.py:97-105`), or **1** for env errors (`:63,67`).
   already does. See the readiness heuristics in §6.
 * No app or prop operations (see §4).
 
+### 2.4 Container state changes that Waydroid makes on its own
+
+The root container service registers the binder service `waydroidhardware`
+(`tools/interfaces/IHardware.py:8,71`), started per session at
+`container_manager.py:219`. Android calls into it, which means the **container
+state can change without any of our calls**:
+
+| Android calls | Waydroid does | Ref | Our edge |
+|---|---|---|---|
+| `suspend` (txn 3) | `suspend_action == "stop"` → `session_manager.stop()`; otherwise (default `freeze`, `config/__init__.py:41`) → `container_manager.freeze()` | `services/hardware_manager.py:22-27` | `running → frozen` or `running → stopped` |
+| `reboot` (txn 4) | `lxc.stop` + `lxc.start` | `:29-31` | `running → starting → running` (and `Ready` drops) |
+| `shutdownRequest` (txn 7) | waits ≤ 30 s for LXC STOPPED, then restarts it (reboot) or calls `container_manager.stop()` | `:43-59` | `running → stopped` |
+| `upgrade` (txn 5/6) | stop LXC, replace images, restart | `:33-41` | `running → starting → running` |
+
+So the backend must treat `frozen` and `stopped` as states it *observes*, not
+only ones it causes. Waydroid's own CLI unfreezes before app operations
+(`app_manager.py:20-21,66`) and re-freezes afterwards only for
+install/remove/list and props (`:35-36,57-58,113-114`, `prop.py:19-20,35-36`).
+`launch` leaves the container running.
+
 ---
 
 ## 3. CLI commands
@@ -155,11 +186,11 @@ Entry point dispatch: `tools/__init__.py:57-144`. Argument definitions:
 | `waydroid session stop` | no | `session_manager.py:118-122` | Calls `SessionManager.Stop`. If that fails it falls back to `ContainerManager.Stop(true)`. |
 | `waydroid container start\|stop\|restart\|freeze\|unfreeze` | **yes** (`__init__.py:74-75`) | `__init__.py:74-88` | `container start` *is the system service* (blocks). The others are local lxc calls. Use D-Bus `Stop/Freeze/Unfreeze` instead (no root needed). |
 | `waydroid app list` | no | `app_manager.py:92-116` | Output per app: `Name: <n>\npackageName: <p>\ncategories:\n\t<cat>…` (`:105-109`). It drops `action`, `launchIntent` and `component*` fields. Unfreezes, then refreezes if frozen. On no session it prints `[..] WayDroid session is stopped`, exit 0. |
-| `waydroid app install <apk>` | no | `app_manager.py:14-38` | Copies to the **fixed path** `~/.local/share/waydroid/data/waydroid_tmp/base.apk`, then `IPlatform.installApp("/data/waydroid_tmp/base.apk")`, then deletes it (`:23-33`). **Concurrent installs race on that file, so the daemon must serialize them.** The result code of `installApp` is not checked. |
+| `waydroid app install <apk>` | no | `app_manager.py:14-38` | Copies to the **fixed path** `<waydroid_data>/waydroid_tmp/base.apk`, where `waydroid_data` is computed **from the CLI process's own `XDG_DATA_HOME`** (`app_manager.py:23`, `config/__init__.py:63,71-72`), not from the session. If our env differs from the session's, the APK lands outside the bind-mounted `/data` and the install silently fails. Then `IPlatform.installApp("/data/waydroid_tmp/base.apk")`, then deletes it (`:23-33`). **Concurrent installs race on that file, so the daemon must serialize them.** The result code of `installApp` is not checked. |
 | `waydroid app remove <pkg>` | no | `app_manager.py:40-60` | Logs `Failed to uninstall package: <pkg>` on non-zero (`:52-53`). |
 | `waydroid app launch <pkg>` | no | `app_manager.py:62-90` | Sets `waydroid.active_apps`, `launchApp`, and `policy_control` (immersive mode depends on `persist.waydroid.multi_windows`). ⚠ **If no session is running, the CLI process *becomes* the session** (`maybeLaunchLater`, `:70-72`, `background=False`) and blocks forever. The daemon must make sure the session is up before calling it. |
 | `waydroid app intent <action> <uri>` | no | `app_manager.py:134-153` | Same "becomes the session" hazard. |
-| `waydroid prop get <key>` | no | `actions/prop.py:6-22` | Prints the value, or nothing if empty. Runtime prop through binder. |
+| `waydroid prop get <key>` | no | `actions/prop.py:6-22` | Prints the value, or nothing if empty. Runtime prop through binder. ⚠ **If the container is frozen, it unfreezes and re-freezes it** (`:11-13,19-20`). Polling it while frozen would thaw Android on every poll. |
 | `waydroid prop set <key> <value>` | no | `actions/prop.py:24-38` | Runtime only. Lost on restart unless the key is `persist.*`. |
 | `waydroid show-full-ui` | no | `app_manager.py:118-132` | Full Android UI. Same "becomes session" hazard. |
 | `waydroid shell [-- cmd]`, `logcat` | **yes** | `__init__.py:111-116`, `lxc.py:474-543` | `lxc-attach`. Out of scope (needs root). |
@@ -220,53 +251,120 @@ exception code (0 means OK).
 | `/usr/share/waydroid-extra/channels.cfg` | `config/__init__.py:77` | OTA channels. |
 | `/var/lib/misc/dnsmasq.waydroid0.leases` | `helpers/net.py:43` | Container IP (first IPv4 in the file). |
 
-### Per-user (`$XDG_DATA_HOME`, default `~/.local/share`)
+### Per-user (session's `xdg_data_home`, default `~/.local/share`)
+
+These paths belong to **whoever started the session**, with that process's
+environment. The daemon reads the roots from the `GetSession()` dict
+(`xdg_data_home`, `waydroid_user_state`, `waydroid_data`; see §2.1) and **never
+from its own environment**. An adopted session may have been started with a
+different `XDG_DATA_HOME`.
 
 | Path | Ref | Use |
 |---|---|---|
-| `~/.local/share/waydroid/` | `config/__init__.py:71` | User state. |
-| `~/.local/share/waydroid/data/` | `config/__init__.py:72`, bind-mounted as Android `/data` (`lxc.py:213-214`) | |
-| `~/.local/share/waydroid/data/icons/<pkg>.png` | `user_manager.py:22,120` | **App icons**, so the frontend can show them without binder. |
-| `~/.local/share/waydroid/data/waydroid_tmp/base.apk` | `app_manager.py:23-33` | APK install staging (fixed name). |
-| `~/.local/share/applications/waydroid.<pkg>.desktop` | `user_manager.py:18,99,117-131` | Created for every app with category `android.intent.category.LAUNCHER`. Synced on user unlock (`:133-152`) and on package changes (`:154-162`). `NoDisplay=true` for a hardcoded list of system apps (`:24-40,124-125`). **This is a usable offline app list and an inotify-able change signal.** |
+| `<xdg_data_home>/waydroid/` (= `waydroid_user_state`) | `config/__init__.py:71` | User state. |
+| `<waydroid_data>` (default `<xdg_data_home>/waydroid/data`) | `config/__init__.py:72`, bind-mounted as Android `/data` (`lxc.py:213-214`) | |
+| `<waydroid_data>/icons/<pkg>.png` | `user_manager.py:22,120` | **App icons**, so the frontend can show them without binder. |
+| `<waydroid_data>/waydroid_tmp/base.apk` | `app_manager.py:23-33` | APK install staging (fixed name). |
+| `<xdg_data_home>/applications/waydroid.<pkg>.desktop` | `user_manager.py:18,99,117-131` | Created for every app with category `android.intent.category.LAUNCHER`. Synced on user unlock (`:133-152`) and on package changes (`:154-162`). `NoDisplay=true` for a hardcoded list of system apps (`:24-40,124-125`). **This is a usable offline app list and an inotify-able change signal.** |
 
 ---
 
-## 6. Design consequences (proposed changes to the architecture)
+## 6. Design consequences (decisions for the daemon)
 
 1. **"Container start/stop" isn't a real user-level operation.** The LXC
-   container only starts through a session's `ContainerManager.Start`, and
-   that call checks the caller's pid (§2.1). The container *service* is
-   D-Bus-activated by any call. So our API exposes **session start/stop** as
-   the main verbs, plus `Freeze`/`Unfreeze` and a "stop container" that maps
-   to `ContainerManager.Stop(true)`.
-2. **The daemon spawns `waydroid session start` as a detached child**
-   (`setsid`, so it isn't exposed to SIGHUP, and stdout goes to a log file). It
-   tracks liveness **by the `id.waydro.Session` bus-name owner**, not by the
-   child pid. That way a session started from a terminal, or one that outlives
-   a daemon restart, is still seen correctly. Stopping always goes through
-   `SessionManager.Stop`.
-3. **The daemon must run as a systemd user service in the graphical session**,
-   for `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`. If the env is missing, the
-   daemon must report that clearly instead of letting the session exit 0.
-4. **Hybrid transport inside the Waydroid backend:** zbus proxies for state and
-   lifecycle; the `waydroid` CLI (with timeouts and output parsing) for apps
-   and props in milestone 1; libgbinder later if needed. None of this leaks
-   into our API.
-5. **Guard the CLI hazards:** never run `app launch/intent` without a live
-   session, serialize `app install`, put a timeout on every CLI call (binder
-   wait loop), and treat known log strings (`WayDroid session is stopped`,
-   `Failed to access IPlatform service`, `Waydroid is not initialized`) as
-   errors.
-6. **Readiness ≠ running.** A session can be RUNNING while Android is still
-   booting, and then app calls block. Heuristic for milestone 1:
-   `waydroid prop get sys.boot_completed` == `1`. Expose it as a separate
-   `Ready` property.
-7. **App list fallback:** when the session is down, the backend can list apps
-   from the `.desktop` files (launcher apps only, last-known state) and mark
-   the result as cached.
-8. **Redroid fit:** Redroid has no Wayland session, no D-Bus and no
-   freeze-by-session. It is driven through docker/podman + adb. The `Backend`
-   trait therefore talks in generic terms (`start`, `stop`, `state`, `apps`)
-   with optional capabilities (`freeze`), not in Waydroid's session/container
-   split.
+   container only starts through a session's `ContainerManager.Start`, and that
+   call checks the caller's pid (§2.1). So our API exposes **session
+   start/stop** as the main verbs, plus `Freeze`/`Unfreeze`.
+
+2. **The daemon is a systemd user service in the graphical session**
+   (`PartOf=graphical-session.target`). It needs `WAYLAND_DISPLAY` and
+   `XDG_RUNTIME_DIR` to hand to the session, and if they are missing it reports
+   that in `LastError` instead of letting the session exit 0 (§2.2).
+
+3. **The session runs as a systemd transient user unit, not as our child.** A
+   child of the daemon's unit would sit in the daemon's cgroup and get killed on
+   every daemon restart. Instead:
+   * Spawn it with `org.freedesktop.systemd1.Manager.StartTransientUnit` on the
+     **user** manager (session bus, `/org/freedesktop/systemd1`), as unit
+     `zx-waydroid-session.service`, mode `fail`.
+   * Properties: `ExecStart=waydroid session start`, `Description`,
+     `CollectMode=inactive-or-failed` (so a failed run doesn't block the next
+     `Start`), and an explicit `Environment` with `WAYLAND_DISPLAY`,
+     `XDG_RUNTIME_DIR`, `XDG_DATA_HOME` and `PULSE_RUNTIME_PATH` taken from the
+     daemon's env. Waydroid reads these at import (`config/__init__.py:63-66`),
+     and the user manager's env may lack them.
+   * stdout/stderr go to the journal (the unit default). Logs:
+     `journalctl --user -u zx-waydroid-session`.
+   * Liveness is the **unit's `ActiveState` combined with the `id.waydro.Session`
+     owner**:
+
+     | unit | `id.waydro.Session` owner | state |
+     |---|---|---|
+     | activating/active | none | `starting` |
+     | active | owned | `running`/`frozen` (taken from `GetSession`) |
+     | absent/inactive | owned | `running`/`frozen`, **adopted** external session |
+     | failed | none | `stopped`, with `LastError` from the unit's `Result` |
+     | absent/inactive | none | `stopped` |
+
+   * Stop: `id.waydro.SessionManager.Stop` (works for adopted sessions too).
+     Fallback when the unit is ours: `StopUnit`. Its SIGTERM runs the session's
+     own stop handler, which also stops the container (`session_manager.py:86-88,95`).
+
+4. **Never wake the root container service by accident.** Before any
+   `id.waydro.Container` call, check `NameHasOwner`. If the name is not owned,
+   the state is `stopped` (or `unavailable` if the name is not in
+   `ListActivatableNames`). Map the `org.freedesktop.DBus.Python.RuntimeError`
+   "Waydroid is not initialized" error to `NotInitialized` (§2.1). The
+   initialized check via `/var/lib/waydroid/{waydroid.cfg,rootfs}` stays as a
+   cheap pre-check.
+
+5. **Waydroid changes state on its own** (§2.4). Android-initiated suspend
+   gives `running → frozen` (or `→ stopped` with `suspend_action=stop`). Reboot,
+   upgrade and shutdown requests give `running → starting/stopped`. The
+   backend observes these: name-owner changes trigger an immediate re-check,
+   and otherwise `GetSession` is polled (only while the name is owned).
+   `LaunchApp`, `InstallApk` and `RemoveApp` **call `Unfreeze` first** when the
+   state is `frozen`, instead of relying on the CLI's own unfreeze/refreeze
+   dance.
+
+6. **Session paths come from `GetSession()`, not from our env.** Icons are at
+   `<waydroid_data>/icons`, `.desktop` files at `<xdg_data_home>/applications`.
+   CLI calls that stage files (`app install`) run with
+   `XDG_DATA_HOME=<session xdg_data_home>`, so Waydroid's own path calculation
+   (`app_manager.py:23`) agrees with the bind-mounted `/data`.
+
+7. **Hybrid transport inside the Waydroid backend:** zbus proxies for state and
+   lifecycle; the `waydroid` CLI for apps and props in milestone 1 (libgbinder
+   possibly later). None of this leaks into our API.
+
+8. **CLI hygiene:**
+   * Every invocation runs in **its own process group** with a timeout. On
+     timeout, `kill(-pgid, SIGKILL)` (binder wait loops, §3).
+   * Never run `app launch/intent` without a live session (it would *become*
+     the session).
+   * Serialize `app install` (fixed staging file).
+   * Treat known log strings as errors: `WayDroid session is stopped`,
+     `Failed to access IPlatform service`, `Waydroid is not initialized`,
+     `Failed to uninstall package`.
+
+9. **Readiness ≠ running.** `Ready` = `waydroid prop get sys.boot_completed`
+   prints `1`.
+   * A single poller task, so polls never overlap. Each poll has a 3 s timeout
+     and the process group is killed on timeout.
+   * Poll **only while the state is `running`**, never while `frozen`: `prop get`
+     would thaw and re-freeze it (§3). `Ready` drops on any transition out of
+     `running` except `frozen`, where it is kept as last known.
+   * Extra signal: on user unlock the session rewrites every
+     `waydroid.*.desktop` file (`user_manager.py:143-150`). An inotify burst on
+     `<xdg_data_home>/applications` while `running && !ready` triggers an
+     immediate poll.
+
+10. **App list fallback (later):** when the session is down, list apps from the
+   `.desktop` files (launcher apps only, last-known state) and flag them as
+   `cached`.
+
+11. **Redroid fit:** Redroid has no Wayland session, no D-Bus and no
+    freeze-by-session. It is driven through docker/podman + adb. The `Backend`
+    trait therefore talks in generic terms (`start`, `stop`, `status`,
+    `list_apps`) with optional capabilities (`freeze`), not in Waydroid's
+    session/container split.
