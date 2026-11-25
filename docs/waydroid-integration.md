@@ -387,11 +387,22 @@ different `XDG_DATA_HOME`.
      rebooting inside a session that had already unlocked once, the
      inference sees the old unlock and reports `Ready` early.
 
-10. **App list fallback (later):** when the session is down, list apps from the
+10. **GPU info is runtime state.** Waydroid writes `ro.hardware.egl` and
+    `ro.hardware.vulkan` into `waydroid_base.prop` only when it detects a usable
+    DRM render node (`lxc.py:269-312`). Nvidia is explicitly unsupported by
+    that detection (`tools/helpers/gpu.py:6`), and with no node it falls back
+    to `egl=swiftshader` (`lxc.py:278-285`). Otherwise the image's defaults or
+    `[properties]` overrides apply. On the verification machine (Nvidia) the
+    result is `egl=angle`, `vulkan=pastel`: software rendering. So the daemon
+    asks Android (`prop get`) once per session, when `running && Ready`, and
+    never while frozen (§3: `prop get` would thaw it). The classification is
+    in `daemon/src/waydroid/gpu.rs` and in `docs/api.md` (`GetStatus`).
+
+11. **App list fallback (later):** when the session is down, list apps from the
    `.desktop` files (launcher apps only, last-known state) and flag them as
    `cached`.
 
-11. **Redroid fit:** Redroid has no Wayland session, no D-Bus and no
+12. **Redroid fit:** Redroid has no Wayland session, no D-Bus and no
     freeze-by-session. It is driven through docker/podman + adb. The `Backend`
     trait therefore talks in generic terms (`start`, `stop`, `status`,
     `list_apps`) with optional capabilities (`freeze`), not in Waydroid's

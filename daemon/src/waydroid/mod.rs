@@ -5,6 +5,7 @@
 //! * apps and props go through the `waydroid` CLI (binder isn't on D-Bus).
 
 mod cli;
+mod gpu;
 mod proxies;
 mod readiness;
 
@@ -46,6 +47,9 @@ pub const DETAIL_KEYS: &[&str] = &[
     "waydroid_data",
     "lcd_density",
     "ip_address",
+    gpu::GPU,
+    gpu::GPU_EGL,
+    gpu::GPU_VULKAN,
 ];
 
 const WAYDROID_CFG: &str = "/var/lib/waydroid/waydroid.cfg";
@@ -57,6 +61,7 @@ const GET_SESSION_TIMEOUT: Duration = Duration::from_secs(5);
 const START_TIMEOUT: Duration = Duration::from_secs(90);
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 const READY_POLL_TIMEOUT: Duration = Duration::from_secs(3);
+const GPU_RETRY_DELAY: Duration = Duration::from_secs(5);
 const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long ListApps waits for Android to finish booting (docs/api.md).
 const LIST_APPS_READY_TIMEOUT: Duration = Duration::from_secs(60);
@@ -131,10 +136,11 @@ impl WaydroidBackend {
             });
             tokio::spawn(readiness::run(
                 inner.tx.clone(),
-                props,
+                props.clone(),
                 inner.ready_kick.clone(),
                 POLL_INTERVAL,
             ));
+            tokio::spawn(gpu::run(inner.tx.clone(), props, GPU_RETRY_DELAY));
         }
         tokio::spawn(apps_dir_watcher(inner.clone()));
         Ok(Self { inner })
@@ -281,14 +287,7 @@ impl Inner {
     async fn refresh_now(&self) -> Status {
         let new = self.probe().await;
         self.tx.send_if_modified(|cur| {
-            let mut next = new.clone();
-            // `ready` is owned by the readiness task; it only survives while the same
-            // session stays up (frozen keeps the last known value).
-            next.ready = next.state.is_up() && cur.ready && session_key(&next) == session_key(cur);
-            // The probe only reports errors it discovers; otherwise keep the current one.
-            if next.last_error.is_empty() {
-                next.last_error = cur.last_error.clone();
-            }
+            let next = merge_status(cur, new);
             if *cur != next {
                 debug!(
                     state = next.state.as_str(),
@@ -655,6 +654,29 @@ impl Inner {
     }
 }
 
+/// Merge a fresh probe into the published status. The probe doesn't know the
+/// values that other tasks own, so these carry over:
+/// * `ready` (readiness task), and the GPU keys (GPU task): only while the *same*
+///   session stays up (frozen keeps them);
+/// * `last_error`: until the probe reports a new one.
+fn merge_status(cur: &Status, mut next: Status) -> Status {
+    let same_session = session_key(&next) == session_key(cur);
+    next.ready = next.state.is_up() && same_session && cur.ready;
+    if next.state.is_up() && same_session {
+        for k in gpu::GPU_KEYS {
+            if let Some(v) = cur.details.get(*k) {
+                next.details
+                    .entry((*k).to_owned())
+                    .or_insert_with(|| v.clone());
+            }
+        }
+    }
+    if next.last_error.is_empty() {
+        next.last_error = cur.last_error.clone();
+    }
+    next
+}
+
 fn fill_session_details(
     details: &mut BTreeMap<String, String>,
     sess: &HashMap<String, String>,
@@ -863,4 +885,59 @@ fn watch_dir(dir: &Path) -> std::io::Result<inotify::EventStream<[u8; 4096]>> {
         WatchMask::CREATE | WatchMask::MOVED_TO | WatchMask::CLOSE_WRITE | WatchMask::DELETE,
     )?;
     ino.into_event_stream([0u8; 4096])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn st(state: State, pid: &str) -> Status {
+        let mut s = Status {
+            state,
+            ..Default::default()
+        };
+        s.details.insert(SESSION_PID.into(), pid.into());
+        s.details.insert(SESSION_START_USEC.into(), "1".into());
+        s
+    }
+
+    fn with_owned_values(mut s: Status) -> Status {
+        s.ready = true;
+        s.details.insert(gpu::GPU.into(), "software".into());
+        s
+    }
+
+    #[test]
+    fn merge_keeps_ready_and_gpu_within_a_session_across_freeze() {
+        let cur = with_owned_values(st(State::Running, "1"));
+        let merged = merge_status(&cur, st(State::Frozen, "1"));
+        assert!(merged.ready);
+        assert_eq!(merged.details[gpu::GPU], "software");
+    }
+
+    #[test]
+    fn merge_drops_ready_and_gpu_for_a_new_session_or_when_down() {
+        let cur = with_owned_values(st(State::Running, "1"));
+        let new_session = merge_status(&cur, st(State::Running, "2"));
+        assert!(!new_session.ready);
+        assert!(!new_session.details.contains_key(gpu::GPU));
+
+        let rebooting = merge_status(&cur, st(State::Starting, "1"));
+        assert!(!rebooting.ready);
+        assert!(!rebooting.details.contains_key(gpu::GPU));
+    }
+
+    #[test]
+    fn merge_keeps_last_error_until_replaced() {
+        let cur = Status {
+            last_error: "boom".into(),
+            ..Default::default()
+        };
+        assert_eq!(merge_status(&cur, Status::default()).last_error, "boom");
+        let newer = Status {
+            last_error: "bang".into(),
+            ..Default::default()
+        };
+        assert_eq!(merge_status(&cur, newer).last_error, "bang");
+    }
 }
