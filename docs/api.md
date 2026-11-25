@@ -140,8 +140,9 @@ Waydroid implementation in M1:
   (2 s) only while the container name is owned.
 * **start**: if `id.waydro.Session` is already owned, adopt it. Otherwise call
   `StartTransientUnit("zx-waydroid-session.service", "fail", …)` with
-  `ExecStart=waydroid session start`, an explicit Wayland/XDG environment and
-  `CollectMode=inactive-or-failed`, then wait for the owner and
+  `ExecStart=waydroid session start` and an explicit Wayland/XDG environment
+  (after `ResetFailedUnit`, so a failed unit keeps its `Result` until the next
+  start), then wait for the owner and
   `state == RUNNING`. On unit failure, `LastError` is set from the unit `Result`
   and the journal hint.
 * **stop**: `id.waydro.SessionManager.Stop`. Fallback when the unit is ours:

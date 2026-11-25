@@ -287,9 +287,12 @@ different `XDG_DATA_HOME`.
    * Spawn it with `org.freedesktop.systemd1.Manager.StartTransientUnit` on the
      **user** manager (session bus, `/org/freedesktop/systemd1`), as unit
      `zx-waydroid-session.service`, mode `fail`.
-   * Properties: `ExecStart=waydroid session start`, `Description`,
-     `CollectMode=inactive-or-failed` (so a failed run doesn't block the next
-     `Start`), and an explicit `Environment` with `WAYLAND_DISPLAY`,
+   * Call `ResetFailedUnit` first, so a previous failed run doesn't block the
+     name. Keep the default `CollectMode=inactive`: a failed unit then stays
+     loaded, so its `Result` can be read for `LastError`. A cleanly exited unit
+     is garbage-collected (seen as "absent").
+   * Properties: `ExecStart=<abs path to waydroid> session start`,
+     `Description`, and an explicit `Environment` with `WAYLAND_DISPLAY`,
      `XDG_RUNTIME_DIR`, `XDG_DATA_HOME` and `PULSE_RUNTIME_PATH` taken from the
      daemon's env. Waydroid reads these at import (`config/__init__.py:63-66`),
      and the user manager's env may lack them.
