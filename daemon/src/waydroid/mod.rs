@@ -40,6 +40,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(90);
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 const READY_POLL_TIMEOUT: Duration = Duration::from_secs(3);
 const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long ListApps waits for Android to finish booting (docs/api.md).
+const LIST_APPS_READY_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct WaydroidBackend {
     inner: Arc<Inner>,
@@ -163,7 +165,12 @@ impl Backend for WaydroidBackend {
 
     async fn list_apps(&self) -> Result<Vec<AppInfo>> {
         let inner = &self.inner;
-        let st = inner.refresh_now().await;
+        let mut st = inner.refresh_now().await;
+        // Before boot completes, getAppsInfo returns a partial list (verified: 1 app
+        // vs 15 once ready), so wait for Ready instead of calling the CLI.
+        if st.state == State::Running && !st.ready {
+            st = inner.wait_ready(LIST_APPS_READY_TIMEOUT).await?;
+        }
         if !st.state.is_up() {
             return Err(Error::NotRunning(format!(
                 "Waydroid session is {}",
@@ -472,6 +479,29 @@ impl Inner {
                 );
                 self.set_error(msg.clone());
                 return Err(Error::Timeout(msg));
+            }
+        }
+    }
+
+    /// Wait until Android is ready or the state leaves `running` (the caller
+    /// re-checks the returned status). Errors with `Timeout` after `limit`.
+    async fn wait_ready(&self, limit: Duration) -> Result<Status> {
+        let deadline = Instant::now() + limit;
+        let mut rx = self.tx.subscribe();
+        loop {
+            let st = rx.borrow_and_update().clone();
+            if st.ready || st.state != State::Running {
+                return Ok(st);
+            }
+            self.ready_kick.notify_one();
+            if tokio::time::timeout_at(deadline, rx.changed())
+                .await
+                .is_err()
+            {
+                return Err(Error::Timeout(format!(
+                    "Android did not finish booting within {}s",
+                    limit.as_secs()
+                )));
             }
         }
     }
