@@ -1,0 +1,820 @@
+//! Waydroid backend. Design: docs/waydroid-integration.md §6, docs/api.md.
+//!
+//! Transport split:
+//! * lifecycle and state go through zbus proxies (Waydroid's D-Bus interfaces + user systemd);
+//! * apps and props go through the `waydroid` CLI (binder isn't on D-Bus).
+
+mod cli;
+mod proxies;
+
+use std::collections::{BTreeMap, HashMap};
+use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::{Stream, StreamExt};
+use tokio::sync::{watch, Mutex, Notify};
+use tokio::time::{sleep, timeout, Instant, MissedTickBehavior};
+use tracing::{debug, info, warn};
+use zbus::fdo::DBusProxy;
+use zbus::names::BusName;
+use zbus::proxy::CacheProperties;
+use zbus::zvariant::Value;
+use zbus::Connection;
+
+use crate::backend::{AppInfo, Backend, Error, Result, State, Status};
+use proxies::*;
+
+pub const SESSION_UNIT: &str = "zx-waydroid-session.service";
+
+const WAYDROID_CFG: &str = "/var/lib/waydroid/waydroid.cfg";
+const WAYDROID_ROOTFS: &str = "/var/lib/waydroid/rootfs";
+const DNSMASQ_LEASES: &str = "/var/lib/misc/dnsmasq.waydroid0.leases";
+
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+const GET_SESSION_TIMEOUT: Duration = Duration::from_secs(5);
+const START_TIMEOUT: Duration = Duration::from_secs(90);
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+const READY_POLL_TIMEOUT: Duration = Duration::from_secs(3);
+const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
+
+pub struct WaydroidBackend {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    waydroid: Option<PathBuf>,
+    system: Connection,
+    session: Connection,
+    tx: watch::Sender<Status>,
+    /// Ask the monitor for an immediate re-probe.
+    refresh: Notify,
+    /// Ask the ready poller for an immediate poll (inotify burst, state change).
+    ready_kick: Notify,
+    /// Serializes start/stop.
+    op_lock: Mutex<()>,
+    stopping: AtomicBool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum UnitState {
+    Absent,
+    Inactive,
+    Activating,
+    Active,
+    Deactivating,
+    Failed(String),
+}
+
+impl UnitState {
+    fn as_str(&self) -> &'static str {
+        match self {
+            UnitState::Absent => "absent",
+            UnitState::Inactive => "inactive",
+            UnitState::Activating => "activating",
+            UnitState::Active => "active",
+            UnitState::Deactivating => "deactivating",
+            UnitState::Failed(_) => "failed",
+        }
+    }
+
+    fn is_running(&self) -> bool {
+        matches!(self, UnitState::Activating | UnitState::Active)
+    }
+}
+
+impl WaydroidBackend {
+    pub async fn new() -> anyhow::Result<Self> {
+        let waydroid = cli::find_waydroid();
+        if waydroid.is_none() {
+            warn!("`waydroid` not found on PATH; backend will report `unavailable`");
+        }
+        let inner = Arc::new(Inner {
+            waydroid,
+            system: Connection::system().await?,
+            session: Connection::session().await?,
+            tx: watch::channel(Status::default()).0,
+            refresh: Notify::new(),
+            ready_kick: Notify::new(),
+            op_lock: Mutex::new(()),
+            stopping: AtomicBool::new(false),
+        });
+        inner.refresh_now().await;
+        tokio::spawn(monitor(inner.clone()));
+        tokio::spawn(ready_poller(inner.clone()));
+        tokio::spawn(apps_dir_watcher(inner.clone()));
+        Ok(Self { inner })
+    }
+}
+
+#[async_trait]
+impl Backend for WaydroidBackend {
+    fn id(&self) -> &'static str {
+        "waydroid"
+    }
+
+    fn subscribe(&self) -> watch::Receiver<Status> {
+        self.inner.tx.subscribe()
+    }
+
+    async fn status(&self) -> Result<Status> {
+        Ok(self.inner.refresh_now().await)
+    }
+
+    async fn start(&self) -> Result<()> {
+        let inner = &self.inner;
+        let _guard = inner.op_lock.lock().await;
+        let st = inner.refresh_now().await;
+        match st.state {
+            State::Running | State::Frozen => return Ok(()),
+            State::Unavailable => return Err(Error::Unavailable(st.last_error)),
+            State::Uninitialized => return Err(not_initialized()),
+            State::Stopping => return Err(Error::Busy("session is stopping".into())),
+            // A session is already coming up (ours or external): just wait for it.
+            State::Starting => {}
+            State::Stopped => inner.spawn_session().await?,
+        }
+        inner.wait_until_up().await
+    }
+
+    async fn stop(&self) -> Result<()> {
+        let inner = &self.inner;
+        let _guard = inner.op_lock.lock().await;
+        let st = inner.refresh_now().await;
+        if matches!(
+            st.state,
+            State::Stopped | State::Unavailable | State::Uninitialized
+        ) {
+            return Ok(());
+        }
+        inner.stopping.store(true, Ordering::SeqCst);
+        inner.refresh.notify_one();
+        let res = inner.stop_session().await;
+        inner.stopping.store(false, Ordering::SeqCst);
+        inner.refresh_now().await;
+        if let Err(e) = &res {
+            inner.set_error(e.to_string());
+        }
+        res
+    }
+
+    async fn list_apps(&self) -> Result<Vec<AppInfo>> {
+        let inner = &self.inner;
+        let st = inner.refresh_now().await;
+        if !st.state.is_up() {
+            return Err(Error::NotRunning(format!(
+                "Waydroid session is {}",
+                st.state.as_str()
+            )));
+        }
+        let env = cli_env(&st);
+        let out = cli::run(
+            inner.waydroid()?,
+            &["app", "list"],
+            &env_refs(&env),
+            APP_LIST_TIMEOUT,
+        )
+        .await?;
+        let mut apps = cli::parse_app_list(&out.data);
+        if let Some(data) = st.details.get("waydroid_data") {
+            let icons = Path::new(data).join("icons");
+            for app in &mut apps {
+                if app.package.contains('/') {
+                    continue;
+                }
+                let icon = icons.join(format!("{}.png", app.package));
+                if icon.is_file() {
+                    app.icon = icon.display().to_string();
+                }
+            }
+        }
+        Ok(apps)
+    }
+}
+
+fn not_initialized() -> Error {
+    Error::NotInitialized("Waydroid is not initialized (run `sudo waydroid init`)".into())
+}
+
+fn zerr(context: &str, e: zbus::Error) -> Error {
+    Error::Failed(format!("{context}: {e}"))
+}
+
+fn method_error_name(e: &zbus::Error) -> Option<(&str, Option<&str>)> {
+    match e {
+        zbus::Error::MethodError(name, msg, _) => Some((name.as_str(), msg.as_deref())),
+        _ => None,
+    }
+}
+
+/// `GetSession` raised Waydroid's "not initialized" RuntimeError
+/// (container_manager.py:60, mapped by dbus-python to `org.freedesktop.DBus.Python.RuntimeError`).
+fn is_not_initialized(e: &zbus::Error) -> bool {
+    matches!(
+        method_error_name(e),
+        Some((PY_RUNTIME_ERROR, Some(msg))) if msg.contains("Waydroid is not initialized")
+    )
+}
+
+impl Inner {
+    fn waydroid(&self) -> Result<&Path> {
+        self.waydroid
+            .as_deref()
+            .ok_or_else(|| Error::Unavailable("`waydroid` not found on PATH".into()))
+    }
+
+    fn set_error(&self, msg: String) {
+        self.tx.send_if_modified(|s| {
+            if s.last_error != msg {
+                s.last_error = msg;
+                true
+            } else {
+                false
+            }
+        });
+    }
+
+    /// Probe, publish, and return the merged status.
+    async fn refresh_now(&self) -> Status {
+        let new = self.probe().await;
+        self.tx.send_if_modified(|cur| {
+            let mut next = new.clone();
+            // `ready` is owned by the ready poller; it only survives while Android is up
+            // (frozen keeps the last known value).
+            next.ready = next.state.is_up() && cur.ready;
+            // The probe only reports errors it discovers; otherwise keep the current one.
+            if next.last_error.is_empty() {
+                next.last_error = cur.last_error.clone();
+            }
+            if *cur != next {
+                debug!(
+                    state = next.state.as_str(),
+                    ready = next.ready,
+                    "status changed"
+                );
+                *cur = next;
+                true
+            } else {
+                false
+            }
+        });
+        self.tx.borrow().clone()
+    }
+
+    async fn probe(&self) -> Status {
+        let prev = self.tx.borrow().clone();
+        let mut st = Status::default();
+        if self.waydroid.is_none() {
+            st.state = State::Unavailable;
+            st.last_error = "`waydroid` not found on PATH".into();
+            return st;
+        }
+
+        let unit = self.unit_state().await;
+        let session_owned = name_has_owner(&self.session, SESSION_BUS_NAME).await;
+        let container_owned = name_has_owner(&self.system, CONTAINER_BUS_NAME).await;
+        st.details
+            .insert("session_unit".into(), unit.as_str().into());
+
+        if !container_owned {
+            // Never call into id.waydro.Container here: it would D-Bus-activate the root service.
+            st.state = if !is_activatable(&self.system, CONTAINER_BUS_NAME).await {
+                st.last_error = "Waydroid container service is not installed \
+                                 (id.waydro.Container is not activatable)"
+                    .into();
+                State::Unavailable
+            } else if !is_initialized_on_disk() {
+                State::Uninitialized
+            } else if unit.is_running() || session_owned {
+                State::Starting
+            } else {
+                State::Stopped
+            };
+        } else {
+            match timeout(GET_SESSION_TIMEOUT, self.get_session()).await {
+                // The container service is single-threaded and blocks during start/stop:
+                // keep whatever we knew.
+                Err(_) => {
+                    debug!("GetSession timed out; keeping previous state");
+                    st.state = prev.state;
+                    st.details = prev.details.clone();
+                }
+                Ok(Err(e)) if is_not_initialized(&e) => st.state = State::Uninitialized,
+                Ok(Err(e)) => {
+                    warn!("GetSession failed: {e}");
+                    st.state = prev.state;
+                    st.details = prev.details.clone();
+                }
+                Ok(Ok(sess)) if sess.is_empty() => {
+                    st.state = if unit.is_running() || session_owned {
+                        State::Starting
+                    } else {
+                        State::Stopped
+                    };
+                }
+                Ok(Ok(sess)) => {
+                    st.state = match sess.get("state").map(String::as_str) {
+                        Some("RUNNING") => State::Running,
+                        Some("FROZEN") => State::Frozen,
+                        // STARTING, STOPPED (between lxc restarts), FREEZING, ...
+                        _ => State::Starting,
+                    };
+                    fill_session_details(&mut st.details, &sess, &unit);
+                }
+            }
+            st.details
+                .insert("session_unit".into(), unit.as_str().into());
+        }
+
+        if let UnitState::Failed(result) = &unit {
+            if st.state == State::Stopped {
+                st.last_error = format!(
+                    "session unit failed ({result}); see `journalctl --user -u {SESSION_UNIT}`"
+                );
+            }
+        }
+        if self.stopping.load(Ordering::SeqCst)
+            && matches!(st.state, State::Starting | State::Running | State::Frozen)
+        {
+            st.state = State::Stopping;
+        }
+        st
+    }
+
+    async fn get_session(&self) -> zbus::Result<HashMap<String, String>> {
+        ContainerManagerProxy::builder(&self.system)
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?
+            .get_session()
+            .await
+    }
+
+    async fn systemd(&self) -> zbus::Result<SystemdManagerProxy<'static>> {
+        SystemdManagerProxy::builder(&self.session)
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await
+    }
+
+    async fn unit_state(&self) -> UnitState {
+        match self.try_unit_state().await {
+            Ok(s) => s,
+            Err(e) => {
+                if !matches!(method_error_name(&e), Some((SYSTEMD_NO_SUCH_UNIT, _))) {
+                    debug!("querying {SESSION_UNIT}: {e}");
+                }
+                UnitState::Absent
+            }
+        }
+    }
+
+    async fn try_unit_state(&self) -> zbus::Result<UnitState> {
+        let path = self.systemd().await?.get_unit(SESSION_UNIT).await?;
+        let unit = SystemdUnitProxy::builder(&self.session)
+            .path(path.clone())?
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?;
+        Ok(match unit.active_state().await?.as_str() {
+            "active" | "reloading" => UnitState::Active,
+            "activating" => UnitState::Activating,
+            "deactivating" => UnitState::Deactivating,
+            "failed" => {
+                let svc = SystemdServiceProxy::builder(&self.session)
+                    .path(path)?
+                    .cache_properties(CacheProperties::No)
+                    .build()
+                    .await?;
+                UnitState::Failed(svc.result().await.unwrap_or_else(|_| "unknown".into()))
+            }
+            _ => UnitState::Inactive,
+        })
+    }
+
+    async fn spawn_session(&self) -> Result<()> {
+        self.set_error(String::new());
+        let waydroid = self.waydroid()?.display().to_string();
+        let env = match spawn_env() {
+            Ok(env) => env,
+            Err(e) => {
+                self.set_error(e.to_string());
+                return Err(e);
+            }
+        };
+        let systemd = self
+            .systemd()
+            .await
+            .map_err(|e| zerr("connecting to user systemd", e))?;
+        // A failed previous run keeps the name taken (default CollectMode) until reset.
+        if let Err(e) = systemd.reset_failed_unit(SESSION_UNIT).await {
+            debug!("ResetFailedUnit: {e}");
+        }
+
+        // ExecStart is a(sasb): (path, argv, ignore_failure).
+        let exec_start = vec![(
+            waydroid.clone(),
+            vec![waydroid, "session".to_owned(), "start".to_owned()],
+            false,
+        )];
+        let properties: Vec<(&str, Value<'_>)> = vec![
+            ("Description", Value::from("zx-player: Waydroid session")),
+            ("ExecStart", Value::from(exec_start)),
+            ("Environment", Value::from(env)),
+        ];
+        info!("starting {SESSION_UNIT}");
+        systemd
+            .start_transient_unit(SESSION_UNIT, "fail", &properties, &[])
+            .await
+            .map_err(|e| {
+                let err = zerr("StartTransientUnit", e);
+                self.set_error(err.to_string());
+                err
+            })?;
+        self.refresh.notify_one();
+        Ok(())
+    }
+
+    async fn wait_until_up(&self) -> Result<()> {
+        let deadline = Instant::now() + START_TIMEOUT;
+        let mut rx = self.tx.subscribe();
+        loop {
+            let st = rx.borrow_and_update().clone();
+            match st.state {
+                State::Running | State::Frozen => return Ok(()),
+                State::Uninitialized => return Err(not_initialized()),
+                State::Unavailable => return Err(Error::Unavailable(st.last_error)),
+                State::Stopped => match self.unit_state().await {
+                    UnitState::Activating | UnitState::Active => {}
+                    UnitState::Failed(_) => return Err(Error::Failed(st.last_error)),
+                    _ => {
+                        let msg = format!(
+                            "Waydroid session exited before the container came up; \
+                             see `journalctl --user -u {SESSION_UNIT}`"
+                        );
+                        self.set_error(msg.clone());
+                        return Err(Error::Failed(msg));
+                    }
+                },
+                State::Starting | State::Stopping => {}
+            }
+            self.refresh.notify_one();
+            if tokio::time::timeout_at(deadline, rx.changed())
+                .await
+                .is_err()
+            {
+                let msg = format!(
+                    "session did not come up within {}s",
+                    START_TIMEOUT.as_secs()
+                );
+                self.set_error(msg.clone());
+                return Err(Error::Timeout(msg));
+            }
+        }
+    }
+
+    async fn stop_session(&self) -> Result<()> {
+        let unit = self.unit_state().await;
+        if name_has_owner(&self.session, SESSION_BUS_NAME).await {
+            // Works for adopted sessions too (session_manager.py:22-25).
+            let stop = async {
+                SessionManagerProxy::builder(&self.session)
+                    .cache_properties(CacheProperties::No)
+                    .build()
+                    .await?
+                    .stop()
+                    .await
+            };
+            match timeout(STOP_TIMEOUT, stop).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => warn!("SessionManager.Stop: {e}"),
+                Err(_) => warn!("SessionManager.Stop timed out"),
+            }
+        } else if unit.is_running() {
+            self.stop_unit().await?;
+        } else if name_has_owner(&self.system, CONTAINER_BUS_NAME).await {
+            // Session record without a session process: ask the container to clean up.
+            let stop = async {
+                ContainerManagerProxy::builder(&self.system)
+                    .cache_properties(CacheProperties::No)
+                    .build()
+                    .await?
+                    .stop(true)
+                    .await
+            };
+            if let Ok(Err(e)) = timeout(STOP_TIMEOUT, stop).await {
+                warn!("ContainerManager.Stop: {e}");
+            }
+        }
+
+        if self.wait_raw_stopped(STOP_TIMEOUT).await {
+            return Ok(());
+        }
+        // Last resort for our own unit: SIGTERM runs the session's stop handler
+        // (session_manager.py:86-88,95), which also stops the container.
+        if self.unit_state().await.is_running() {
+            warn!(
+                "session still up after {}s; stopping {SESSION_UNIT}",
+                STOP_TIMEOUT.as_secs()
+            );
+            self.stop_unit().await?;
+            if self.wait_raw_stopped(Duration::from_secs(15)).await {
+                return Ok(());
+            }
+        }
+        Err(Error::Timeout(
+            "Waydroid session did not stop in time".into(),
+        ))
+    }
+
+    async fn stop_unit(&self) -> Result<()> {
+        self.systemd()
+            .await
+            .map_err(|e| zerr("connecting to user systemd", e))?
+            .stop_unit(SESSION_UNIT, "replace")
+            .await
+            .map_err(|e| zerr("StopUnit", e))?;
+        Ok(())
+    }
+
+    /// Wait until the probe (ignoring our own `stopping` overlay) reports a
+    /// non-running state and our unit is gone.
+    async fn wait_raw_stopped(&self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            let st = self.probe().await;
+            let down = matches!(
+                st.state,
+                State::Stopped | State::Uninitialized | State::Unavailable
+            );
+            if down && !self.unit_state().await.is_running() {
+                return true;
+            }
+            sleep(Duration::from_millis(500)).await;
+        }
+        false
+    }
+}
+
+fn fill_session_details(
+    details: &mut BTreeMap<String, String>,
+    sess: &HashMap<String, String>,
+    unit: &UnitState,
+) {
+    for key in [
+        "xdg_data_home",
+        "waydroid_data",
+        "wayland_display",
+        "lcd_density",
+    ] {
+        if let Some(v) = sess.get(key) {
+            details.insert(key.into(), v.clone());
+        }
+    }
+    if let (Some(name), Some(uid)) = (sess.get("user_name"), sess.get("user_id")) {
+        details.insert("session_user".into(), format!("{name}({uid})"));
+    }
+    details.insert(
+        "session_owner".into(),
+        if unit.is_running() {
+            "zx-player"
+        } else {
+            "external"
+        }
+        .into(),
+    );
+    if let Some(ip) = container_ip() {
+        details.insert("ip_address".into(), ip.to_string());
+    }
+}
+
+/// First IPv4 in the dnsmasq lease file (helpers/net.py:40-46).
+fn container_ip() -> Option<Ipv4Addr> {
+    std::fs::read_to_string(DNSMASQ_LEASES)
+        .ok()?
+        .split_whitespace()
+        .find_map(|tok| tok.parse().ok())
+}
+
+/// initializer.py:19-20.
+fn is_initialized_on_disk() -> bool {
+    Path::new(WAYDROID_CFG).is_file() && Path::new(WAYDROID_ROOTFS).is_dir()
+}
+
+async fn name_has_owner(conn: &Connection, name: &'static str) -> bool {
+    let Ok(dbus) = DBusProxy::new(conn).await else {
+        return false;
+    };
+    let Ok(name) = BusName::try_from(name) else {
+        return false;
+    };
+    dbus.name_has_owner(name).await.unwrap_or(false)
+}
+
+async fn is_activatable(conn: &Connection, name: &str) -> bool {
+    let Ok(dbus) = DBusProxy::new(conn).await else {
+        return false;
+    };
+    dbus.list_activatable_names()
+        .await
+        .map(|names| names.iter().any(|n| n.as_str() == name))
+        .unwrap_or(false)
+}
+
+/// Environment for the transient session unit. Waydroid reads these at import
+/// (config/__init__.py:63-66) and the user manager's own env may lack them.
+fn spawn_env() -> Result<Vec<String>> {
+    let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let runtime = var("XDG_RUNTIME_DIR").ok_or_else(|| {
+        Error::Failed("XDG_RUNTIME_DIR is not set in the daemon's environment".into())
+    })?;
+    let display = var("WAYLAND_DISPLAY").ok_or_else(|| {
+        Error::Failed(
+            "WAYLAND_DISPLAY is not set in the daemon's environment; is it running inside the \
+             graphical session? (`systemctl --user import-environment WAYLAND_DISPLAY`)"
+                .into(),
+        )
+    })?;
+    let socket = if display.starts_with('/') {
+        PathBuf::from(&display)
+    } else {
+        Path::new(&runtime).join(&display)
+    };
+    if !socket.exists() {
+        return Err(Error::Failed(format!(
+            "Wayland socket {} does not exist",
+            socket.display()
+        )));
+    }
+    let mut env = vec![
+        format!("XDG_RUNTIME_DIR={runtime}"),
+        format!("WAYLAND_DISPLAY={display}"),
+    ];
+    for k in [
+        "XDG_DATA_HOME",
+        "PULSE_RUNTIME_PATH",
+        "DBUS_SESSION_BUS_ADDRESS",
+    ] {
+        if let Some(v) = var(k) {
+            env.push(format!("{k}={v}"));
+        }
+    }
+    Ok(env)
+}
+
+/// CLI calls use the *session's* XDG_DATA_HOME so Waydroid's own path math
+/// (app_manager.py:23) matches the bind-mounted /data.
+fn cli_env(st: &Status) -> Vec<(String, String)> {
+    st.details
+        .get("xdg_data_home")
+        .map(|d| vec![("XDG_DATA_HOME".to_owned(), d.clone())])
+        .unwrap_or_default()
+}
+
+fn env_refs(env: &[(String, String)]) -> Vec<(&str, &str)> {
+    env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
+}
+
+async fn next_or_pending<S: Stream + Unpin>(s: &mut Option<S>) -> Option<S::Item> {
+    match s {
+        Some(s) => s.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Re-probe on a timer, on Waydroid bus-name changes, and on request.
+async fn monitor(inner: Arc<Inner>) {
+    async fn owner_stream(
+        conn: &Connection,
+        name: &'static str,
+    ) -> Option<zbus::fdo::NameOwnerChangedStream> {
+        let dbus = DBusProxy::new(conn).await.ok()?;
+        match dbus
+            .receive_name_owner_changed_with_args(&[(0, name)])
+            .await
+        {
+            Ok(s) => Some(s),
+            Err(e) => {
+                warn!("cannot watch {name}: {e}; falling back to polling");
+                None
+            }
+        }
+    }
+    let mut container = owner_stream(&inner.system, CONTAINER_BUS_NAME).await;
+    let mut session = owner_stream(&inner.session, SESSION_BUS_NAME).await;
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            Some(_) = next_or_pending(&mut container) => {}
+            Some(_) = next_or_pending(&mut session) => {}
+            _ = inner.refresh.notified() => {}
+        }
+        inner.refresh_now().await;
+    }
+}
+
+/// Single task, so `sys.boot_completed` polls never overlap. Polls only while
+/// `running && !ready`: `prop get` would thaw a frozen container (prop.py:11-20).
+async fn ready_poller(inner: Arc<Inner>) {
+    let mut rx = inner.tx.subscribe();
+    loop {
+        let st = rx.borrow_and_update().clone();
+        if st.state == State::Running && !st.ready {
+            if poll_boot_completed(&inner, &st).await {
+                inner.tx.send_if_modified(|s| {
+                    let flip = s.state == State::Running && !s.ready;
+                    if flip {
+                        info!("Android is ready");
+                        s.ready = true;
+                    }
+                    flip
+                });
+                continue;
+            }
+            tokio::select! {
+                _ = sleep(POLL_INTERVAL) => {}
+                _ = inner.ready_kick.notified() => {}
+                r = rx.changed() => if r.is_err() { return },
+            }
+        } else {
+            tokio::select! {
+                r = rx.changed() => if r.is_err() { return },
+                _ = inner.ready_kick.notified() => {}
+            }
+        }
+    }
+}
+
+async fn poll_boot_completed(inner: &Inner, st: &Status) -> bool {
+    let Ok(waydroid) = inner.waydroid() else {
+        return false;
+    };
+    let env = cli_env(st);
+    match cli::run(
+        waydroid,
+        &["prop", "get", "sys.boot_completed"],
+        &env_refs(&env),
+        READY_POLL_TIMEOUT,
+    )
+    .await
+    {
+        Ok(out) => cli::prop_value(&out) == "1",
+        Err(e) => {
+            debug!("ready poll: {e}");
+            false
+        }
+    }
+}
+
+/// On user unlock the session rewrites every `waydroid.*.desktop` file
+/// (user_manager.py:143-150); a burst there is a strong "ready" hint.
+/// `Notify` holds at most one permit, so a burst collapses into one poll.
+async fn apps_dir_watcher(inner: Arc<Inner>) {
+    let mut rx = inner.tx.subscribe();
+    let mut current: Option<PathBuf> = None;
+    let mut events = None;
+    loop {
+        let wanted = rx
+            .borrow_and_update()
+            .details
+            .get("xdg_data_home")
+            .map(|d| Path::new(d).join("applications"));
+        if wanted != current {
+            events = wanted.as_deref().and_then(|dir| match watch_dir(dir) {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    debug!("inotify on {}: {e}", dir.display());
+                    None
+                }
+            });
+            current = wanted;
+        }
+        tokio::select! {
+            r = rx.changed() => if r.is_err() { return },
+            Some(ev) = next_or_pending(&mut events) => {
+                let relevant = ev
+                    .ok()
+                    .and_then(|ev| ev.name)
+                    .is_some_and(|n| n.to_string_lossy().starts_with("waydroid."));
+                if relevant {
+                    inner.ready_kick.notify_one();
+                }
+            }
+        }
+    }
+}
+
+fn watch_dir(dir: &Path) -> std::io::Result<inotify::EventStream<[u8; 4096]>> {
+    use inotify::{Inotify, WatchMask};
+    let ino = Inotify::init()?;
+    ino.watches().add(
+        dir,
+        WatchMask::CREATE | WatchMask::MOVED_TO | WatchMask::CLOSE_WRITE | WatchMask::DELETE,
+    )?;
+    ino.into_event_stream([0u8; 4096])
+}
