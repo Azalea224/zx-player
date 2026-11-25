@@ -65,7 +65,7 @@ it is implemented.
 
 | Method | Signature | M1 | Semantics |
 |---|---|---|---|
-| `GetStatus` | `() → a{sv}` | ✅ | Snapshot: `state` s, `ready` b, `backend` s, `last_error` s, plus backend extras (`session_owner` = `"zx-player"`/`"external"`, `session_user`, `wayland_display`, `ip_address`, …). Meant for CLIs and debugging. GUIs should use properties. |
+| `GetStatus` | `() → a{sv}` | ✅ | Snapshot with a **fixed key set: every key is always present**, whatever the state. Core: `backend` s, `state` s, `ready` b, `last_error` s. Waydroid details, all `s` and `""` when unknown: `session_unit`, `session_owner` (`"zx-player"`/`"external"`), `session_user`, `session_pid`, `session_start_usec`, `wayland_display`, `xdg_data_home`, `waydroid_data`, `lcd_density`, `ip_address`. Meant for CLIs and debugging. GUIs should use properties. |
 | `Start` | `() → ()` | ✅ | Idempotent. If a session already exists, ours or external, it is adopted. Otherwise it starts the transient unit. Returns once `State == running` (Android may not be `Ready` yet), or errors after 90 s. |
 | `Stop` | `() → ()` | ✅ | Idempotent. Stops the session, ours or adopted, which also stops the container. Returns once `State == stopped`. |
 | `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |

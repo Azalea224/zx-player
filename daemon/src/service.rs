@@ -62,6 +62,24 @@ fn ov<'a>(v: impl Into<Value<'a>>) -> OwnedValue {
         .expect("plain values never contain fds")
 }
 
+/// Keys every `GetStatus` reply carries, whatever the backend or state.
+pub const CORE_STATUS_KEYS: &[&str] = &["backend", "state", "ready", "last_error"];
+
+/// `GetStatus` reply: core keys plus every backend detail key, always present
+/// (empty string when unknown), plus any extra details the backend reported.
+fn status_dict(backend_id: &str, detail_keys: &[&str], st: Status) -> HashMap<String, OwnedValue> {
+    let mut out: HashMap<String, OwnedValue> = detail_keys
+        .iter()
+        .map(|k| (k.to_string(), ov("")))
+        .collect();
+    out.extend(st.details.into_iter().map(|(k, v)| (k, ov(v))));
+    out.insert("backend".into(), ov(backend_id));
+    out.insert("state".into(), ov(st.state.as_str()));
+    out.insert("ready".into(), ov(st.ready));
+    out.insert("last_error".into(), ov(st.last_error));
+    out
+}
+
 fn app_dict(app: AppInfo) -> HashMap<String, OwnedValue> {
     HashMap::from([
         ("package".to_owned(), ov(app.package)),
@@ -76,13 +94,11 @@ fn app_dict(app: AppInfo) -> HashMap<String, OwnedValue> {
 impl Manager {
     async fn get_status(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
         let st = self.backend.status().await?;
-        let mut out: HashMap<String, OwnedValue> =
-            st.details.into_iter().map(|(k, v)| (k, ov(v))).collect();
-        out.insert("state".into(), ov(st.state.as_str()));
-        out.insert("ready".into(), ov(st.ready));
-        out.insert("last_error".into(), ov(st.last_error));
-        out.insert("backend".into(), ov(self.backend.id()));
-        Ok(out)
+        Ok(status_dict(
+            self.backend.id(),
+            self.backend.detail_keys(),
+            st,
+        ))
     }
 
     async fn start(&self) -> Result<(), ApiError> {
@@ -181,4 +197,41 @@ pub async fn forward_changes(
         prev = cur;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::State;
+
+    #[test]
+    fn status_dict_has_every_key_in_every_state() {
+        let detail_keys = ["session_pid", "xdg_data_home"];
+        for state in [State::Unavailable, State::Stopped, State::Frozen] {
+            let st = Status {
+                state,
+                ..Default::default()
+            };
+            let d = status_dict("fake", &detail_keys, st);
+            for k in CORE_STATUS_KEYS.iter().chain(detail_keys.iter()) {
+                assert!(d.contains_key(*k), "missing {k} in {state:?}");
+            }
+            assert!(!d["ready"].downcast_ref::<bool>().unwrap());
+            assert_eq!(d["xdg_data_home"].downcast_ref::<&str>().unwrap(), "");
+        }
+    }
+
+    #[test]
+    fn status_dict_keeps_reported_values() {
+        let mut st = Status {
+            state: State::Running,
+            ready: true,
+            ..Default::default()
+        };
+        st.details.insert("session_pid".into(), "42".into());
+        let d = status_dict("fake", &["session_pid"], st);
+        assert_eq!(d["session_pid"].downcast_ref::<&str>().unwrap(), "42");
+        assert_eq!(d["state"].downcast_ref::<&str>().unwrap(), "running");
+        assert!(d["ready"].downcast_ref::<bool>().unwrap());
+    }
 }

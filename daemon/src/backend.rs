@@ -99,6 +99,12 @@ pub trait Backend: Send + Sync {
         Vec::new()
     }
 
+    /// Every `Status::details` key this backend can report. `GetStatus` always
+    /// returns all of them (empty string when unknown), so clients see a stable schema.
+    fn detail_keys(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Live status; the D-Bus layer turns changes into `PropertiesChanged`.
     fn subscribe(&self) -> watch::Receiver<Status>;
 

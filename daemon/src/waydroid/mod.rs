@@ -32,6 +32,20 @@ use readiness::{proc_start_usec, session_key, CliBootProbe, SESSION_PID, SESSION
 
 pub const SESSION_UNIT: &str = "zx-waydroid-session.service";
 
+/// Keys this backend puts in `Status::details` (see `GetStatus` in docs/api.md).
+pub const DETAIL_KEYS: &[&str] = &[
+    "session_unit",
+    "session_owner",
+    "session_user",
+    SESSION_PID,
+    SESSION_START_USEC,
+    "wayland_display",
+    "xdg_data_home",
+    "waydroid_data",
+    "lcd_density",
+    "ip_address",
+];
+
 const WAYDROID_CFG: &str = "/var/lib/waydroid/waydroid.cfg";
 const WAYDROID_ROOTFS: &str = "/var/lib/waydroid/rootfs";
 const DNSMASQ_LEASES: &str = "/var/lib/misc/dnsmasq.waydroid0.leases";
@@ -133,6 +147,10 @@ impl Backend for WaydroidBackend {
 
     fn subscribe(&self) -> watch::Receiver<Status> {
         self.inner.tx.subscribe()
+    }
+
+    fn detail_keys(&self) -> &'static [&'static str] {
+        DETAIL_KEYS
     }
 
     async fn status(&self) -> Result<Status> {
