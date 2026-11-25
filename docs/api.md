@@ -1,16 +1,16 @@
-# zx-player daemon D-Bus API (proposal, v1)
+# zx-player daemon D-Bus API (v1)
 
-Status: **draft for review**. The design rationale is in
-[`waydroid-integration.md` §6](waydroid-integration.md#6-design-consequences-proposed-changes-to-the-architecture).
+Status: **approved with changes (2026-11-25)**. The design rationale is in
+[`waydroid-integration.md` §6](waydroid-integration.md#6-design-consequences-decisions-for-the-daemon).
 
 ## Placement
 
 | | |
 |---|---|
 | Bus | **session bus** (the daemon runs as `systemd --user` unit, part of `graphical-session.target`) |
-| Well-known name | `dev.zxplayer.Daemon` *(placeholder, see open questions)* |
-| Object | `/dev/zxplayer/Daemon` |
-| Interface | `dev.zxplayer.Manager1` (versioned. A breaking change means `Manager2`, served alongside) |
+| Well-known name | `dev.example.ZxPlayer` |
+| Object | `/dev/example/ZxPlayer` |
+| Interface | `dev.example.ZxPlayer.Manager1` (versioned. A breaking change means `Manager2`, served alongside) |
 | Standard ifaces | `org.freedesktop.DBus.Properties` (with `PropertiesChanged`), `Introspectable`, `Peer` |
 
 The frontend talks **only** to this interface. It never sees Waydroid names or
@@ -22,45 +22,58 @@ paths, except icon file paths, which are plain files.
 |---|---|---|
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
-| `Ready` | `b` | Android has finished booting and app calls will succeed. Implies `State ∈ {running}`. |
+| `Ready` | `b` | Android has finished booting and app calls will succeed. Only meaningful in `running` / `frozen`. |
 | `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `props`, `launch`. The frontend hides UI for anything missing. |
-| `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none). Lets the UI explain *why* a start failed (no Wayland, not initialized…). |
+| `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 
-`State` mapping for Waydroid:
+`State` mapping for Waydroid. The checks are evaluated top to bottom, and the
+root container service is **never** D-Bus-activated by a status check.
 
 | Our state | Waydroid evidence |
 |---|---|
-| `unavailable` | `waydroid` binary missing or `id.waydro.Container` cannot be activated |
-| `uninitialized` | `/var/lib/waydroid/waydroid.cfg` or `rootfs/` missing |
-| `stopped` | `GetSession()` returns `{}` and no `id.waydro.Session` owner |
-| `starting` | we spawned the session and it has no owner yet, or LXC isn't RUNNING yet |
+| `unavailable` | `id.waydro.Container` is not owned **and** not in `ListActivatableNames`, or `waydroid` is not on `PATH` |
+| `uninitialized` | `/var/lib/waydroid/waydroid.cfg` or `rootfs/` missing, or `GetSession` raised "Waydroid is not initialized" |
+| `stopping` | we issued a stop and the session name/unit hasn't gone yet |
+| `starting` | unit `zx-waydroid-session` is activating/active but `id.waydro.Session` has no owner yet, or LXC isn't RUNNING yet |
+| `stopped` | `id.waydro.Container` not owned (no call made), or `GetSession()` returns `{}` |
 | `running` | `GetSession().state == RUNNING` |
 | `frozen` | `GetSession().state == FROZEN` |
-| `stopping` | we called `SessionManager.Stop` and the name owner hasn't gone yet |
 
-```
-unavailable / uninitialized   (terminal until fixed externally; re-probed periodically)
-stopped ──Start──▶ starting ──▶ running ◀──Unfreeze── frozen
-   ▲                  │           │  └────Freeze────────▲
-   └──── stopping ◀───┴── Stop ───┘
-```
+| From | To | Trigger |
+|---|---|---|
+| `stopped` | `starting` | `Start` |
+| `starting` | `running` | session up, LXC RUNNING |
+| `starting` | `stopped` | session unit failed (`LastError` set) |
+| `running` | `frozen` | `Freeze`, or *ext*: Android suspend (`suspend_action=freeze`) |
+| `frozen` | `running` | `Unfreeze`, implicit unfreeze before `LaunchApp`/`InstallApk`/`RemoveApp`, or *ext*: another Waydroid client |
+| `running`/`frozen`/`starting` | `stopping` | `Stop` |
+| `stopping` | `stopped` | session name and unit gone |
+| `running` | `starting` | *ext*: Android reboot / OTA upgrade (LXC restarted) |
+| `running`/`frozen` | `stopped` | *ext*: Android shutdown, suspend with `suspend_action=stop`, session killed, `waydroid session stop` elsewhere |
+| `stopped` | `running` | *ext*: a session started outside zx-player (adopted) |
+| any | `unavailable`/`uninitialized` | re-probe finds Waydroid missing or uninitialized |
+
+Edges marked *ext* happen without any call to us. Waydroid's container
+service performs them when Android asks it to (integration doc §2.4). Clients
+must treat every state as possibly externally entered.
 
 ## Methods
 
-The **milestone 1 column** marks what the scaffold implements. Every other
-method exists in the interface and returns `dev.zxplayer.Error.NotSupported`
-until it is implemented.
+The **M1** column marks what the scaffold implements. Every other method exists
+in the interface and returns `dev.example.ZxPlayer.Error.NotSupported` until
+it is implemented.
 
 | Method | Signature | M1 | Semantics |
 |---|---|---|---|
-| `GetStatus` | `() → a{sv}` | ✅ | Snapshot: `state` s, `ready` b, `backend` s, plus backend extras (`vendor_type`, `ip_address`, `wayland_display`, `session_user`, …). Meant for CLIs and debugging. GUIs should use properties. |
-| `Start` | `() → ()` | ✅ | Idempotent. Returns once `State == running` (Android may not be `Ready` yet), or errors after a timeout (default 60 s). |
-| `Stop` | `() → ()` | ✅ | Idempotent. Stops the session, which also stops the container. Returns once `State == stopped`. |
-| `Freeze` / `Unfreeze` | `() → ()` | | Waydroid `ContainerManager.Freeze/Unfreeze`. |
-| `ListApps` | `() → aa{sv}` | ✅ | One dict per app. Keys: `package` s, `name` s, `categories` as, `launchable` b, `icon` s (absolute path, may be empty). Waydroid returns `NotRunning` if the session is down. (A cached `.desktop`-based fallback may be added later. It would be flagged with key `cached` b.) |
-| `LaunchApp` | `(s package) → ()` | | Requires `running`, unless a `start=true` option is added later. Never auto-spawns a session implicitly. |
-| `InstallApk` | `(s path) → ()` | | `path` must be readable by the daemon. Serialized internally, so concurrent calls queue. Long-running, so clients should raise their method timeout (≥ 5 min). |
-| `RemoveApp` | `(s package) → ()` | | |
+| `GetStatus` | `() → a{sv}` | ✅ | Snapshot: `state` s, `ready` b, `backend` s, `last_error` s, plus backend extras (`session_owner` = `"zx-player"`/`"external"`, `session_user`, `wayland_display`, `ip_address`, …). Meant for CLIs and debugging. GUIs should use properties. |
+| `Start` | `() → ()` | ✅ | Idempotent. If a session already exists, ours or external, it is adopted. Otherwise it starts the transient unit. Returns once `State == running` (Android may not be `Ready` yet), or errors after 90 s. |
+| `Stop` | `() → ()` | ✅ | Idempotent. Stops the session, ours or adopted, which also stops the container. Returns once `State == stopped`. |
+| `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |
+| `ListApps` | `() → aa{sv}` | ✅ | One dict per app. Keys: `package` s, `name` s, `categories` as, `launchable` b, `icon` s (absolute path from the session's `waydroid_data`, empty if missing). Requires `running` or `frozen` (a frozen container is unfrozen for the duration by the CLI and re-frozen). Otherwise `NotRunning`. |
+| `LaunchApp` | `(s package) → ()` | | Requires `running`/`frozen`, and **unfreezes first** if frozen. Never spawns a session implicitly. |
+| `InstallApk` | `(s path) → ()` | | `path` must be readable by the daemon. **Unfreezes first** if frozen. Serialized internally (concurrent calls queue). Long-running, so clients should raise their method timeout (≥ 5 min). |
+| `InstallApkFd` | `(h fd) → ()` | later | For sandboxed clients. |
+| `RemoveApp` | `(s package) → ()` | | Unfreezes first if frozen. |
 | `GetProp` | `(s key) → s` | | Runtime Android property. |
 | `SetProp` | `(s key, s value) → ()` | | Runtime only. `persist.*` keys survive restarts, others don't. |
 
@@ -68,12 +81,13 @@ until it is implemented.
 
 | Signal | Args | When |
 |---|---|---|
-| `AppsChanged` | `()` | The installed app set changed. Waydroid: inotify on `~/.local/share/applications/waydroid.*.desktop`. The client re-calls `ListApps`. |
+| `AppsChanged` | `()` | The installed app set changed. Waydroid: inotify on `<session xdg_data_home>/applications/waydroid.*.desktop`. The client re-calls `ListApps`. |
 | (`PropertiesChanged`) | std | `State`, `Ready`, `LastError` transitions |
 
 ## Errors
 
-All in the `dev.zxplayer.Error.*` namespace. The message is human-readable.
+All in the `dev.example.ZxPlayer.Error.*` namespace. The message is
+human-readable.
 
 | Name | When |
 |---|---|
@@ -86,16 +100,16 @@ All in the `dev.zxplayer.Error.*` namespace. The message is human-readable.
 | `InvalidArgument` | Bad package name or path |
 | `Failed` | Anything else. The message includes the backend's error text |
 
-## Daemon-internal `Backend` trait (sketch)
+## Daemon-internal `Backend` trait
 
 This sits behind the D-Bus layer, so Redroid can be a second impl without API
 changes.
 
 ```rust
-#[async_trait::async_trait]           // or native async fn in traits
+#[async_trait::async_trait]
 pub trait Backend: Send + Sync {
     fn id(&self) -> &'static str;               // "waydroid"
-    fn capabilities(&self) -> Capabilities;      // bitflags
+    fn capabilities(&self) -> Capabilities;
 
     async fn status(&self) -> Result<Status>;    // State + ready + extras
     async fn start(&self) -> Result<()>;
@@ -103,48 +117,56 @@ pub trait Backend: Send + Sync {
     async fn list_apps(&self) -> Result<Vec<AppInfo>>;
 
     // default impls return Error::NotSupported
-    async fn freeze(&self) -> Result<()>                  { Err(Error::NotSupported) }
-    async fn unfreeze(&self) -> Result<()>                { Err(Error::NotSupported) }
-    async fn launch_app(&self, pkg: &str) -> Result<()>   { Err(Error::NotSupported) }
-    async fn install_apk(&self, p: &Path) -> Result<()>   { Err(Error::NotSupported) }
-    async fn remove_app(&self, pkg: &str) -> Result<()>   { Err(Error::NotSupported) }
-    async fn get_prop(&self, k: &str) -> Result<String>   { Err(Error::NotSupported) }
+    async fn freeze(&self) -> Result<()>                     { Err(Error::NotSupported) }
+    async fn unfreeze(&self) -> Result<()>                   { Err(Error::NotSupported) }
+    async fn launch_app(&self, pkg: &str) -> Result<()>      { Err(Error::NotSupported) }
+    async fn install_apk(&self, p: &Path) -> Result<()>      { Err(Error::NotSupported) }
+    async fn remove_app(&self, pkg: &str) -> Result<()>      { Err(Error::NotSupported) }
+    async fn get_prop(&self, k: &str) -> Result<String>      { Err(Error::NotSupported) }
     async fn set_prop(&self, k: &str, v: &str) -> Result<()> { Err(Error::NotSupported) }
 
-    /// Stream of state/app-change events; the D-Bus layer turns these into
+    /// State / ready / app-change events; the D-Bus layer turns these into
     /// PropertiesChanged / AppsChanged.
-    fn events(&self) -> tokio::sync::broadcast::Receiver<BackendEvent>;
+    fn subscribe(&self) -> tokio::sync::watch::Receiver<Status>;
 }
 ```
 
-Waydroid implementation in milestone 1:
-* `status`: zbus proxy for `id.waydro.ContainerManager.GetSession` (system bus),
-  plus the initialized check on `/var/lib/waydroid`, plus the `id.waydro.Session`
-  name owner.
-* `start`: spawn `waydroid session start` detached (`setsid`, log to
-  `$XDG_STATE_HOME/zx-player/session.log`), then wait for the name owner and
-  `state == RUNNING`.
-* `stop`: `id.waydro.SessionManager.Stop` (session bus), then wait for the name
-  to vanish.
-* `list_apps`: `waydroid app list` with a timeout, parsed. Icon path is
-  `$XDG_DATA_HOME/waydroid/data/icons/<pkg>.png` if it exists.
+Waydroid implementation in M1:
+* **status**: `NameHasOwner(id.waydro.Container)` → (if owned)
+  `ContainerManager.GetSession` (system bus) + `id.waydro.Session` owner +
+  `zx-waydroid-session.service` `ActiveState` (user systemd). If not owned:
+  `ListActivatableNames` decides `stopped` vs `unavailable`. A monitor task
+  watches `NameOwnerChanged` for both Waydroid names and polls `GetSession`
+  (2 s) only while the container name is owned.
+* **start**: if `id.waydro.Session` is already owned, adopt it. Otherwise call
+  `StartTransientUnit("zx-waydroid-session.service", "fail", …)` with
+  `ExecStart=waydroid session start`, an explicit Wayland/XDG environment and
+  `CollectMode=inactive-or-failed`, then wait for the owner and
+  `state == RUNNING`. On unit failure, `LastError` is set from the unit `Result`
+  and the journal hint.
+* **stop**: `id.waydro.SessionManager.Stop`. Fallback when the unit is ours:
+  `StopUnit`. Then wait for the name and unit to go.
+* **list_apps**: `waydroid app list`, own process group, 10 s timeout, parsed.
+  Icon roots come from the `GetSession` dict.
+* **ready**: a single poller runs `waydroid prop get sys.boot_completed` (3 s
+  timeout, process group killed on timeout) every 2 s, only while `running &&
+  !ready`. Inotify on `<xdg_data_home>/applications` while not ready triggers an
+  immediate poll.
 
-The Rust zbus proxy definitions for Waydroid's interfaces will be hand-written
-from the signatures in the integration doc. No Waydroid code is copied.
+The Rust zbus proxy definitions for Waydroid and systemd interfaces are
+hand-written from their published signatures. No Waydroid code is copied.
 
 ## Manual-test CLI (`zxctl`)
 
 `zxctl status | start | stop | apps [--json]`. It is a thin zbus client of the
 interface above, with no backend logic.
 
-## Open questions for you
+## Resolved questions
 
-1. **Bus name / reverse-DNS.** `dev.zxplayer.*` is a placeholder. Do you own a
-   domain, or should I use `io.github.<you>.ZxPlayer`?
-2. **App and prop transport.** Is CLI-shelling acceptable for milestone 1, with
-   libgbinder FFI as a later swap? (Recommended: yes. It keeps M1 small.)
-3. **Who owns the session?** I propose the daemon *adopts* sessions started
-   elsewhere (e.g. from a terminal), and `Stop` stops them too. The alternative
-   is to only manage sessions we spawned.
-4. **Install API:** `s path` (simple) vs `h fd` (works if the frontend is ever
-   sandboxed, e.g. Flatpak). I'd start with path and add `InstallApkFd` later.
+| Question | Decision |
+|---|---|
+| Bus name | `dev.example.ZxPlayer`, object `/dev/example/ZxPlayer`, iface `dev.example.ZxPlayer.Manager1` |
+| Apps/props transport in M1 | `waydroid` CLI. libgbinder possibly later |
+| External sessions | Adopted. `Stop` stops them too |
+| Install API | `InstallApk(s path)` now, `InstallApkFd(h)` later |
+| Session process | systemd transient user unit `zx-waydroid-session.service`, logs in the journal |
