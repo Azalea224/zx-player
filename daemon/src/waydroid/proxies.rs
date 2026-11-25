@@ -80,6 +80,10 @@ pub trait SystemdManager {
 pub trait SystemdUnit {
     #[zbus(property)]
     fn active_state(&self) -> zbus::Result<String>;
+
+    /// µs since the epoch (CLOCK_REALTIME) of the last activation.
+    #[zbus(property)]
+    fn active_enter_timestamp(&self) -> zbus::Result<u64>;
 }
 
 #[proxy(

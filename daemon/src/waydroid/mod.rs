@@ -6,6 +6,7 @@
 
 mod cli;
 mod proxies;
+mod readiness;
 
 use std::collections::{BTreeMap, HashMap};
 use std::net::Ipv4Addr;
@@ -27,6 +28,7 @@ use zbus::Connection;
 
 use crate::backend::{AppInfo, Backend, Error, Result, State, Status};
 use proxies::*;
+use readiness::{proc_start_usec, session_key, CliBootProbe, SESSION_PID, SESSION_START_USEC};
 
 pub const SESSION_UNIT: &str = "zx-waydroid-session.service";
 
@@ -54,8 +56,8 @@ struct Inner {
     tx: watch::Sender<Status>,
     /// Ask the monitor for an immediate re-probe.
     refresh: Notify,
-    /// Ask the ready poller for an immediate poll (inotify burst, state change).
-    ready_kick: Notify,
+    /// Ask the readiness task for an immediate poll (inotify burst, ListApps waiting).
+    ready_kick: Arc<Notify>,
     /// Serializes start/stop.
     op_lock: Mutex<()>,
     stopping: AtomicBool,
@@ -100,13 +102,24 @@ impl WaydroidBackend {
             session: Connection::session().await?,
             tx: watch::channel(Status::default()).0,
             refresh: Notify::new(),
-            ready_kick: Notify::new(),
+            ready_kick: Arc::new(Notify::new()),
             op_lock: Mutex::new(()),
             stopping: AtomicBool::new(false),
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
-        tokio::spawn(ready_poller(inner.clone()));
+        if let Some(waydroid) = inner.waydroid.clone() {
+            let probe = CliBootProbe {
+                waydroid,
+                timeout: READY_POLL_TIMEOUT,
+            };
+            tokio::spawn(readiness::run(
+                inner.tx.clone(),
+                probe,
+                inner.ready_kick.clone(),
+                POLL_INTERVAL,
+            ));
+        }
         tokio::spawn(apps_dir_watcher(inner.clone()));
         Ok(Self { inner })
     }
@@ -249,9 +262,9 @@ impl Inner {
         let new = self.probe().await;
         self.tx.send_if_modified(|cur| {
             let mut next = new.clone();
-            // `ready` is owned by the ready poller; it only survives while Android is up
-            // (frozen keeps the last known value).
-            next.ready = next.state.is_up() && cur.ready;
+            // `ready` is owned by the readiness task; it only survives while the same
+            // session stays up (frozen keeps the last known value).
+            next.ready = next.state.is_up() && cur.ready && session_key(&next) == session_key(cur);
             // The probe only reports errors it discovers; otherwise keep the current one.
             if next.last_error.is_empty() {
                 next.last_error = cur.last_error.clone();
@@ -330,6 +343,10 @@ impl Inner {
                         _ => State::Starting,
                     };
                     fill_session_details(&mut st.details, &sess, &unit);
+                    if let Some(start) = self.session_start_usec(&sess, &unit).await {
+                        st.details
+                            .insert(SESSION_START_USEC.into(), start.to_string());
+                    }
                 }
             }
             st.details
@@ -349,6 +366,35 @@ impl Inner {
             st.state = State::Stopping;
         }
         st
+    }
+
+    /// When the session process started: our unit's `ActiveEnterTimestamp`, or for
+    /// an adopted session the start time of its pid. Used for Ready inference.
+    async fn session_start_usec(
+        &self,
+        sess: &HashMap<String, String>,
+        unit: &UnitState,
+    ) -> Option<u64> {
+        let pid = sess.get("pid").and_then(|p| p.parse::<u32>().ok());
+        if unit.is_running() {
+            if let Ok(ts) = self.unit_active_enter_usec().await {
+                if ts > 0 {
+                    return Some(ts);
+                }
+            }
+        }
+        pid.and_then(proc_start_usec)
+    }
+
+    async fn unit_active_enter_usec(&self) -> zbus::Result<u64> {
+        let path = self.systemd().await?.get_unit(SESSION_UNIT).await?;
+        SystemdUnitProxy::builder(&self.session)
+            .path(path)?
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?
+            .active_enter_timestamp()
+            .await
     }
 
     async fn get_session(&self) -> zbus::Result<HashMap<String, String>> {
@@ -604,6 +650,9 @@ fn fill_session_details(
             details.insert(key.into(), v.clone());
         }
     }
+    if let Some(pid) = sess.get("pid") {
+        details.insert(SESSION_PID.into(), pid.clone());
+    }
     if let (Some(name), Some(uid)) = (sess.get("user_name"), sess.get("user_id")) {
         details.insert("session_user".into(), format!("{name}({uid})"));
     }
@@ -745,59 +794,6 @@ async fn monitor(inner: Arc<Inner>) {
             _ = inner.refresh.notified() => {}
         }
         inner.refresh_now().await;
-    }
-}
-
-/// Single task, so `sys.boot_completed` polls never overlap. Polls only while
-/// `running && !ready`: `prop get` would thaw a frozen container (prop.py:11-20).
-async fn ready_poller(inner: Arc<Inner>) {
-    let mut rx = inner.tx.subscribe();
-    loop {
-        let st = rx.borrow_and_update().clone();
-        if st.state == State::Running && !st.ready {
-            if poll_boot_completed(&inner, &st).await {
-                inner.tx.send_if_modified(|s| {
-                    let flip = s.state == State::Running && !s.ready;
-                    if flip {
-                        info!("Android is ready");
-                        s.ready = true;
-                    }
-                    flip
-                });
-                continue;
-            }
-            tokio::select! {
-                _ = sleep(POLL_INTERVAL) => {}
-                _ = inner.ready_kick.notified() => {}
-                r = rx.changed() => if r.is_err() { return },
-            }
-        } else {
-            tokio::select! {
-                r = rx.changed() => if r.is_err() { return },
-                _ = inner.ready_kick.notified() => {}
-            }
-        }
-    }
-}
-
-async fn poll_boot_completed(inner: &Inner, st: &Status) -> bool {
-    let Ok(waydroid) = inner.waydroid() else {
-        return false;
-    };
-    let env = cli_env(st);
-    match cli::run(
-        waydroid,
-        &["prop", "get", "sys.boot_completed"],
-        &env_refs(&env),
-        READY_POLL_TIMEOUT,
-    )
-    .await
-    {
-        Ok(out) => cli::prop_value(&out) == "1",
-        Err(e) => {
-            debug!("ready poll: {e}");
-            false
-        }
     }
 }
 
