@@ -1,0 +1,18 @@
+# systemd user unit for zx-playerd.
+# Install: cp data/zx-playerd.service ~/.config/systemd/user/
+#          systemctl --user enable --now zx-playerd
+# The daemon must live inside the graphical session so WAYLAND_DISPLAY is
+# available to hand to the Waydroid session unit (docs/waydroid-integration.md §6.2).
+[Unit]
+Description=zx-player Android app manager daemon
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.Azalea224.ZxPlayer
+ExecStart=%h/.cargo/bin/zx-playerd
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
