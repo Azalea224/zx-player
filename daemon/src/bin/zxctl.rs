@@ -1,12 +1,16 @@
 //! zxctl: minimal manual-test client for zx-playerd.
 //!
 //!     zxctl status
-//!     zxctl start
+//!     zxctl start [--timeout <s>]   # waits for Ready (default 60 s)
 //!     zxctl stop
 //!     zxctl apps [--json]
 
 use std::collections::{BTreeMap, HashMap};
 use std::process::ExitCode;
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use tokio::time::{timeout_at, Instant};
 
 use serde::Serialize;
 use zbus::zvariant::{Array, OwnedValue, Value};
@@ -14,7 +18,92 @@ use zbus::Connection;
 
 use zxplayer::api::ManagerProxy;
 
-const USAGE: &str = "usage: zxctl <status|start|stop|apps [--json]>";
+const USAGE: &str = "usage: zxctl status | start [--timeout <s>] | stop | apps [--json]";
+const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[derive(Debug, PartialEq)]
+struct Args {
+    cmd: String,
+    json: bool,
+    timeout: Duration,
+}
+
+fn parse_args(raw: &[String]) -> Result<Args, String> {
+    let mut cmd = None;
+    let mut json = false;
+    let mut timeout = DEFAULT_START_TIMEOUT;
+    let mut it = raw.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--json" => json = true,
+            "--timeout" => {
+                let v = it.next().ok_or("--timeout needs a value in seconds")?;
+                let secs: u64 = v
+                    .parse()
+                    .map_err(|_| format!("--timeout: not a number of seconds: {v}"))?;
+                timeout = Duration::from_secs(secs);
+            }
+            flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
+            word if cmd.is_none() => cmd = Some(word.to_owned()),
+            extra => return Err(format!("unexpected argument {extra}")),
+        }
+    }
+    let cmd = cmd.ok_or("missing command")?;
+    match cmd.as_str() {
+        "status" | "start" | "stop" | "apps" => Ok(Args { cmd, json, timeout }),
+        other => Err(format!("unknown command {other}")),
+    }
+}
+
+enum Failure {
+    Bus(zbus::Error),
+    Timeout(String),
+}
+
+impl From<zbus::Error> for Failure {
+    fn from(e: zbus::Error) -> Self {
+        Failure::Bus(e)
+    }
+}
+
+async fn timed_out(proxy: &ManagerProxy<'_>, what: &str, limit: Duration) -> Failure {
+    let state = proxy.state().await.unwrap_or_else(|_| "unknown".into());
+    Failure::Timeout(format!(
+        "{what} within {}s; Android may still be booting (state: {state}). \
+         Check `zxctl status`, or retry with a larger --timeout.",
+        limit.as_secs()
+    ))
+}
+
+/// Start the session and wait until Android is Ready, all within `limit`.
+async fn start(proxy: &ManagerProxy<'_>, limit: Duration) -> Result<(), Failure> {
+    let deadline = Instant::now() + limit;
+    // Subscribe before Start so a Ready flip can't be missed.
+    let mut ready_changes = proxy.receive_ready_changed().await;
+
+    match timeout_at(deadline, proxy.start()).await {
+        Ok(res) => res?,
+        Err(_) => return Err(timed_out(proxy, "session did not come up", limit).await),
+    }
+    if proxy.ready().await? {
+        return Ok(());
+    }
+    loop {
+        match timeout_at(deadline, ready_changes.next()).await {
+            Ok(Some(change)) => {
+                if change.get().await? {
+                    return Ok(());
+                }
+            }
+            Ok(None) => {
+                return Err(Failure::Bus(zbus::Error::Failure(
+                    "daemon went away".into(),
+                )))
+            }
+            Err(_) => return Err(timed_out(proxy, "Android was not ready", limit).await),
+        }
+    }
+}
 
 #[derive(Serialize)]
 struct App {
@@ -78,10 +167,11 @@ fn format_apps(apps: &[App]) -> String {
     out
 }
 
-async fn run(cmd: &str, json: bool) -> zbus::Result<()> {
+async fn run(args: &Args) -> Result<(), Failure> {
     let conn = Connection::session().await?;
     let proxy = ManagerProxy::new(&conn).await?;
-    match cmd {
+    let json = args.json;
+    match args.cmd.as_str() {
         "status" => {
             let status: BTreeMap<_, _> = proxy.get_status().await?.into_iter().collect();
             let width = status.keys().map(String::len).max().unwrap_or(0);
@@ -90,8 +180,8 @@ async fn run(cmd: &str, json: bool) -> zbus::Result<()> {
             }
         }
         "start" => {
-            proxy.start().await?;
-            println!("running");
+            start(&proxy, args.timeout).await?;
+            println!("running, ready");
         }
         "stop" => {
             proxy.stop().await?;
@@ -126,25 +216,27 @@ async fn run(cmd: &str, json: bool) -> zbus::Result<()> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let json = args.iter().any(|a| a == "--json");
-    let cmd = args
-        .iter()
-        .find(|a| !a.starts_with("--"))
-        .map(String::as_str);
-    let Some(cmd @ ("status" | "start" | "stop" | "apps")) = cmd else {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let args = match parse_args(&raw) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("zxctl: {e}\n{USAGE}");
+            return ExitCode::from(2);
+        }
     };
-    match run(cmd, json).await {
+    match run(&args).await {
         Ok(()) => ExitCode::SUCCESS,
-        Err(zbus::Error::MethodError(name, msg, _)) => {
+        Err(Failure::Bus(zbus::Error::MethodError(name, msg, _))) => {
             let short = name.rsplit('.').next().unwrap_or(name.as_str()).to_owned();
             eprintln!("zxctl: {short}: {}", msg.unwrap_or_default());
             ExitCode::FAILURE
         }
-        Err(e) => {
+        Err(Failure::Bus(e)) => {
             eprintln!("zxctl: {e}");
+            ExitCode::FAILURE
+        }
+        Err(Failure::Timeout(msg)) => {
+            eprintln!("zxctl: Timeout: {msg}");
             ExitCode::FAILURE
         }
     }
@@ -162,6 +254,25 @@ mod tests {
             launchable,
             icon: String::new(),
         }
+    }
+
+    fn args(a: &[&str]) -> Result<Args, String> {
+        parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn parses_start_timeout() {
+        assert_eq!(args(&["start"]).unwrap().timeout, DEFAULT_START_TIMEOUT);
+        let a = args(&["start", "--timeout", "120"]).unwrap();
+        assert_eq!(
+            (a.cmd.as_str(), a.timeout),
+            ("start", Duration::from_secs(120))
+        );
+        assert!(args(&["start", "--timeout"]).is_err());
+        assert!(args(&["start", "--timeout", "soon"]).is_err());
+        assert!(args(&["start", "--bogus"]).is_err());
+        assert!(args(&["frobnicate"]).is_err());
+        assert!(args(&["apps", "--json"]).unwrap().json);
     }
 
     #[test]

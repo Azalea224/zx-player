@@ -538,7 +538,7 @@ impl Inner {
                 .is_err()
             {
                 let msg = format!(
-                    "session did not come up within {}s",
+                    "session did not come up within {}s; Android may still be booting (check `zxctl status`)",
                     START_TIMEOUT.as_secs()
                 );
                 self.set_error(msg.clone());
@@ -563,7 +563,7 @@ impl Inner {
                 .is_err()
             {
                 return Err(Error::Timeout(format!(
-                    "Android did not finish booting within {}s",
+                    "Android not ready after {}s; it may still be booting (check `zxctl status` and retry)",
                     limit.as_secs()
                 )));
             }

@@ -159,8 +159,10 @@ hand-written from their published signatures. No Waydroid code is copied.
 
 ## Manual-test CLI (`zxctl`)
 
-`zxctl status | start | stop | apps [--json]`. It is a thin zbus client of the
-interface above, with no backend logic.
+`zxctl status | start [--timeout <s>] | stop | apps [--json]`. It is a thin
+zbus client of the interface above, with no backend logic. `start` returns
+once Android is **Ready**, not merely `running`. Its default `--timeout` is
+60 s. On timeout it exits 1 with "Android may still be booting".
 
 ## Resolved questions
 
