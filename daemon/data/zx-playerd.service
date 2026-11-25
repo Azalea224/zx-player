@@ -1,6 +1,6 @@
 # systemd user unit for zx-playerd.
-# Install: cp data/zx-playerd.service ~/.config/systemd/user/
-#          systemctl --user enable --now zx-playerd
+# Installed by ./install.fish (repo root). It is D-Bus-activated on first use;
+# `systemctl --user enable zx-playerd` also starts it with the graphical session.
 # The daemon must live inside the graphical session so WAYLAND_DISPLAY is
 # available to hand to the Waydroid session unit (docs/waydroid-integration.md §6.2).
 [Unit]
