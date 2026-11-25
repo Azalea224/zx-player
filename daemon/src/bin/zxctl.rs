@@ -56,6 +56,28 @@ fn display(v: &Value<'_>) -> String {
     }
 }
 
+/// Aligned table: PACKAGE, NAME, LAUNCHER. Every row starts at column 0.
+fn format_apps(apps: &[App]) -> String {
+    let pw = apps
+        .iter()
+        .map(|a| a.package.len())
+        .max()
+        .unwrap_or(0)
+        .max(7);
+    let nw = apps
+        .iter()
+        .map(|a| a.name.chars().count())
+        .max()
+        .unwrap_or(0)
+        .max(4);
+    let mut out = format!("{:<pw$}  {:<nw$}  LAUNCHER\n", "PACKAGE", "NAME");
+    for a in apps {
+        let launcher = if a.launchable { "yes" } else { "no" };
+        out += &format!("{:<pw$}  {:<nw$}  {launcher}\n", a.package, a.name);
+    }
+    out
+}
+
 async fn run(cmd: &str, json: bool) -> zbus::Result<()> {
     let conn = Connection::session().await?;
     let proxy = ManagerProxy::new(&conn).await?;
@@ -94,11 +116,7 @@ async fn run(cmd: &str, json: bool) -> zbus::Result<()> {
                     serde_json::to_string_pretty(&apps).expect("serializable")
                 );
             } else {
-                let width = apps.iter().map(|a| a.package.len()).max().unwrap_or(0);
-                for a in &apps {
-                    let mark = if a.launchable { ' ' } else { '-' };
-                    println!("{mark} {:<width$}  {}", a.package, a.name);
-                }
+                print!("{}", format_apps(&apps));
             }
         }
         _ => unreachable!(),
@@ -129,5 +147,40 @@ async fn main() -> ExitCode {
             eprintln!("zxctl: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(package: &str, name: &str, launchable: bool) -> App {
+        App {
+            package: package.into(),
+            name: name.into(),
+            categories: vec![],
+            launchable,
+            icon: String::new(),
+        }
+    }
+
+    #[test]
+    fn apps_table_is_aligned_without_leading_markers() {
+        let out = format_apps(&[
+            app("org.example.service", "Service", false),
+            app("com.android.settings", "Settings", true),
+        ]);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].starts_with("PACKAGE "));
+        assert!(lines[1].starts_with("org.example.service "));
+        assert!(lines[2].starts_with("com.android.settings "));
+        // NAME and LAUNCHER columns start at the same offset on every row.
+        let name_col = lines[0].find("NAME").unwrap();
+        let launcher_col = lines[0].find("LAUNCHER").unwrap();
+        assert_eq!(lines[1].find("Service").unwrap(), name_col);
+        assert_eq!(lines[2].find("Settings").unwrap(), name_col);
+        assert!(lines[1][launcher_col..].starts_with("no"));
+        assert!(lines[2][launcher_col..].starts_with("yes"));
     }
 }
