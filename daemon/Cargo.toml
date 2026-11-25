@@ -10,6 +10,10 @@ publish = false
 name = "zxplayer"
 path = "src/lib.rs"
 
+[[bin]]
+name = "zx-playerd"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = "1"
 async-trait = "0.1"
