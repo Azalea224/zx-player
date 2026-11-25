@@ -1,0 +1,36 @@
+//! Names and client proxy for our own D-Bus API (see docs/api.md).
+
+use std::collections::HashMap;
+
+use zbus::proxy;
+use zbus::zvariant::OwnedValue;
+
+pub const BUS_NAME: &str = "io.github.Azalea224.ZxPlayer";
+pub const OBJECT_PATH: &str = "/io/github/Azalea224/ZxPlayer";
+pub const INTERFACE: &str = "io.github.Azalea224.ZxPlayer.Manager1";
+pub const ERROR_PREFIX: &str = "io.github.Azalea224.ZxPlayer.Error";
+
+/// Client-side proxy (used by `zxctl` and tests).
+///
+/// The macro needs literals; keep them in sync with the constants above.
+#[proxy(
+    interface = "io.github.Azalea224.ZxPlayer.Manager1",
+    default_service = "io.github.Azalea224.ZxPlayer",
+    default_path = "/io/github/Azalea224/ZxPlayer",
+    gen_blocking = false
+)]
+pub trait Manager {
+    fn get_status(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    fn start(&self) -> zbus::Result<()>;
+    fn stop(&self) -> zbus::Result<()>;
+    fn list_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+
+    #[zbus(property)]
+    fn state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn ready(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn last_error(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn backend(&self) -> zbus::Result<String>;
+}
