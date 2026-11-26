@@ -4,6 +4,7 @@
 //! * lifecycle and state go through zbus proxies (Waydroid's D-Bus interfaces + user systemd);
 //! * apps and props go through the `waydroid` CLI (binder isn't on D-Bus).
 
+mod apps;
 mod cli;
 mod gpu;
 mod proxies;
@@ -63,8 +64,16 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 const READY_POLL_TIMEOUT: Duration = Duration::from_secs(3);
 const GPU_RETRY_DELAY: Duration = Duration::from_secs(5);
 const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
-/// How long ListApps waits for Android to finish booting (docs/api.md).
-const LIST_APPS_READY_TIMEOUT: Duration = Duration::from_secs(60);
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
+const UNFREEZE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long ListApps and app operations wait for Android to finish booting (docs/api.md).
+const READY_WAIT: Duration = Duration::from_secs(60);
+
+const APP_TIMING: apps::Timing = apps::Timing {
+    ready: READY_WAIT,
+    list: APP_LIST_TIMEOUT,
+    launch: LAUNCH_TIMEOUT,
+};
 
 pub struct WaydroidBackend {
     inner: Arc<Inner>,
@@ -161,6 +170,10 @@ impl Backend for WaydroidBackend {
         DETAIL_KEYS
     }
 
+    fn capabilities(&self) -> Vec<String> {
+        vec!["launch".into()]
+    }
+
     async fn status(&self) -> Result<Status> {
         Ok(self.inner.refresh_now().await)
     }
@@ -208,13 +221,10 @@ impl Backend for WaydroidBackend {
         // Before boot completes, getAppsInfo returns a partial list (verified: 1 app
         // vs 15 once ready), so wait for Ready instead of calling the CLI.
         if st.state == State::Running && !st.ready {
-            st = inner.wait_ready(LIST_APPS_READY_TIMEOUT).await?;
+            st = inner.wait_ready(READY_WAIT).await?;
         }
         if !st.state.is_up() {
-            return Err(Error::NotRunning(format!(
-                "Waydroid session is {}",
-                st.state.as_str()
-            )));
+            return Err(apps::not_running(&st));
         }
         let env = cli_env(&st);
         let out = cli::run(
@@ -238,6 +248,38 @@ impl Backend for WaydroidBackend {
             }
         }
         Ok(apps)
+    }
+
+    async fn launch_app(&self, package: &str) -> Result<()> {
+        apps::launch(self.inner.as_ref(), package, &APP_TIMING).await
+    }
+}
+
+#[async_trait]
+impl apps::Host for Inner {
+    async fn status(&self) -> Status {
+        self.refresh_now().await
+    }
+
+    async fn wait_ready(&self, limit: Duration) -> Result<Status> {
+        Inner::wait_ready(self, limit).await
+    }
+
+    async fn unfreeze(&self) -> Result<()> {
+        self.unfreeze_container().await
+    }
+
+    async fn session_owned(&self) -> bool {
+        name_has_owner(&self.session, SESSION_BUS_NAME).await
+    }
+
+    async fn cli(
+        &self,
+        args: &[&str],
+        env: &[(String, String)],
+        timeout: Duration,
+    ) -> Result<cli::CliOutput> {
+        cli::run(self.waydroid()?, args, &env_refs(env), timeout).await
     }
 }
 
@@ -623,6 +665,37 @@ impl Inner {
         Err(Error::Timeout(
             "Waydroid session did not stop in time".into(),
         ))
+    }
+
+    /// `ContainerManager.Unfreeze`, which returns once the container is no longer
+    /// FROZEN (container_manager.py:291-296). Only called while the name is
+    /// owned, so it never D-Bus-activates the root service (§6.4).
+    async fn unfreeze_container(&self) -> Result<()> {
+        if !name_has_owner(&self.system, CONTAINER_BUS_NAME).await {
+            return Err(Error::NotRunning(
+                "Waydroid container service is not running".into(),
+            ));
+        }
+        let call = async {
+            ContainerManagerProxy::builder(&self.system)
+                .cache_properties(CacheProperties::No)
+                .build()
+                .await?
+                .unfreeze()
+                .await
+        };
+        match timeout(UNFREEZE_TIMEOUT, call).await {
+            Ok(Ok(())) => {
+                info!("unfroze the container");
+                Ok(())
+            }
+            Ok(Err(e)) if is_not_initialized(&e) => Err(not_initialized()),
+            Ok(Err(e)) => Err(zerr("ContainerManager.Unfreeze", e)),
+            Err(_) => Err(Error::Timeout(format!(
+                "ContainerManager.Unfreeze did not return within {}s",
+                UNFREEZE_TIMEOUT.as_secs()
+            ))),
+        }
     }
 
     async fn stop_unit(&self) -> Result<()> {

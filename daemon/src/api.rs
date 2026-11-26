@@ -24,7 +24,10 @@ pub trait Manager {
     fn start(&self) -> zbus::Result<()>;
     fn stop(&self) -> zbus::Result<()>;
     fn list_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn launch_app(&self, package: &str) -> zbus::Result<()>;
 
+    #[zbus(property)]
+    fn capabilities(&self) -> zbus::Result<Vec<String>>;
     #[zbus(property)]
     fn state(&self) -> zbus::Result<String>;
     #[zbus(property)]

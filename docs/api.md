@@ -59,18 +59,18 @@ must treat every state as possibly externally entered.
 
 ## Methods
 
-The **M1** column marks what the scaffold implements. Every other method exists
+The **Done** column marks what the daemon implements. Every other method exists
 in the interface and returns `io.github.Azalea224.ZxPlayer.Error.NotSupported` until
 it is implemented.
 
-| Method | Signature | M1 | Semantics |
+| Method | Signature | Done | Semantics |
 |---|---|---|---|
 | `GetStatus` | `() → a{sv}` | ✅ | Snapshot with a **fixed key set: every key is always present**, whatever the state. Core: `backend` s, `state` s, `ready` b, `last_error` s. Waydroid details, all `s` and `""` when unknown: `session_unit`, `session_owner` (`"zx-player"`/`"external"`), `session_user`, `session_pid`, `session_start_usec`, `wayland_display`, `xdg_data_home`, `waydroid_data`, `lcd_density`, `ip_address`, `gpu`, `gpu_egl`, `gpu_vulkan`. Meant for CLIs and debugging. GUIs should use properties. **GPU:** `gpu_egl`/`gpu_vulkan` are Android's runtime `ro.hardware.egl`/`ro.hardware.vulkan`. `gpu` is `hardware`, `software` (CPU rendering: `swiftshader`, `pastel`, `lavapipe` or `llvmpipe` on the GLES path; with `egl=angle` GLES runs on Vulkan, so the Vulkan driver decides), `mixed` (GLES on the GPU, Vulkan on the CPU) or `unknown`. They are fetched **once per session, the first time it is `running` and `Ready`**, never while frozen and never polled. So they stay `""` until then, e.g. for a session discovered frozen until something thaws it. Frontends should warn on `software`/`mixed`. |
 | `Start` | `() → ()` | ✅ | Idempotent. If a session already exists, ours or external, it is adopted. Otherwise it starts the transient unit. Returns once `State == running` (Android may not be `Ready` yet), or errors after 90 s. |
 | `Stop` | `() → ()` | ✅ | Idempotent. Stops the session, ours or adopted, which also stops the container. Returns once `State == stopped`. |
 | `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |
 | `ListApps` | `() → aa{sv}` | ✅ | One dict per app. Keys: `package` s, `name` s, `categories` as, `launchable` b, `icon` s (absolute path from the session's `waydroid_data`, empty if missing). Requires `running` or `frozen` (a frozen container is unfrozen for the duration by the CLI and re-frozen). Otherwise `NotRunning`. **If `running && !Ready`, it waits for `Ready` (up to 60 s, then `Timeout`)** instead of listing. Before boot completes, Android returns a partial list (seen on hardware: 1 app vs 15). If the state leaves `running` while waiting, the normal rules apply. Clients should raise their method timeout above 60 s. |
-| `LaunchApp` | `(s package) → ()` | | Requires `running`/`frozen`, and **unfreezes first** if frozen. Never spawns a session implicitly. |
+| `LaunchApp` | `(s package) → ()` | ✅ | Requires `running`/`frozen` with a live session process, otherwise `NotRunning`. **Never spawns a session.** **Unfreezes first** if frozen, and doesn't freeze again. If `running && !Ready`, waits for `Ready` like `ListApps` (60 s, then `Timeout`). `InvalidArgument` if `package` isn't a valid package name or isn't installed. Returns once Android has been asked to start the app. The window appears shortly after. |
 | `InstallApk` | `(s path) → ()` | | `path` must be readable by the daemon. **Unfreezes first** if frozen. Serialized internally (concurrent calls queue). Long-running, so clients should raise their method timeout (≥ 5 min). |
 | `InstallApkFd` | `(h fd) → ()` | later | For sandboxed clients. |
 | `RemoveApp` | `(s package) → ()` | | Unfreezes first if frozen. |
@@ -97,7 +97,7 @@ human-readable.
 | `NotRunning` | Operation needs a running session |
 | `Busy` | Conflicting transition in progress (e.g. `Start` while `stopping`) |
 | `Timeout` | Backend did not reach the expected state in time |
-| `InvalidArgument` | Bad package name or path |
+| `InvalidArgument` | Bad package name or path, or the package is not installed |
 | `Failed` | Anything else. The message includes the backend's error text |
 
 ## Daemon-internal `Backend` trait
@@ -153,6 +153,13 @@ Waydroid implementation in M1:
   timeout, process group killed on timeout) every 2 s, only while `running &&
   !ready`. Inotify on `<xdg_data_home>/applications` while not ready triggers an
   immediate poll.
+* **launch_app**: validate the name, then prepare (`daemon/src/waydroid/apps.rs`):
+  `id.waydro.Session` must be owned, `ContainerManager.Unfreeze` if frozen
+  (`no_autostart`, only while the container name is owned), wait for Ready.
+  The package must have a `waydroid.<pkg>.desktop` file or appear in
+  `waydroid app list`. Then `waydroid app launch <pkg>` with the session's
+  `XDG_DATA_HOME` and `WAYLAND_DISPLAY=/dev/null/zx-player-no-session`, so the
+  CLI can never turn into a session (integration doc §6.8). 20 s timeout.
 
 The Rust zbus proxy definitions for Waydroid and systemd interfaces are
 hand-written from their published signatures. No Waydroid code is copied.

@@ -17,12 +17,31 @@ use crate::backend::{AppInfo, Error};
 
 const LAUNCHER_CATEGORY: &str = "android.intent.category.LAUNCHER";
 
-/// Known error strings Waydroid logs while still exiting 0.
-const KNOWN_ERRORS: &[(&str, ErrorKind)] = &[
-    ("WayDroid session is stopped", ErrorKind::NotRunning),
-    ("Waydroid is not initialized", ErrorKind::NotInitialized),
-    ("Failed to access IPlatform service", ErrorKind::Failed),
-    ("Failed to uninstall package", ErrorKind::Failed),
+/// Known error strings Waydroid logs while still exiting 0, with the message to
+/// report instead of the log line itself (if any).
+const KNOWN_ERRORS: &[(&str, ErrorKind, Option<&str>)] = &[
+    ("WayDroid session is stopped", ErrorKind::NotRunning, None),
+    // `app launch|intent` found no session and tried to become one
+    // (app_manager.py:70-72).
+    (
+        "Starting waydroid session",
+        ErrorKind::NotRunning,
+        Some("Waydroid session is not running"),
+    ),
+    (
+        "Waydroid is not initialized",
+        ErrorKind::NotInitialized,
+        None,
+    ),
+    (
+        "Failed to access IPlatform service",
+        ErrorKind::Failed,
+        None,
+    ),
+    ("Failed to uninstall package", ErrorKind::Failed, None),
+    // A binder call into Android failed or raised (tools/interfaces/IPlatform.py).
+    ("Failed with code", ErrorKind::Failed, None),
+    ("Sending reply failed", ErrorKind::Failed, None),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,12 +171,13 @@ fn check_errors(out: &CliOutput) -> Result<(), Error> {
         return Err(Error::NotInitialized(line.clone()));
     }
     for log in &out.logs {
-        for (needle, kind) in KNOWN_ERRORS {
+        for (needle, kind, message) in KNOWN_ERRORS {
             if log.contains(needle) {
+                let msg = message.map_or_else(|| log.clone(), str::to_owned);
                 return Err(match kind {
-                    ErrorKind::NotRunning => Error::NotRunning(log.clone()),
-                    ErrorKind::NotInitialized => Error::NotInitialized(log.clone()),
-                    ErrorKind::Failed => Error::Failed(log.clone()),
+                    ErrorKind::NotRunning => Error::NotRunning(msg),
+                    ErrorKind::NotInitialized => Error::NotInitialized(msg),
+                    ErrorKind::Failed => Error::Failed(msg),
                 });
             }
         }
@@ -244,6 +264,38 @@ mod tests {
         let plain = split_output("[10:00:00] something else\n");
         assert_eq!(failure_detail(&plain, "err"), "something else");
         assert_eq!(failure_detail(&CliOutput::default(), "a\nb"), "b");
+    }
+
+    #[test]
+    fn launch_without_session_is_not_running() {
+        // What `app launch` prints when it finds no session and its own session
+        // start then stops at the (deliberately missing) Wayland socket.
+        let out = split_output(
+            "[10:00:00] Starting waydroid session\n\
+             [10:00:00] Wayland socket '/dev/null/x' doesn't exist; are you running a Wayland compositor?\n",
+        );
+        match check_errors(&out) {
+            Err(Error::NotRunning(msg)) => assert_eq!(msg, "Waydroid session is not running"),
+            other => panic!("expected NotRunning, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn binder_failures_are_errors() {
+        for line in [
+            "[10:00:00] Failed with code: -1",
+            "[10:00:00] Sending reply failed",
+        ] {
+            let out = split_output(line);
+            assert!(
+                matches!(check_errors(&out), Err(Error::Failed(_))),
+                "{line}"
+            );
+        }
+        // Retries while Android boots are not errors.
+        let out =
+            split_output("[10:00:00] Failed to get service waydroidplatform, trying again...");
+        assert!(check_errors(&out).is_ok());
     }
 
     #[test]

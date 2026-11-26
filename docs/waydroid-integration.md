@@ -191,7 +191,7 @@ Entry point dispatch: `tools/__init__.py:57-144`. Argument definitions:
 | `waydroid app list` | no | `app_manager.py:92-116` | Output per app: `Name: <n>\npackageName: <p>\ncategories:\n\t<cat>…` (`:105-109`). It drops `action`, `launchIntent` and `component*` fields. Unfreezes, then refreezes if frozen. On no session it prints `[..] WayDroid session is stopped`, exit 0. |
 | `waydroid app install <apk>` | no | `app_manager.py:14-38` | Copies to the **fixed path** `<waydroid_data>/waydroid_tmp/base.apk`, where `waydroid_data` is computed **from the CLI process's own `XDG_DATA_HOME`** (`app_manager.py:23`, `config/__init__.py:63,71-72`), not from the session. If our env differs from the session's, the APK lands outside the bind-mounted `/data` and the install silently fails. Then `IPlatform.installApp("/data/waydroid_tmp/base.apk")`, then deletes it (`:23-33`). **Concurrent installs race on that file, so the daemon must serialize them.** The result code of `installApp` is not checked. |
 | `waydroid app remove <pkg>` | no | `app_manager.py:40-60` | Logs `Failed to uninstall package: <pkg>` on non-zero (`:52-53`). |
-| `waydroid app launch <pkg>` | no | `app_manager.py:62-90` | Sets `waydroid.active_apps`, `launchApp`, and `policy_control` (immersive mode depends on `persist.waydroid.multi_windows`). ⚠ **If no session is running, the CLI process *becomes* the session** (`maybeLaunchLater`, `:70-72`, `background=False`) and blocks forever. The daemon must make sure the session is up before calling it. |
+| `waydroid app launch <pkg>` | no | `app_manager.py:62-90` | Sets `waydroid.active_apps`, `launchApp`, and `policy_control` (immersive mode depends on `persist.waydroid.multi_windows`). ⚠ **If no session is running, the CLI process *becomes* the session** (`maybeLaunchLater`, `:70-72`, `background=False`) and blocks forever. The daemon must make sure the session is up before calling it. In that fallback it logs `Starting waydroid session`, claims `id.waydro.Session` (`session_manager.py:42`), and then checks the Wayland socket, exiting 1 if it is missing (`:57-67`), **before** it calls `ContainerManager.Start` (`:98`). The CLI's own `WAYLAND_DISPLAY` is read only for that (`config/__init__.py:65`). It always calls `Unfreeze` itself (`:66`). Nothing is reported for an unknown package unless Android's `launchApp` raises (`Failed with code: <n>`, `IPlatform.py:174-186`). |
 | `waydroid app intent <action> <uri>` | no | `app_manager.py:134-153` | Same "becomes the session" hazard. |
 | `waydroid prop get <key>` | no | `actions/prop.py:6-22` | Prints the value, or nothing if empty. Runtime prop through binder. ⚠ **If the container is frozen, it unfreezes and re-freezes it** (`:11-13,19-20`). Polling it while frozen would thaw Android on every poll. |
 | `waydroid prop set <key> <value>` | no | `actions/prop.py:24-38` | Runtime only. Lost on restart unless the key is `persist.*`. |
@@ -331,7 +331,10 @@ different `XDG_DATA_HOME`.
    and otherwise `GetSession` is polled (only while the name is owned).
    `LaunchApp`, `InstallApk` and `RemoveApp` **call `Unfreeze` first** when the
    state is `frozen`, instead of relying on the CLI's own unfreeze/refreeze
-   dance.
+   dance, and don't freeze again afterwards (Android suspends on its own once
+   no window is open). Like `ListApps`, they then wait for `Ready`. Android
+   may re-suspend while they wait, so they unfreeze again (at most 3 times).
+   This is `daemon/src/waydroid/apps.rs`.
 
 6. **Session paths come from `GetSession()`, not from our env.** Icons are at
    `<waydroid_data>/icons`, `.desktop` files at `<xdg_data_home>/applications`.
@@ -347,11 +350,18 @@ different `XDG_DATA_HOME`.
    * Every invocation runs in **its own process group** with a timeout. On
      timeout, `kill(-pgid, SIGKILL)` (binder wait loops, §3).
    * Never run `app launch/intent` without a live session (it would *become*
-     the session).
+     the session). Check that `id.waydro.Session` is owned right before, and
+     run them with `WAYLAND_DISPLAY=/dev/null/zx-player-no-session` (a path
+     that cannot exist). If the session goes away in between, the CLI's own
+     session start then exits at the socket check, before it starts anything
+     (§3).
    * Serialize `app install` (fixed staging file).
-   * Treat known log strings as errors: `WayDroid session is stopped`,
+   * Treat known log strings as errors: `WayDroid session is stopped` and
+     `Starting waydroid session` (→ `NotRunning`),
      `Failed to access IPlatform service`, `Waydroid is not initialized`
-     (also as an unprefixed data line), `Failed to uninstall package`.
+     (also as an unprefixed data line), `Failed to uninstall package`, and the
+     binder failures `Failed with code` and `Sending reply failed`
+     (`IPlatform.py`).
    * On exit 1, report the `ERROR: <exception>` log line, not the last line.
 
 9. **Readiness ≠ running.** `Ready` means Android finished booting and the
