@@ -443,6 +443,18 @@ different `XDG_DATA_HOME`.
       `Failed`. If `waydroid app install` times out (3 min), Android may still
       be installing, and the next queued install may overwrite the staged
       `base.apk` it is reading.
+    * **Google developer verification** (GApps images; press coverage, not
+      verified by us): apps from unverified developers are blocked unless the
+      user enables "Allow apps from unverified developers" (the "advanced
+      flow", with a one-time 24-hour wait). ADB installs are reportedly exempt.
+      It is rolling out in a few countries since September 2026, globally from
+      January 2027
+      ([9to5Google](https://9to5google.com/2026/08/18/google-gradually-rolling-out-androids-advanced-sideloading-ahead-of-developer-verification/),
+      [TechRepublic](https://www.techrepublic.com/article/news-google-android-sideloading-24-hour-wait/)).
+      It was not active on the verification machine (§7). If it blocks
+      `waydroid app install` silently, `InstallApk` reports `Failed` after the
+      confirmation, and the hint names Play Protect. An adb-based install path
+      would avoid it.
 
 ---
 
@@ -484,3 +496,34 @@ finished. Fix: `ListApps` waits for `Ready` while `running && !ready`
 | First `running && Ready` | ✅ Fetched once: `gpu=software`, `gpu_egl=angle`, `gpu_vulkan=pastel` (one `GPU:` journal line) |
 | Freeze → thaw in the same session | ✅ Values kept, no second fetch |
 | `stop` then `start` | ✅ Cleared while stopped, fetched again for the new session |
+
+### LaunchApp and InstallApk (2026-11-26, same machine)
+
+Dev build (`a288003`..`dd443a9`) in place of the installed daemon. The test
+APK is the F-Droid client (`org.fdroid.fdroid`). A copy with `META-INF/`
+stripped serves as an APK Android rejects (unsigned).
+
+| Check | Result |
+|---|---|
+| `launch` while stopped | ✅ `NotRunning`. No `zx-waydroid-session` unit, no `id.waydro.Session` owner, `waydroid-container.service` not activated |
+| `install` while stopped, real APK | ✅ `NotRunning`, so the APK was parsed (a parse error is `InvalidArgument`) |
+| Missing path, `/etc/hostname`, a directory, `/etc/shadow` | ✅ `InvalidArgument`: no such file / not a valid APK / not a regular file / permission denied |
+| Package names `-h`, `a b` | ✅ `InvalidArgument`, nothing called |
+| §6.8 guard: `WAYLAND_DISPLAY=/dev/null/zx-player-no-session waydroid app launch com.android.settings` with no session | ✅ Logs `Starting waydroid session` and the missing socket, exits 1 within the same second. Nothing started |
+| `launch` while frozen | ✅ `unfroze the container`, then the window within ~1 s (Calculator, Settings). ⚠ The very first launch (Settings, first session) reached Android (`waydroid.active_apps` was set) but no window appeared, and the session logged a second user unlock 10 s later. Not reproduced in three later launches from frozen (daemon and plain CLI, Settings and Calculator) |
+| `launch` while awake, unknown package | ✅ Window at once. `InvalidArgument: … is not installed` |
+| Rejected new APK | ✅ The CLI prints nothing and exits 0, and Android installs nothing. `InstallApk` → `Failed` after the 30 s confirmation |
+| Install from a path with spaces | ✅ 1.3 s. The session wrote `waydroid.org.fdroid.fdroid.desktop` in the same second |
+| Reinstall through `zxctl` with a relative path | ✅ 1.1 s, confirmed by the rewritten entry (only that file got a new mtime) |
+| Two concurrent installs | ✅ Serialized: the second `installing` came 81 ms after the first `installed`. One rewrite per update, ~0.8 s after each start |
+| Rejected update (the unsigned copy over the installed app) | ✅ `Failed` after 30 s. Entry not rewritten, app unchanged |
+
+**Findings:**
+* App windows are Wayland toplevels with class **`waydroid.<package>`**
+  (`persist.waydroid.multi_windows` unset), e.g.
+  `waydroid.com.android.calculator2`. A frontend can match on that.
+* With no window open, Android auto-suspends 45–60 s after boot.
+* Starting a session D-Bus-activates `waydroid-container.service` (root). It
+  keeps running after the session stops.
+* No developer-verification hold (§6.13): signed installs and updates finished
+  in about a second.

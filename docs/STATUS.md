@@ -32,14 +32,9 @@ the hardware verification log).
 | `zxctl apps` aligned table | `be401dc` |
 | `zxctl start --timeout` (waits for Ready, "Android may still be booting") | `97a9127` |
 | GPU info in `GetStatus` (`gpu`, `gpu_egl`, `gpu_vulkan`) | `663b8b0`, verified `927daba` |
-
-## Done, unit-tested, NOT yet verified on hardware
-
-| Feature | Commits |
-|---|---|
 | CLI parsing: unprefixed "not initialized" print, `ERROR:` line as the exit-1 detail, `Starting waydroid session` and binder failures as errors | `e2071fe` `1986c22` `a288003` |
-| `LaunchApp`: live session process required, unfreeze first, wait for Ready, installed check (`.desktop` or `app list`), `WAYLAND_DISPLAY` guard so the CLI can't become a session (integration doc §6.8) | `a288003` |
-| `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13) | `789c964` |
+| `LaunchApp`: live session process required, unfreeze first, wait for Ready, installed check (`.desktop` or `app list`), `WAYLAND_DISPLAY` guard so the CLI can't become a session (integration doc §6.8) | `a288003`, verified 2026-11-26 (§7) |
+| `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13) | `789c964` `d82b171` `69bd756`, verified 2026-11-26 (§7) |
 | `zxctl launch <pkg>`, `zxctl install <apk>` (relative paths made absolute) | `dd443a9` |
 
 ## Environment (the maintainer's machine)
@@ -53,36 +48,38 @@ the hardware verification log).
   `frozen` is the normal idle state. Never call anything that runs
   `waydroid prop get` (or other CLI calls) just to read state while frozen,
   because it thaws the container.
-- A session is usually up on this machine (it was stopped on 2026-11-26).
-  Don't `stop`/`Freeze` it or replace the installed daemon without being
-  asked. Read-only `zxctl status` is fine.
-- There is no APK on the machine to test installs with. Ask for one.
+- A session is often up on this machine (it was stopped on 2026-11-26, and
+  the tests left it stopped). Don't `stop`/`Freeze` it or replace the
+  installed daemon without being asked. Read-only `zxctl status` is fine.
+- Starting a session D-Bus-activates `waydroid-container.service` (root). It
+  stays active afterwards. Stopping it needs root.
+- Install tests: F-Droid (`org.fdroid.fdroid`) is installed in Android since
+  the 2026-11-26 tests. There's no APK on disk. With the maintainer's OK,
+  download `https://f-droid.org/F-Droid.apk` into the scratchpad. Stripping
+  its `META-INF/` gives an APK Android rejects.
+- App windows have the Wayland class `waydroid.<package>`. `hyprctl clients
+  -j` shows them (filter by class; don't dump other windows).
 
-## Next task: verify LaunchApp and InstallApk on hardware
+## Next task (suggested): AppsChanged and RemoveApp, then the frontend
 
-Needs the maintainer's go-ahead: it replaces the running daemon (stop the
-installed unit and run `./target/debug/zx-playerd`, or reinstall), starts a
-session, opens an app window and installs an APK. Record the results in
-integration doc §7. The cases:
+The installed daemon (`~/.cargo/bin/zx-playerd`) predates LaunchApp and
+InstallApk. `./install.fish` updates it (the maintainer's call).
 
-1. APK path **with spaces**, and a relative path through `zxctl`.
-2. **Two back-to-back installs** queue (the journal shows the second
-   `installing` line after the first `installed`). Both succeed.
-3. **Launch while frozen**: `unfroze the container`, then the app opens.
-4. **Launch while stopped**: `NotRunning`, and no `zx-waydroid-session` unit or
-   `id.waydro.Session` owner appears.
-5. Install while stopped → `NotRunning`. Missing/unreadable/non-APK path →
-   `InvalidArgument`.
-6. Unknown package → `InvalidArgument`. An APK Android rejects (or an update
-   signed with another key) → `Failed` after the 30 s confirmation.
-7. The guard itself, with no session up:
-   `WAYLAND_DISPLAY=/dev/null/zx-player-no-session waydroid app launch com.android.settings`
-   should log `Starting waydroid session`, then the missing socket, and exit 1
-   at once without starting anything.
+The remaining app-management basics a frontend needs:
 
-After that, candidates: `RemoveApp` (same prepare rules; `Failed to uninstall
-package` is already a known error), emitting `AppsChanged`, `Freeze` /
-`Unfreeze`, or starting the frontend.
+- **Emit `AppsChanged`.** The inotify watcher on
+  `<xdg_data_home>/applications` exists (`apps_dir_watcher` in `mod.rs`) but
+  only kicks the ready poller. Emit, debounced, on `waydroid.*.desktop`
+  changes, and after a successful `InstallApk`/`RemoveApp`, since changes to
+  non-launcher packages touch no file. The boot-time unlock rewrites every
+  file, so expect one spurious signal per boot.
+- **`RemoveApp`**: the same prepare rules (`apps::prepare`). The CLI logs
+  `Failed to uninstall package` when Android refuses (already a known error).
+  Confirm that the package left the list. Its `.desktop` file is deleted
+  (`user_manager.py:158-159`).
+
+Verify on hardware like the 2026-11-26 run (§7). The dev build goes in place of
+the installed daemon, with the maintainer's go-ahead.
 
 ## Known limits
 
@@ -98,6 +95,13 @@ package` is already a known error), emitting `AppsChanged`, `Freeze` /
   a new non-launcher package is listed, the install is reported as unconfirmed.
   After an install CLI timeout, Android may still be reading `base.apk` when the
   next queued install overwrites it.
+- **Google developer verification** may block apps from unverified developers
+  on GApps images from January 2027 (a 24-hour wait to opt out). `InstallApk`
+  would then report `Failed`, and ADB installs are reportedly exempt (§6.13).
+  It was not active here on 2026-11-26.
+- One `LaunchApp` from frozen showed no window: the first Settings launch of
+  the first session. Android recorded the launch, then logged a second user
+  unlock 10 s later. Not reproduced (§7).
 - `ip_address` comes from the dnsmasq lease file and may be stale after the
   container stops.
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
