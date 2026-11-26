@@ -4,6 +4,7 @@
 //! * lifecycle and state go through zbus proxies (Waydroid's D-Bus interfaces + user systemd);
 //! * apps and props go through the `waydroid` CLI (binder isn't on D-Bus).
 
+mod apk;
 mod apps;
 mod cli;
 mod gpu;
@@ -65,6 +66,11 @@ const READY_POLL_TIMEOUT: Duration = Duration::from_secs(3);
 const GPU_RETRY_DELAY: Duration = Duration::from_secs(5);
 const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
+/// `waydroid app install`: the copy plus Android's own install.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long InstallApk looks for evidence that Android installed the package.
+const INSTALL_CONFIRM: Duration = Duration::from_secs(30);
+const INSTALL_CONFIRM_POLL: Duration = Duration::from_secs(1);
 const UNFREEZE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long ListApps and app operations wait for Android to finish booting (docs/api.md).
 const READY_WAIT: Duration = Duration::from_secs(60);
@@ -73,6 +79,9 @@ const APP_TIMING: apps::Timing = apps::Timing {
     ready: READY_WAIT,
     list: APP_LIST_TIMEOUT,
     launch: LAUNCH_TIMEOUT,
+    install: INSTALL_TIMEOUT,
+    confirm: INSTALL_CONFIRM,
+    confirm_poll: INSTALL_CONFIRM_POLL,
 };
 
 pub struct WaydroidBackend {
@@ -90,6 +99,8 @@ struct Inner {
     ready_kick: Arc<Notify>,
     /// Serializes start/stop.
     op_lock: Mutex<()>,
+    /// Serializes installs (one fixed staging file, integration doc §3).
+    install_queue: Mutex<()>,
     stopping: AtomicBool,
 }
 
@@ -134,6 +145,7 @@ impl WaydroidBackend {
             refresh: Notify::new(),
             ready_kick: Arc::new(Notify::new()),
             op_lock: Mutex::new(()),
+            install_queue: Mutex::new(()),
             stopping: AtomicBool::new(false),
         });
         inner.refresh_now().await;
@@ -171,7 +183,7 @@ impl Backend for WaydroidBackend {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["launch".into()]
+        vec!["launch".into(), "install".into()]
     }
 
     async fn status(&self) -> Result<Status> {
@@ -252,6 +264,12 @@ impl Backend for WaydroidBackend {
 
     async fn launch_app(&self, package: &str) -> Result<()> {
         apps::launch(self.inner.as_ref(), package, &APP_TIMING).await
+    }
+
+    async fn install_apk(&self, path: &Path) -> Result<()> {
+        let inner = self.inner.as_ref();
+        apps::install(inner, &inner.install_queue, path, &APP_TIMING).await?;
+        Ok(())
     }
 }
 

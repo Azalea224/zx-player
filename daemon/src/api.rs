@@ -25,6 +25,7 @@ pub trait Manager {
     fn stop(&self) -> zbus::Result<()>;
     fn list_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
     fn launch_app(&self, package: &str) -> zbus::Result<()>;
+    fn install_apk(&self, path: &str) -> zbus::Result<()>;
 
     #[zbus(property)]
     fn capabilities(&self) -> zbus::Result<Vec<String>>;

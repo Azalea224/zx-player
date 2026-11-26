@@ -1,5 +1,6 @@
-//! App operations on a live session (docs/api.md, docs/waydroid-integration.md
-//! §6.5, §6.8). Every operation first brings Android to `running && ready`:
+//! App operations on a live session: `LaunchApp` and `InstallApk` (docs/api.md,
+//! docs/waydroid-integration.md §6.5, §6.8, §6.13). Every operation first
+//! brings Android to `running && ready`:
 //!
 //! * **Never start a session.** Anything but `running`/`frozen` with a live
 //!   session process is `NotRunning`. `waydroid app launch` would otherwise
@@ -10,12 +11,14 @@
 //!   service is missing and the package list is partial.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-use tokio::time::Instant;
-use tracing::info;
+use tokio::sync::Mutex;
+use tokio::time::{sleep, Instant};
+use tracing::{debug, info, warn};
 
+use super::apk;
 use super::cli::{self, CliOutput};
 use crate::backend::{AppInfo, Error, Result, State, Status};
 
@@ -48,6 +51,11 @@ pub struct Timing {
     pub list: Duration,
     /// Timeout of `waydroid app launch`.
     pub launch: Duration,
+    /// Timeout of `waydroid app install` (copy + Android's install).
+    pub install: Duration,
+    /// How long to look for evidence of the install afterwards.
+    pub confirm: Duration,
+    pub confirm_poll: Duration,
 }
 
 /// `app launch` falls back to *becoming* the session when `id.waydro.Session`
@@ -165,6 +173,136 @@ pub async fn launch(host: &dyn Host, package: &str, t: &Timing) -> Result<()> {
     Ok(())
 }
 
+/// `InstallApk`. Returns the package name declared in the APK.
+pub async fn install(
+    host: &dyn Host,
+    queue: &Mutex<()>,
+    path: &Path,
+    t: &Timing,
+) -> Result<String> {
+    let bad =
+        |why: &str| Error::InvalidArgument(format!("cannot install {}: {why}", path.display()));
+    let arg = path
+        .to_str()
+        .ok_or_else(|| bad("the path is not valid UTF-8"))?;
+    if !path.is_absolute() {
+        return Err(bad("the path must be absolute"));
+    }
+    let package = read_package(path).await.map_err(|why| bad(&why))?;
+
+    // Waydroid stages every APK at the same path (app_manager.py:23-33), so
+    // installs take turns, in arrival order (tokio's Mutex is fair).
+    let _turn = queue.lock().await;
+    let st = prepare(host, t).await?;
+    let env = super::cli_env(&st);
+    let before = list(host, &env, t)
+        .await?
+        .into_iter()
+        .find(|a| a.package == package);
+    let started = SystemTime::now();
+    info!("installing {package} from {}", path.display());
+    host.cli(&["app", "install", arg], &env, t.install)
+        .await
+        .map_err(|e| match e {
+            Error::Timeout(msg) => Error::Timeout(format!(
+                "{msg}; Android may still be installing {package} (check `zxctl apps`)"
+            )),
+            e => e,
+        })?;
+    confirm_install(host, &st, &env, &package, before.as_ref(), started, t).await?;
+    info!("installed {package}");
+    Ok(package)
+}
+
+/// The package name from the APK's manifest, read off the async runtime.
+async fn read_package(path: &Path) -> std::result::Result<String, String> {
+    let owned = path.to_owned();
+    let package = tokio::task::spawn_blocking(move || apk::package_name(&owned))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    if !valid_package_name(&package) {
+        return Err(format!(
+            "its manifest declares an invalid package name {package:?}"
+        ));
+    }
+    Ok(package)
+}
+
+fn written_since(path: &Path, since: SystemTime) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .is_ok_and(|mtime| mtime > since)
+}
+
+/// Waydroid drops `installApp`'s result (app_manager.py:28-30), so look for
+/// evidence that Android installed the package (integration doc §6.13):
+/// * a launcher app's `.desktop` file was (re)written after the install
+///   started. The session does that on PACKAGE_ADDED/UPDATED
+///   (user_manager.py:154-162);
+/// * a package that wasn't installed before is in `app list`. That is only
+///   asked while `running`: never thaw Android just to read state.
+///
+/// A reinstall of a package without a launcher entry leaves no evidence.
+async fn confirm_install(
+    host: &dyn Host,
+    st: &Status,
+    env: &[(String, String)],
+    package: &str,
+    before: Option<&AppInfo>,
+    started: SystemTime,
+    t: &Timing,
+) -> Result<()> {
+    if before.is_some_and(|a| !a.launchable) {
+        warn!("{package} was already installed and has no launcher entry: cannot confirm the reinstall");
+        return Ok(());
+    }
+    let desktop = desktop_file(st, package);
+    let deadline = Instant::now() + t.confirm;
+    loop {
+        if desktop
+            .as_deref()
+            .is_some_and(|p| written_since(p, started))
+        {
+            return Ok(());
+        }
+        let now = host.status().await;
+        if !now.state.is_up() {
+            return Err(not_running(&now));
+        }
+        if before.is_none() && now.state == State::Running {
+            match list(host, env, t).await {
+                Ok(apps) if apps.iter().any(|a| a.package == package) => return Ok(()),
+                Ok(_) => {}
+                Err(e @ Error::NotRunning(_)) => return Err(e),
+                Err(e) => debug!("confirming the install of {package}: {e}"),
+            }
+        }
+        if Instant::now() >= deadline {
+            let secs = t.confirm.as_secs();
+            return Err(Error::Failed(if before.is_some() {
+                format!(
+                    "no sign that Android updated {package} within {secs}s (its launcher entry \
+                     was not rewritten). Android refuses updates signed with a different key, \
+                     and downgrades"
+                )
+            } else if now.state == State::Frozen {
+                format!(
+                    "could not confirm the install of {package}: Android suspended before it \
+                     showed up in the app list (check `zxctl apps`)"
+                )
+            } else {
+                format!(
+                    "Android did not install {package}: it is not in the app list {secs}s after \
+                     `waydroid app install` finished. The APK may not support this Android \
+                     (ABI or SDK version); see `sudo waydroid logcat`"
+                )
+            }));
+        }
+        sleep(t.confirm_poll).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,7 +313,22 @@ mod tests {
         ready: Duration::from_millis(50),
         list: Duration::from_secs(1),
         launch: Duration::from_secs(1),
+        install: Duration::from_secs(1),
+        confirm: Duration::from_millis(50),
+        confirm_poll: Duration::from_millis(5),
     };
+
+    /// What Android does with `waydroid app install`.
+    #[derive(Debug, Clone, Copy)]
+    pub enum Android {
+        Installs {
+            launcher: bool,
+        },
+        /// Rejects the APK silently, as Waydroid reports nothing.
+        Rejects,
+        /// The CLI itself reports an error.
+        CliFails,
+    }
 
     #[derive(Debug, Clone, PartialEq)]
     pub enum Call {
@@ -203,6 +356,12 @@ mod tests {
         pub calls: Mutex<Vec<Call>>,
         /// Keeps the session's XDG_DATA_HOME alive for the test.
         pub xdg: tempfile::TempDir,
+        pub android: Mutex<Android>,
+        pub install_delay: Duration,
+        /// Start and end of each `app install` call.
+        pub install_spans: Mutex<Vec<(Instant, Instant)>>,
+        /// Android auto-suspends right after an install.
+        pub freeze_after_install: AtomicBool,
     }
 
     impl Fake {
@@ -223,6 +382,10 @@ mod tests {
                 apps: Mutex::new(Vec::new()),
                 calls: Mutex::new(Vec::new()),
                 xdg,
+                android: Mutex::new(Android::Installs { launcher: true }),
+                install_delay: Duration::ZERO,
+                install_spans: Mutex::new(Vec::new()),
+                freeze_after_install: AtomicBool::new(false),
             }
         }
 
@@ -277,13 +440,49 @@ mod tests {
             }
         }
 
-        /// Hook for commands other than `app list` (install tests extend this).
         pub async fn run_cli(&self, args: &[&str]) -> Result<CliOutput> {
             match args {
                 ["app", "list"] => Ok(self.app_list()),
                 ["app", "launch", _] => Ok(CliOutput::default()),
+                ["app", "install", path] => self.install(path).await,
                 other => panic!("unexpected CLI call {other:?}"),
             }
+        }
+
+        /// Android's side of `app install`: it reads the staged APK (so the path
+        /// must arrive intact) and maybe installs it, like the session updating
+        /// the launcher entry.
+        async fn install(&self, path: &str) -> Result<CliOutput> {
+            let start = Instant::now();
+            let package = apk::package_name(Path::new(path)).expect("a readable APK");
+            sleep(self.install_delay).await;
+            let android = *self.android.lock().unwrap();
+            match android {
+                Android::Installs { launcher } => {
+                    let known = self
+                        .apps
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .any(|a| a.package == package);
+                    if !known {
+                        self.add_app(&package, launcher);
+                    }
+                    if launcher {
+                        self.write_desktop(&package);
+                    }
+                }
+                Android::Rejects => {}
+                Android::CliFails => return Err(Error::Failed("Failed with code: -1".into())),
+            }
+            if self.freeze_after_install.load(Ordering::SeqCst) {
+                self.st.lock().unwrap().state = State::Frozen;
+            }
+            self.install_spans
+                .lock()
+                .unwrap()
+                .push((start, Instant::now()));
+            Ok(CliOutput::default())
         }
     }
 
@@ -439,5 +638,234 @@ mod tests {
             assert!(valid_package_name(good), "{good}");
         }
         assert!(!valid_package_name(&"a".repeat(256)));
+    }
+
+    // InstallApk.
+
+    fn queue() -> tokio::sync::Mutex<()> {
+        tokio::sync::Mutex::new(())
+    }
+
+    /// An APK for `package` at `dir/name`.
+    fn write_apk(dir: &Path, name: &str, package: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, apk::testutil::apk(package)).unwrap();
+        path
+    }
+
+    fn install_calls(fake: &Fake) -> Vec<Vec<String>> {
+        fake.cli_calls()
+            .into_iter()
+            .filter(|a| a[1] == "install")
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn install_passes_the_path_intact_with_the_session_env() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "my apps/My App (1).apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        assert_eq!(install(&fake, &queue(), &apk, &TIMING).await.unwrap(), PKG);
+
+        let call = fake
+            .calls()
+            .into_iter()
+            .find(|c| c.args().is_some_and(|a| a[1] == "install"))
+            .unwrap();
+        let Call::Cli(args, env) = call else {
+            unreachable!()
+        };
+        assert_eq!(args, ["app", "install", apk.to_str().unwrap()]);
+        let xdg = fake.xdg.path().display().to_string();
+        assert!(env.contains(&("XDG_DATA_HOME".into(), xdg)), "{env:?}");
+    }
+
+    #[tokio::test]
+    async fn concurrent_installs_take_turns() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = write_apk(dir.path(), "a.apk", "org.example.a");
+        let second = write_apk(dir.path(), "b.apk", "org.example.b");
+        let mut fake = Fake::new(State::Running, true);
+        fake.install_delay = Duration::from_millis(40);
+        let queue = queue();
+
+        let (a, b) = tokio::join!(
+            install(&fake, &queue, &first, &TIMING),
+            install(&fake, &queue, &second, &TIMING)
+        );
+        assert_eq!(a.unwrap(), "org.example.a");
+        assert_eq!(b.unwrap(), "org.example.b");
+        let mut spans = fake.install_spans.lock().unwrap().clone();
+        spans.sort();
+        assert_eq!(spans.len(), 2);
+        assert!(
+            spans[1].0 >= spans[0].1,
+            "the second install started before the first one finished: {spans:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn install_while_down_fails_without_touching_waydroid() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        for state in [State::Stopped, State::Starting, State::Stopping] {
+            let fake = Fake::new(state, false);
+            let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+            assert!(matches!(err, Error::NotRunning(_)), "{state:?}: {err:?}");
+            assert!(fake.calls().is_empty(), "{state:?}: {:?}", fake.calls());
+        }
+    }
+
+    #[tokio::test]
+    async fn install_rejects_unusable_paths_up_front() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let text = dir.path().join("notes.apk");
+        std::fs::write(&text, "not an apk").unwrap();
+        let locked = write_apk(dir.path(), "locked.apk", PKG);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root (or CAP_DAC_OVERRIDE) can read it anyway; skip that case then.
+        let lock_works = std::fs::read(&locked).is_err();
+
+        let mut cases = vec![
+            PathBuf::from("relative/a.apk"),
+            dir.path().join("missing.apk"),
+            dir.path().to_path_buf(),
+            text,
+        ];
+        if lock_works {
+            cases.push(locked);
+        }
+        for path in cases {
+            let fake = Fake::new(State::Running, true);
+            let err = install(&fake, &queue(), &path, &TIMING).await.unwrap_err();
+            assert!(
+                matches!(err, Error::InvalidArgument(_)),
+                "{}: {err:?}",
+                path.display()
+            );
+            assert!(fake.calls().is_empty(), "{}", path.display());
+        }
+    }
+
+    #[tokio::test]
+    async fn install_while_frozen_unfreezes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Frozen, true);
+        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        let calls = fake.calls();
+        assert_eq!(calls[0], Call::Unfreeze);
+        assert_eq!(calls[1].args().unwrap(), ["app", "list"]);
+        assert_eq!(calls[2].args().unwrap()[..2], ["app", "install"]);
+    }
+
+    #[tokio::test]
+    async fn new_package_without_launcher_is_confirmed_by_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "svc.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        *fake.android.lock().unwrap() = Android::Installs { launcher: false };
+        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        let calls = fake.cli_calls();
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert_eq!(calls[2], ["app", "list"]);
+    }
+
+    #[tokio::test]
+    async fn rejected_new_package_fails_after_the_confirm_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        *fake.android.lock().unwrap() = Android::Rejects;
+        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        match err {
+            Error::Failed(msg) => assert!(msg.contains("did not install"), "{msg}"),
+            other => panic!("expected Failed, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_errors_are_reported_as_they_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        *fake.android.lock().unwrap() = Android::CliFails;
+        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("Failed with code")),
+            "{err:?}"
+        );
+        assert_eq!(
+            fake.cli_calls().len(),
+            2,
+            "no confirmation after a CLI error"
+        );
+    }
+
+    /// An installed launcher app whose .desktop file predates this install.
+    fn installed_launcher_app(fake: &Fake) {
+        fake.add_app(PKG, true);
+        fake.write_desktop(PKG);
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        std::fs::File::options()
+            .write(true)
+            .open(fake.desktop_path(PKG))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn update_of_a_launcher_app_is_confirmed_by_its_rewritten_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a-v2.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        installed_launcher_app(&fake);
+        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        // Listed once to learn it was installed, never polled afterwards.
+        assert_eq!(fake.cli_calls().len(), 2);
+
+        let fake = Fake::new(State::Running, true);
+        installed_launcher_app(&fake);
+        *fake.android.lock().unwrap() = Android::Rejects;
+        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("updated")),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn reinstall_without_launcher_entry_cannot_be_confirmed() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "svc.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, false);
+        *fake.android.lock().unwrap() = Android::Rejects;
+        // No evidence either way: accepted, with a warning in the log.
+        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn confirmation_never_thaws_android() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "svc.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        *fake.android.lock().unwrap() = Android::Installs { launcher: false };
+        fake.freeze_after_install.store(true, Ordering::SeqCst);
+        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("suspended")),
+            "{err:?}"
+        );
+        let calls = fake.cli_calls();
+        assert_eq!(
+            calls.last().unwrap()[1],
+            "install",
+            "listed while frozen: {calls:?}"
+        );
+        assert_eq!(install_calls(&fake).len(), 1);
     }
 }
