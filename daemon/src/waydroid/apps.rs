@@ -1,6 +1,6 @@
-//! App operations on a live session: `LaunchApp` and `InstallApk` (docs/api.md,
-//! docs/waydroid-integration.md §6.5, §6.8, §6.13). Every operation first
-//! brings Android to `running && ready`:
+//! App operations on a live session: `LaunchApp`, `InstallApk` and `RemoveApp`
+//! (docs/api.md, docs/waydroid-integration.md §6.5, §6.8, §6.13). Every
+//! operation first brings Android to `running && ready`:
 //!
 //! * **Never start a session.** Anything but `running`/`frozen` with a live
 //!   session process is `NotRunning`. `waydroid app launch` would otherwise
@@ -56,7 +56,9 @@ pub struct Timing {
     pub launch: Duration,
     /// Timeout of `waydroid app install` (copy + Android's install).
     pub install: Duration,
-    /// How long to look for evidence of the install afterwards.
+    /// Timeout of `waydroid app remove`.
+    pub remove: Duration,
+    /// How long to look for evidence of an install or removal afterwards.
     pub confirm: Duration,
     pub confirm_poll: Duration,
 }
@@ -194,7 +196,8 @@ pub async fn install(
     let package = read_package(path).await.map_err(|why| bad(&why))?;
 
     // Waydroid stages every APK at the same path (app_manager.py:23-33), so
-    // installs take turns, in arrival order (tokio's Mutex is fair).
+    // installs take turns, in arrival order (tokio's Mutex is fair). Removals
+    // queue too, so each confirmation sees only its own change.
     let _turn = queue.lock().await;
     let st = prepare(host, t).await?;
     let env = super::cli_env(&st);
@@ -318,6 +321,88 @@ async fn confirm_install(
     }
 }
 
+/// `RemoveApp`.
+pub async fn remove(host: &dyn Host, queue: &Mutex<()>, package: &str, t: &Timing) -> Result<()> {
+    check_package_name(package)?;
+    let _turn = queue.lock().await;
+    let st = prepare(host, t).await?;
+    let env = super::cli_env(&st);
+    if !list(host, &env, t)
+        .await?
+        .iter()
+        .any(|a| a.package == package)
+    {
+        return Err(Error::InvalidArgument(format!(
+            "{package} is not installed"
+        )));
+    }
+    let entry = desktop_file(&st, package).filter(|p| p.is_file());
+    info!("removing {package}");
+    host.cli(&["app", "remove", package], &env, t.remove)
+        .await
+        .map_err(|e| match e {
+            Error::Timeout(msg) => Error::Timeout(format!(
+                "{msg}; Android may still be removing {package} (check `zxctl apps`)"
+            )),
+            e => e,
+        })?;
+    confirm_removal(host, &env, package, entry.as_deref(), t).await?;
+    info!("removed {package}");
+    Ok(())
+}
+
+/// Wait for evidence that Android removed the package (integration doc §6.13):
+/// * its launcher entry, if it had one, is gone. The session deletes it on
+///   PACKAGE_REMOVED (user_manager.py:158-159);
+/// * it is no longer in `app list`, which is only asked while `running`.
+async fn confirm_removal(
+    host: &dyn Host,
+    env: &[(String, String)],
+    package: &str,
+    entry: Option<&Path>,
+    t: &Timing,
+) -> Result<()> {
+    let deadline = Instant::now() + t.confirm;
+    loop {
+        if entry.is_some_and(|p| !p.exists()) {
+            return Ok(());
+        }
+        let now = host.status().await;
+        if !now.state.is_up() {
+            return Err(not_running(&now));
+        }
+        if now.state == State::Running {
+            match list(host, env, t).await {
+                Ok(apps) if !apps.iter().any(|a| a.package == package) => {
+                    // An entry, if any, is about to go, and the watcher will see that.
+                    if entry.is_none() {
+                        host.apps_changed();
+                    }
+                    return Ok(());
+                }
+                Ok(_) => {}
+                Err(e @ Error::NotRunning(_)) => return Err(e),
+                Err(e) => debug!("confirming the removal of {package}: {e}"),
+            }
+        }
+        if Instant::now() >= deadline {
+            let secs = t.confirm.as_secs();
+            return Err(Error::Failed(if now.state == State::Frozen {
+                format!(
+                    "could not confirm the removal of {package}: Android suspended before it \
+                     left the app list (check `zxctl apps`)"
+                )
+            } else {
+                format!(
+                    "Android did not remove {package}: it is still in the app list {secs}s \
+                     after `waydroid app remove` finished"
+                )
+            }));
+        }
+        sleep(t.confirm_poll).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -329,6 +414,7 @@ mod tests {
         list: Duration::from_secs(1),
         launch: Duration::from_secs(1),
         install: Duration::from_secs(1),
+        remove: Duration::from_secs(1),
         confirm: Duration::from_millis(50),
         confirm_poll: Duration::from_millis(5),
     };
@@ -345,6 +431,19 @@ mod tests {
         Rejects,
         /// The CLI itself reports an error.
         CliFails,
+    }
+
+    /// What Android does with `waydroid app remove`.
+    #[derive(Debug, Clone, Copy)]
+    pub enum Removal {
+        /// Removes the package (and its launcher entry) before the CLI returns.
+        Removes,
+        /// Removes it this long after the CLI returned.
+        RemovesAfter(Duration),
+        /// Refuses, and the CLI logs `Failed to uninstall package`.
+        Refuses,
+        /// Keeps the package and reports nothing.
+        Ignores,
     }
 
     #[derive(Debug, Clone, PartialEq)]
@@ -374,11 +473,15 @@ mod tests {
         /// Keeps the session's XDG_DATA_HOME alive for the test.
         pub xdg: tempfile::TempDir,
         pub android: Mutex<Android>,
-        pub install_delay: Duration,
-        /// Start and end of each `app install` call.
-        pub install_spans: Mutex<Vec<(Instant, Instant)>>,
-        /// Android auto-suspends right after an install.
-        pub freeze_after_install: AtomicBool,
+        pub removal: Mutex<Removal>,
+        /// A package `RemovesAfter` takes out of the list at that time.
+        pub pending_removal: Mutex<Option<(String, Instant)>>,
+        /// How long `app install` and `app remove` take.
+        pub change_delay: Duration,
+        /// Start and end of each `app install` and `app remove` call.
+        pub change_spans: Mutex<Vec<(Instant, Instant)>>,
+        /// Android auto-suspends right after an install or removal.
+        pub freeze_after_change: AtomicBool,
         /// `apps_changed` calls.
         pub signal_requests: AtomicUsize,
     }
@@ -402,9 +505,11 @@ mod tests {
                 calls: Mutex::new(Vec::new()),
                 xdg,
                 android: Mutex::new(Android::Installs { launcher: true }),
-                install_delay: Duration::ZERO,
-                install_spans: Mutex::new(Vec::new()),
-                freeze_after_install: AtomicBool::new(false),
+                removal: Mutex::new(Removal::Removes),
+                pending_removal: Mutex::new(None),
+                change_delay: Duration::ZERO,
+                change_spans: Mutex::new(Vec::new()),
+                freeze_after_change: AtomicBool::new(false),
                 signal_requests: AtomicUsize::new(0),
             }
         }
@@ -419,6 +524,35 @@ mod tests {
                 .unwrap()
                 .iter()
                 .any(|a| a.package == package)
+        }
+
+        /// Android's side of a removal: the package and its launcher entry go.
+        fn drop_app(&self, package: &str) {
+            self.apps.lock().unwrap().retain(|a| a.package != package);
+            let _ = std::fs::remove_file(self.desktop_path(package));
+        }
+
+        /// Android is done with a `RemovesAfter` removal once its time came.
+        fn finish_pending_removal(&self) {
+            let mut pending = self.pending_removal.lock().unwrap();
+            if let Some((package, at)) = pending.take() {
+                if Instant::now() >= at {
+                    self.drop_app(&package);
+                } else {
+                    *pending = Some((package, at));
+                }
+            }
+        }
+
+        /// The end of an `app install` or `app remove`.
+        fn changed(&self, start: Instant) {
+            if self.freeze_after_change.load(Ordering::SeqCst) {
+                self.st.lock().unwrap().state = State::Frozen;
+            }
+            self.change_spans
+                .lock()
+                .unwrap()
+                .push((start, Instant::now()));
         }
 
         pub fn calls(&self) -> Vec<Call> {
@@ -457,6 +591,7 @@ mod tests {
         }
 
         fn app_list(&self) -> CliOutput {
+            self.finish_pending_removal();
             let mut data = Vec::new();
             for a in self.apps.lock().unwrap().iter() {
                 data.push(format!("Name: {}", a.name));
@@ -477,8 +612,31 @@ mod tests {
                 ["app", "list"] => Ok(self.app_list()),
                 ["app", "launch", _] => Ok(CliOutput::default()),
                 ["app", "install", path] => self.install(path).await,
+                ["app", "remove", package] => self.remove(package).await,
                 other => panic!("unexpected CLI call {other:?}"),
             }
+        }
+
+        /// Android's side of `app remove`.
+        async fn remove(&self, package: &str) -> Result<CliOutput> {
+            let start = Instant::now();
+            sleep(self.change_delay).await;
+            let removal = *self.removal.lock().unwrap();
+            match removal {
+                Removal::Removes => self.drop_app(package),
+                Removal::RemovesAfter(after) => {
+                    *self.pending_removal.lock().unwrap() =
+                        Some((package.to_owned(), Instant::now() + after));
+                }
+                Removal::Refuses => {
+                    return Err(Error::Failed(format!(
+                        "Failed to uninstall package: {package}"
+                    )))
+                }
+                Removal::Ignores => {}
+            }
+            self.changed(start);
+            Ok(CliOutput::default())
         }
 
         /// Android's side of `app install`: it reads the staged APK (so the path
@@ -487,7 +645,7 @@ mod tests {
         async fn install(&self, path: &str) -> Result<CliOutput> {
             let start = Instant::now();
             let package = apk::package_name(Path::new(path)).expect("a readable APK");
-            sleep(self.install_delay).await;
+            sleep(self.change_delay).await;
             let android = *self.android.lock().unwrap();
             match android {
                 Android::Installs { launcher } => {
@@ -506,13 +664,7 @@ mod tests {
                 Android::Rejects => {}
                 Android::CliFails => return Err(Error::Failed("Failed with code: -1".into())),
             }
-            if self.freeze_after_install.load(Ordering::SeqCst) {
-                self.st.lock().unwrap().state = State::Frozen;
-            }
-            self.install_spans
-                .lock()
-                .unwrap()
-                .push((start, Instant::now()));
+            self.changed(start);
             Ok(CliOutput::default())
         }
     }
@@ -724,7 +876,7 @@ mod tests {
         let first = write_apk(dir.path(), "a.apk", "org.example.a");
         let second = write_apk(dir.path(), "b.apk", "org.example.b");
         let mut fake = Fake::new(State::Running, true);
-        fake.install_delay = Duration::from_millis(40);
+        fake.change_delay = Duration::from_millis(40);
         let queue = queue();
 
         let (a, b) = tokio::join!(
@@ -733,7 +885,7 @@ mod tests {
         );
         assert_eq!(a.unwrap(), "org.example.a");
         assert_eq!(b.unwrap(), "org.example.b");
-        let mut spans = fake.install_spans.lock().unwrap().clone();
+        let mut spans = fake.change_spans.lock().unwrap().clone();
         spans.sort();
         assert_eq!(spans.len(), 2);
         assert!(
@@ -908,7 +1060,7 @@ mod tests {
         let apk = write_apk(dir.path(), "svc.apk", PKG);
         let fake = Fake::new(State::Running, true);
         *fake.android.lock().unwrap() = Android::Installs { launcher: false };
-        fake.freeze_after_install.store(true, Ordering::SeqCst);
+        fake.freeze_after_change.store(true, Ordering::SeqCst);
         let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("suspended")),
@@ -921,5 +1073,197 @@ mod tests {
             "listed while frozen: {calls:?}"
         );
         assert_eq!(install_calls(&fake).len(), 1);
+    }
+
+    // RemoveApp.
+
+    fn remove_calls(fake: &Fake) -> usize {
+        fake.cli_calls().iter().filter(|a| a[1] == "remove").count()
+    }
+
+    #[tokio::test]
+    async fn remove_while_down_fails_without_touching_waydroid() {
+        for state in [
+            State::Stopped,
+            State::Starting,
+            State::Stopping,
+            State::Unavailable,
+            State::Uninitialized,
+        ] {
+            let fake = Fake::new(state, false);
+            fake.add_app(PKG, true);
+            let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+            assert!(matches!(err, Error::NotRunning(_)), "{state:?}: {err:?}");
+            assert!(fake.calls().is_empty(), "{state:?}: {:?}", fake.calls());
+        }
+        let fake = Fake::new(State::Running, true);
+        fake.session_owned.store(false, Ordering::SeqCst);
+        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        assert!(matches!(err, Error::NotRunning(_)), "{err:?}");
+        assert!(fake.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn remove_while_frozen_unfreezes_first() {
+        let fake = Fake::new(State::Frozen, true);
+        fake.add_app(PKG, true);
+        fake.write_desktop(PKG);
+        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        let calls = fake.calls();
+        assert_eq!(calls[0], Call::Unfreeze);
+        assert_eq!(calls[1].args().unwrap(), ["app", "list"]);
+        assert_eq!(calls[2].args().unwrap(), ["app", "remove", PKG]);
+        let Call::Cli(_, env) = &calls[2] else {
+            unreachable!()
+        };
+        let xdg = fake.xdg.path().display().to_string();
+        assert!(env.contains(&("XDG_DATA_HOME".into(), xdg)), "{env:?}");
+    }
+
+    #[tokio::test]
+    async fn remove_checks_the_name_and_that_the_package_is_installed() {
+        let fake = Fake::new(State::Running, true);
+        let err = remove(&fake, &queue(), "-h", &TIMING).await.unwrap_err();
+        assert!(matches!(err, Error::InvalidArgument(_)), "{err:?}");
+        assert!(fake.calls().is_empty());
+
+        // A stale entry doesn't make it installed: the list decides.
+        fake.write_desktop(PKG);
+        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::InvalidArgument(m) if m.contains("not installed")),
+            "{err:?}"
+        );
+        assert_eq!(fake.cli_calls(), [["app", "list"]]);
+    }
+
+    #[tokio::test]
+    async fn removal_of_a_launcher_app_is_confirmed_by_its_deleted_entry() {
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, true);
+        fake.write_desktop(PKG);
+        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        // Listed once to learn it is installed, never polled afterwards.
+        assert_eq!(
+            fake.cli_calls(),
+            [vec!["app", "list"], vec!["app", "remove", PKG]]
+        );
+        // The deleted entry signals the change.
+        assert_eq!(fake.signal_requests(), 0);
+
+        // The list may confirm it first. The entry's deletion still signals it.
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, true);
+        fake.write_desktop(PKG);
+        *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
+        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        assert!(fake.cli_calls().len() > 3, "{:?}", fake.cli_calls());
+        assert_eq!(fake.signal_requests(), 0);
+    }
+
+    #[tokio::test]
+    async fn removal_without_launcher_entry_is_confirmed_by_the_list() {
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, false);
+        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        assert_eq!(fake.cli_calls().len(), 3);
+        assert_eq!(fake.signal_requests(), 1);
+
+        // Android may take a moment: the list is asked again until it's gone.
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, false);
+        *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
+        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        assert!(fake.cli_calls().len() > 3, "{:?}", fake.cli_calls());
+        assert_eq!(fake.signal_requests(), 1);
+    }
+
+    #[tokio::test]
+    async fn refused_removal_reports_the_cli_error() {
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, true);
+        fake.write_desktop(PKG);
+        *fake.removal.lock().unwrap() = Removal::Refuses;
+        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("Failed to uninstall package")),
+            "{err:?}"
+        );
+        assert_eq!(
+            fake.cli_calls().len(),
+            2,
+            "no confirmation after a CLI error"
+        );
+        assert_eq!(fake.signal_requests(), 0);
+    }
+
+    #[tokio::test]
+    async fn ignored_removal_fails_after_the_confirm_timeout() {
+        for launcher in [true, false] {
+            let fake = Fake::new(State::Running, true);
+            fake.add_app(PKG, launcher);
+            if launcher {
+                fake.write_desktop(PKG);
+            }
+            *fake.removal.lock().unwrap() = Removal::Ignores;
+            let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+            assert!(
+                matches!(&err, Error::Failed(m) if m.contains("did not remove")),
+                "{err:?}"
+            );
+            assert_eq!(fake.signal_requests(), 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn removal_confirmation_never_thaws_android() {
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, false);
+        *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
+        fake.freeze_after_change.store(true, Ordering::SeqCst);
+        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("suspended")),
+            "{err:?}"
+        );
+        let calls = fake.cli_calls();
+        assert_eq!(
+            calls.last().unwrap()[1],
+            "remove",
+            "listed while frozen: {calls:?}"
+        );
+        assert!(!fake.calls().contains(&Call::Unfreeze));
+
+        // A launcher app's deleted entry needs no list, frozen or not.
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, true);
+        fake.write_desktop(PKG);
+        fake.freeze_after_change.store(true, Ordering::SeqCst);
+        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn installs_and_removals_take_turns() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", "org.example.a");
+        let mut fake = Fake::new(State::Running, true);
+        fake.change_delay = Duration::from_millis(40);
+        fake.add_app(PKG, false);
+        let queue = queue();
+
+        let (installed, removed) = tokio::join!(
+            install(&fake, &queue, &apk, &TIMING),
+            remove(&fake, &queue, PKG, &TIMING)
+        );
+        installed.unwrap();
+        removed.unwrap();
+        assert_eq!(remove_calls(&fake), 1);
+        let mut spans = fake.change_spans.lock().unwrap().clone();
+        spans.sort();
+        assert_eq!(spans.len(), 2);
+        assert!(
+            spans[1].0 >= spans[0].1,
+            "the removal overlapped the install: {spans:?}"
+        );
     }
 }

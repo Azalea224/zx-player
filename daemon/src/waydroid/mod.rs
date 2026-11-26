@@ -69,9 +69,10 @@ const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
 /// `waydroid app install`: the copy plus Android's own install.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
-/// How long InstallApk looks for evidence that Android installed the package.
-const INSTALL_CONFIRM: Duration = Duration::from_secs(30);
-const INSTALL_CONFIRM_POLL: Duration = Duration::from_secs(1);
+const REMOVE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long InstallApk and RemoveApp look for evidence that Android did it.
+const CONFIRM_TIMEOUT: Duration = Duration::from_secs(30);
+const CONFIRM_POLL: Duration = Duration::from_secs(1);
 const UNFREEZE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long ListApps and app operations wait for Android to finish booting (docs/api.md).
 const READY_WAIT: Duration = Duration::from_secs(60);
@@ -81,8 +82,9 @@ const APP_TIMING: apps::Timing = apps::Timing {
     list: APP_LIST_TIMEOUT,
     launch: LAUNCH_TIMEOUT,
     install: INSTALL_TIMEOUT,
-    confirm: INSTALL_CONFIRM,
-    confirm_poll: INSTALL_CONFIRM_POLL,
+    remove: REMOVE_TIMEOUT,
+    confirm: CONFIRM_TIMEOUT,
+    confirm_poll: CONFIRM_POLL,
 };
 
 /// `AppsChanged` debounce (integration doc §6.14).
@@ -107,8 +109,9 @@ struct Inner {
     ready_kick: Arc<Notify>,
     /// Serializes start/stop.
     op_lock: Mutex<()>,
-    /// Serializes installs (one fixed staging file, integration doc §3).
-    install_queue: Mutex<()>,
+    /// Serializes installs (one fixed staging file, integration doc §3) and
+    /// removals.
+    change_queue: Mutex<()>,
     /// Bumped (debounced) when the app set changed: `AppsChanged`.
     apps_tx: watch::Sender<u64>,
     /// Ask the `AppsChanged` watcher for a signal.
@@ -157,7 +160,7 @@ impl WaydroidBackend {
             refresh: Notify::new(),
             ready_kick: Arc::new(Notify::new()),
             op_lock: Mutex::new(()),
-            install_queue: Mutex::new(()),
+            change_queue: Mutex::new(()),
             apps_tx: watch::channel(0).0,
             apps_request: Arc::new(Notify::new()),
             stopping: AtomicBool::new(false),
@@ -207,7 +210,7 @@ impl Backend for WaydroidBackend {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["launch".into(), "install".into()]
+        vec!["launch".into(), "install".into(), "remove".into()]
     }
 
     async fn status(&self) -> Result<Status> {
@@ -292,8 +295,13 @@ impl Backend for WaydroidBackend {
 
     async fn install_apk(&self, path: &Path) -> Result<()> {
         let inner = self.inner.as_ref();
-        apps::install(inner, &inner.install_queue, path, &APP_TIMING).await?;
+        apps::install(inner, &inner.change_queue, path, &APP_TIMING).await?;
         Ok(())
+    }
+
+    async fn remove_app(&self, package: &str) -> Result<()> {
+        let inner = self.inner.as_ref();
+        apps::remove(inner, &inner.change_queue, package, &APP_TIMING).await
     }
 }
 
