@@ -95,19 +95,27 @@ pub async fn run(
     check_errors(&parsed)?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        let detail = parsed
-            .logs
-            .last()
-            .map(String::as_str)
-            .or_else(|| stderr.lines().last())
-            .unwrap_or("");
         return Err(Error::Failed(format!(
-            "`waydroid {}` exited with {}: {detail}",
+            "`waydroid {}` exited with {}: {}",
             args.join(" "),
-            out.status
+            out.status,
+            failure_detail(&parsed, &stderr)
         )));
     }
     Ok(parsed)
+}
+
+/// Why a CLI call exited non-zero. An uncaught exception is logged as
+/// `ERROR: <exception>` and followed by a "See also" line (tools/__init__.py:151-169),
+/// so prefer that line over the last one.
+fn failure_detail<'a>(out: &'a CliOutput, stderr: &'a str) -> &'a str {
+    out.logs
+        .iter()
+        .rev()
+        .find_map(|l| l.strip_prefix("ERROR: "))
+        .or_else(|| out.logs.last().map(String::as_str))
+        .or_else(|| stderr.lines().last())
+        .unwrap_or("")
 }
 
 /// A Waydroid log line looks like `[HH:MM:SS] message` (tools/helpers/logging.py:69).
@@ -220,6 +228,22 @@ mod tests {
     fn detects_stopped_session_despite_exit_0() {
         let out = split_output("[09:15:42] WayDroid session is stopped\n");
         assert!(matches!(check_errors(&out), Err(Error::NotRunning(_))));
+    }
+
+    #[test]
+    fn failure_detail_prefers_the_error_line() {
+        let out = split_output(
+            "[10:00:00] ERROR: [Errno 13] Permission denied: '/x/base.apk'\n\
+             [10:00:00] See also: <https://github.com/waydroid>\n\
+             Use '--details-to-stdout' to get more details:\n",
+        );
+        assert_eq!(
+            failure_detail(&out, ""),
+            "[Errno 13] Permission denied: '/x/base.apk'"
+        );
+        let plain = split_output("[10:00:00] something else\n");
+        assert_eq!(failure_detail(&plain, "err"), "something else");
+        assert_eq!(failure_detail(&CliOutput::default(), "a\nb"), "b");
     }
 
     #[test]
