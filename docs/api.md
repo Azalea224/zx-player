@@ -171,10 +171,13 @@ hand-written from their published signatures. No Waydroid code is copied.
 
 ## Manual-test CLI (`zxctl`)
 
-`zxctl status | start [--timeout <s>] | stop | apps [--json]`. It is a thin
-zbus client of the interface above, with no backend logic. `start` returns
-once Android is **Ready**, not merely `running`. Its default `--timeout` is
-60 s. On timeout it exits 1 with "Android may still be booting".
+`zxctl status | start [--timeout <s>] | stop | apps [--json] | launch <package>
+| install <apk>`. It is a thin zbus client of the interface above, with no
+backend logic. `start` returns once Android is **Ready**, not merely `running`.
+Its default `--timeout` is 60 s. On timeout it exits 1 with "Android may still
+be booting". `install` makes a relative path absolute before sending it,
+because the daemon runs in another directory. It sets no method timeout of its
+own, so it waits for the daemon's.
 
 ## Resolved questions
 

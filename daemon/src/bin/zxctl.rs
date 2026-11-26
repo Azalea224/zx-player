@@ -4,8 +4,11 @@
 //!     zxctl start [--timeout <s>]   # waits for Ready (default 60 s)
 //!     zxctl stop
 //!     zxctl apps [--json]
+//!     zxctl launch <package>
+//!     zxctl install <apk>           # relative paths are made absolute here
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -18,18 +21,21 @@ use zbus::Connection;
 
 use zxplayer::api::ManagerProxy;
 
-const USAGE: &str = "usage: zxctl status | start [--timeout <s>] | stop | apps [--json]";
+const USAGE: &str = "usage: zxctl status | start [--timeout <s>] | stop | apps [--json] \
+                     | launch <package> | install <apk>";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
 struct Args {
     cmd: String,
+    /// The package or APK path of `launch` / `install`.
+    operand: Option<String>,
     json: bool,
     timeout: Duration,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
-    let mut cmd = None;
+    let mut words = Vec::new();
     let mut json = false;
     let mut timeout = DEFAULT_START_TIMEOUT;
     let mut it = raw.iter();
@@ -44,20 +50,45 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 timeout = Duration::from_secs(secs);
             }
             flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
-            word if cmd.is_none() => cmd = Some(word.to_owned()),
-            extra => return Err(format!("unexpected argument {extra}")),
+            word => words.push(word.to_owned()),
         }
     }
-    let cmd = cmd.ok_or("missing command")?;
-    match cmd.as_str() {
-        "status" | "start" | "stop" | "apps" => Ok(Args { cmd, json, timeout }),
-        other => Err(format!("unknown command {other}")),
+    let mut words = words.into_iter();
+    let cmd = words.next().ok_or("missing command")?;
+    let operand = words.next();
+    if let Some(extra) = words.next() {
+        return Err(format!("unexpected argument {extra}"));
     }
+    match (cmd.as_str(), &operand) {
+        ("status" | "start" | "stop" | "apps", None) | ("launch" | "install", Some(_)) => {
+            Ok(Args {
+                cmd,
+                operand,
+                json,
+                timeout,
+            })
+        }
+        ("launch", None) => Err("launch needs a package name".into()),
+        ("install", None) => Err("install needs the path of an APK".into()),
+        ("status" | "start" | "stop" | "apps", Some(extra)) => {
+            Err(format!("unexpected argument {extra}"))
+        }
+        (other, _) => Err(format!("unknown command {other}")),
+    }
+}
+
+/// The daemon runs in another directory, so send it an absolute path.
+fn absolute_apk_path(raw: &str) -> Result<String, String> {
+    let path = std::path::absolute(Path::new(raw)).map_err(|e| format!("{raw}: {e}"))?;
+    path.into_os_string()
+        .into_string()
+        .map_err(|p| format!("{}: the path is not valid UTF-8", p.to_string_lossy()))
 }
 
 enum Failure {
     Bus(zbus::Error),
     Timeout(String),
+    Local(String),
 }
 
 impl From<zbus::Error> for Failure {
@@ -209,6 +240,17 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 print!("{}", format_apps(&apps));
             }
         }
+        "launch" => {
+            let package = args.operand.as_deref().expect("checked by parse_args");
+            proxy.launch_app(package).await?;
+            println!("launched {package}");
+        }
+        "install" => {
+            let raw = args.operand.as_deref().expect("checked by parse_args");
+            let path = absolute_apk_path(raw).map_err(Failure::Local)?;
+            proxy.install_apk(&path).await?;
+            println!("installed {path}");
+        }
         _ => unreachable!(),
     }
     Ok(())
@@ -237,6 +279,10 @@ async fn main() -> ExitCode {
         }
         Err(Failure::Timeout(msg)) => {
             eprintln!("zxctl: Timeout: {msg}");
+            ExitCode::FAILURE
+        }
+        Err(Failure::Local(msg)) => {
+            eprintln!("zxctl: {msg}");
             ExitCode::FAILURE
         }
     }
@@ -273,6 +319,31 @@ mod tests {
         assert!(args(&["start", "--bogus"]).is_err());
         assert!(args(&["frobnicate"]).is_err());
         assert!(args(&["apps", "--json"]).unwrap().json);
+    }
+
+    #[test]
+    fn parses_launch_and_install_operands() {
+        let a = args(&["launch", "org.example.app"]).unwrap();
+        assert_eq!(
+            (a.cmd.as_str(), a.operand.as_deref()),
+            ("launch", Some("org.example.app"))
+        );
+        let a = args(&["install", "My App (1).apk"]).unwrap();
+        assert_eq!(a.operand.as_deref(), Some("My App (1).apk"));
+        assert!(args(&["launch"]).is_err());
+        assert!(args(&["install"]).is_err());
+        assert!(args(&["install", "a.apk", "b.apk"]).is_err());
+        assert!(args(&["status", "extra"]).is_err());
+        assert_eq!(args(&["status"]).unwrap().operand, None);
+    }
+
+    #[test]
+    fn install_paths_become_absolute() {
+        let cwd = std::env::current_dir().unwrap();
+        let rel = absolute_apk_path("my apps/My App.apk").unwrap();
+        assert_eq!(Path::new(&rel), cwd.join("my apps/My App.apk"));
+        assert_eq!(absolute_apk_path("/tmp/x y.apk").unwrap(), "/tmp/x y.apk");
+        assert!(absolute_apk_path("").is_err());
     }
 
     #[test]

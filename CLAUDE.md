@@ -62,6 +62,7 @@ cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --che
 
 ./target/debug/zx-playerd &                 # RUST_LOG=debug for more
 ./target/debug/zxctl status                 # also: start [--timeout <s>] | stop | apps [--json]
+                                            #       | launch <pkg> | install <apk>
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
 journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log
 
