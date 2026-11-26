@@ -170,8 +170,11 @@ Entry point dispatch: `tools/__init__.py:57-144`. Argument definitions:
 **Global caveats for parsing:**
 * Most failures **still exit 0**. Actions catch `DBusException` and only log
   (e.g. `app_manager.py:37-38`, `prop.py:21-22`). The "not initialized" check
-  prints and `return 0` (`tools/__init__.py:52-55`). Only uncaught exceptions
-  give exit 1 (`:151-169`). **We must parse output, not exit codes.**
+  uses a plain `print` (no log prefix, so it arrives as a data line) and
+  `return 0` (`tools/__init__.py:52-55`). Only uncaught exceptions give exit 1
+  (`:151-169`): they are logged as `ERROR: <exception>`, followed by a
+  `See also: …` log line and a printed `--details-to-stdout` hint. **We must
+  parse output, not exit codes.**
 * Log lines at INFO and above go to **stdout** as `[HH:MM:SS] message`
   (`tools/helpers/logging.py:17-29,69-70`). Use `-q`/`--quiet` (`arguments.py:156`)
   to suppress them when only data output is wanted. But then errors become
@@ -347,8 +350,9 @@ different `XDG_DATA_HOME`.
      the session).
    * Serialize `app install` (fixed staging file).
    * Treat known log strings as errors: `WayDroid session is stopped`,
-     `Failed to access IPlatform service`, `Waydroid is not initialized`,
-     `Failed to uninstall package`.
+     `Failed to access IPlatform service`, `Waydroid is not initialized`
+     (also as an unprefixed data line), `Failed to uninstall package`.
+   * On exit 1, report the `ERROR: <exception>` log line, not the last line.
 
 9. **Readiness ≠ running.** `Ready` means Android finished booting and the
    user is unlocked. **`frozen` is the normal idle state, not an edge case:**
