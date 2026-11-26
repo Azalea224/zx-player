@@ -108,10 +108,14 @@ changes.
 ```rust
 #[async_trait::async_trait]
 pub trait Backend: Send + Sync {
-    fn id(&self) -> &'static str;               // "waydroid"
-    fn capabilities(&self) -> Capabilities;
+    fn id(&self) -> &'static str;                            // "waydroid"
+    fn capabilities(&self) -> Vec<String>    { Vec::new() } // "launch", "install", …
+    fn detail_keys(&self) -> &'static [&'static str] { &[] } // always in GetStatus
 
-    async fn status(&self) -> Result<Status>;    // State + ready + extras
+    /// Live status; the D-Bus layer turns changes into PropertiesChanged.
+    fn subscribe(&self) -> tokio::sync::watch::Receiver<Status>;
+
+    async fn status(&self) -> Result<Status>;    // fresh probe: State + ready + details
     async fn start(&self) -> Result<()>;
     async fn stop(&self) -> Result<()>;
     async fn list_apps(&self) -> Result<Vec<AppInfo>>;
@@ -124,14 +128,10 @@ pub trait Backend: Send + Sync {
     async fn remove_app(&self, pkg: &str) -> Result<()>      { Err(Error::NotSupported) }
     async fn get_prop(&self, k: &str) -> Result<String>      { Err(Error::NotSupported) }
     async fn set_prop(&self, k: &str, v: &str) -> Result<()> { Err(Error::NotSupported) }
-
-    /// State / ready / app-change events; the D-Bus layer turns these into
-    /// PropertiesChanged / AppsChanged.
-    fn subscribe(&self) -> tokio::sync::watch::Receiver<Status>;
 }
 ```
 
-Waydroid implementation in M1:
+Waydroid implementation:
 * **status**: `NameHasOwner(id.waydro.Container)` → (if owned)
   `ContainerManager.GetSession` (system bus) + `id.waydro.Session` owner +
   `zx-waydroid-session.service` `ActiveState` (user systemd). If not owned:
@@ -147,7 +147,7 @@ Waydroid implementation in M1:
   and the journal hint.
 * **stop**: `id.waydro.SessionManager.Stop`. Fallback when the unit is ours:
   `StopUnit`. Then wait for the name and unit to go.
-* **list_apps**: `waydroid app list`, own process group, 10 s timeout, parsed.
+* **list_apps**: `waydroid app list`, own process group, 15 s timeout, parsed.
   Icon roots come from the `GetSession` dict.
 * **ready**: a single poller runs `waydroid prop get sys.boot_completed` (3 s
   timeout, process group killed on timeout) every 2 s, only while `running &&
