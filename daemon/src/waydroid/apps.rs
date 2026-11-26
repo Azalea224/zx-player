@@ -41,6 +41,9 @@ pub trait Host: Send + Sync {
         env: &[(String, String)],
         timeout: Duration,
     ) -> Result<CliOutput>;
+    /// Ask for an `AppsChanged` signal. Only needed for packages without a
+    /// launcher entry: the entry watcher sees the others.
+    fn apps_changed(&self);
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -244,6 +247,8 @@ fn written_since(path: &Path, since: SystemTime) -> bool {
 ///   asked while `running`: never thaw Android just to read state.
 ///
 /// A reinstall of a package without a launcher entry leaves no evidence.
+///
+/// Changes that touch no launcher entry ask for `AppsChanged` themselves.
 async fn confirm_install(
     host: &dyn Host,
     st: &Status,
@@ -255,6 +260,8 @@ async fn confirm_install(
 ) -> Result<()> {
     if before.is_some_and(|a| !a.launchable) {
         warn!("{package} was already installed and has no launcher entry: cannot confirm the reinstall");
+        // Its name or categories may have changed.
+        host.apps_changed();
         return Ok(());
     }
     let desktop = desktop_file(st, package);
@@ -272,8 +279,15 @@ async fn confirm_install(
         }
         if before.is_none() && now.state == State::Running {
             match list(host, env, t).await {
-                Ok(apps) if apps.iter().any(|a| a.package == package) => return Ok(()),
-                Ok(_) => {}
+                Ok(apps) => {
+                    if let Some(app) = apps.iter().find(|a| a.package == package) {
+                        // A launcher app's entry is on its way, and the watcher will see it.
+                        if !app.launchable {
+                            host.apps_changed();
+                        }
+                        return Ok(());
+                    }
+                }
                 Err(e @ Error::NotRunning(_)) => return Err(e),
                 Err(e) => debug!("confirming the install of {package}: {e}"),
             }
@@ -307,7 +321,7 @@ async fn confirm_install(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex;
 
     pub const TIMING: Timing = Timing {
@@ -325,6 +339,8 @@ mod tests {
         Installs {
             launcher: bool,
         },
+        /// Installs a launcher app, but the session hasn't written its entry yet.
+        ListsBeforeEntry,
         /// Rejects the APK silently, as Waydroid reports nothing.
         Rejects,
         /// The CLI itself reports an error.
@@ -363,6 +379,8 @@ mod tests {
         pub install_spans: Mutex<Vec<(Instant, Instant)>>,
         /// Android auto-suspends right after an install.
         pub freeze_after_install: AtomicBool,
+        /// `apps_changed` calls.
+        pub signal_requests: AtomicUsize,
     }
 
     impl Fake {
@@ -387,7 +405,20 @@ mod tests {
                 install_delay: Duration::ZERO,
                 install_spans: Mutex::new(Vec::new()),
                 freeze_after_install: AtomicBool::new(false),
+                signal_requests: AtomicUsize::new(0),
             }
+        }
+
+        pub fn signal_requests(&self) -> usize {
+            self.signal_requests.load(Ordering::SeqCst)
+        }
+
+        fn is_installed(&self, package: &str) -> bool {
+            self.apps
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|a| a.package == package)
         }
 
         pub fn calls(&self) -> Vec<Call> {
@@ -460,17 +491,16 @@ mod tests {
             let android = *self.android.lock().unwrap();
             match android {
                 Android::Installs { launcher } => {
-                    let known = self
-                        .apps
-                        .lock()
-                        .unwrap()
-                        .iter()
-                        .any(|a| a.package == package);
-                    if !known {
+                    if !self.is_installed(&package) {
                         self.add_app(&package, launcher);
                     }
                     if launcher {
                         self.write_desktop(&package);
+                    }
+                }
+                Android::ListsBeforeEntry => {
+                    if !self.is_installed(&package) {
+                        self.add_app(&package, true);
                     }
                 }
                 Android::Rejects => {}
@@ -528,6 +558,10 @@ mod tests {
                 env.to_vec(),
             ));
             self.run_cli(args).await
+        }
+
+        fn apps_changed(&self) {
+            self.signal_requests.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -680,6 +714,8 @@ mod tests {
         assert_eq!(args, ["app", "install", apk.to_str().unwrap()]);
         let xdg = fake.xdg.path().display().to_string();
         assert!(env.contains(&("XDG_DATA_HOME".into(), xdg)), "{env:?}");
+        // A launcher app: its entry signals the change, so no request.
+        assert_eq!(fake.signal_requests(), 0);
     }
 
     #[tokio::test]
@@ -772,6 +808,20 @@ mod tests {
         let calls = fake.cli_calls();
         assert_eq!(calls.len(), 3, "{calls:?}");
         assert_eq!(calls[2], ["app", "list"]);
+        // No entry changed, so the install asks for AppsChanged itself.
+        assert_eq!(fake.signal_requests(), 1);
+    }
+
+    #[tokio::test]
+    async fn new_launcher_app_listed_before_its_entry_needs_no_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        *fake.android.lock().unwrap() = Android::ListsBeforeEntry;
+        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        assert_eq!(fake.cli_calls().len(), 3, "confirmed by the list");
+        // The entry the session writes next signals the change.
+        assert_eq!(fake.signal_requests(), 0);
     }
 
     #[tokio::test]
@@ -785,6 +835,7 @@ mod tests {
             Error::Failed(msg) => assert!(msg.contains("did not install"), "{msg}"),
             other => panic!("expected Failed, got {other:?}"),
         }
+        assert_eq!(fake.signal_requests(), 0);
     }
 
     #[tokio::test]
@@ -847,6 +898,8 @@ mod tests {
         *fake.android.lock().unwrap() = Android::Rejects;
         // No evidence either way: accepted, with a warning in the log.
         install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        // Its listing may have changed.
+        assert_eq!(fake.signal_requests(), 1);
     }
 
     #[tokio::test]

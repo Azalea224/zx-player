@@ -6,6 +6,7 @@
 
 mod apk;
 mod apps;
+mod apps_changed;
 mod cli;
 mod gpu;
 mod proxies;
@@ -84,6 +85,13 @@ const APP_TIMING: apps::Timing = apps::Timing {
     confirm_poll: INSTALL_CONFIRM_POLL,
 };
 
+/// `AppsChanged` debounce (integration doc §6.14).
+const APPS_CHANGED_TIMING: apps_changed::Timing = apps_changed::Timing {
+    quiet: Duration::from_millis(300),
+    max: Duration::from_secs(2),
+    retry: POLL_INTERVAL,
+};
+
 pub struct WaydroidBackend {
     inner: Arc<Inner>,
 }
@@ -101,6 +109,10 @@ struct Inner {
     op_lock: Mutex<()>,
     /// Serializes installs (one fixed staging file, integration doc §3).
     install_queue: Mutex<()>,
+    /// Bumped (debounced) when the app set changed: `AppsChanged`.
+    apps_tx: watch::Sender<u64>,
+    /// Ask the `AppsChanged` watcher for a signal.
+    apps_request: Arc<Notify>,
     stopping: AtomicBool,
 }
 
@@ -146,6 +158,8 @@ impl WaydroidBackend {
             ready_kick: Arc::new(Notify::new()),
             op_lock: Mutex::new(()),
             install_queue: Mutex::new(()),
+            apps_tx: watch::channel(0).0,
+            apps_request: Arc::new(Notify::new()),
             stopping: AtomicBool::new(false),
         });
         inner.refresh_now().await;
@@ -163,7 +177,13 @@ impl WaydroidBackend {
             ));
             tokio::spawn(gpu::run(inner.tx.clone(), props, GPU_RETRY_DELAY));
         }
-        tokio::spawn(apps_dir_watcher(inner.clone()));
+        tokio::spawn(apps_changed::run(
+            inner.tx.subscribe(),
+            inner.ready_kick.clone(),
+            inner.apps_request.clone(),
+            inner.apps_tx.clone(),
+            APPS_CHANGED_TIMING,
+        ));
         Ok(Self { inner })
     }
 }
@@ -176,6 +196,10 @@ impl Backend for WaydroidBackend {
 
     fn subscribe(&self) -> watch::Receiver<Status> {
         self.inner.tx.subscribe()
+    }
+
+    fn subscribe_apps(&self) -> watch::Receiver<u64> {
+        self.inner.apps_tx.subscribe()
     }
 
     fn detail_keys(&self) -> &'static [&'static str] {
@@ -298,6 +322,10 @@ impl apps::Host for Inner {
         timeout: Duration,
     ) -> Result<cli::CliOutput> {
         cli::run(self.waydroid()?, args, &env_refs(env), timeout).await
+    }
+
+    fn apps_changed(&self) {
+        self.apps_request.notify_one();
     }
 }
 
@@ -928,54 +956,6 @@ async fn monitor(inner: Arc<Inner>) {
         }
         inner.refresh_now().await;
     }
-}
-
-/// On user unlock the session rewrites every `waydroid.*.desktop` file
-/// (user_manager.py:143-150); a burst there is a strong "ready" hint.
-/// `Notify` holds at most one permit, so a burst collapses into one poll.
-async fn apps_dir_watcher(inner: Arc<Inner>) {
-    let mut rx = inner.tx.subscribe();
-    let mut current: Option<PathBuf> = None;
-    let mut events = None;
-    loop {
-        let wanted = rx
-            .borrow_and_update()
-            .details
-            .get("xdg_data_home")
-            .map(|d| Path::new(d).join("applications"));
-        if wanted != current {
-            events = wanted.as_deref().and_then(|dir| match watch_dir(dir) {
-                Ok(s) => Some(s),
-                Err(e) => {
-                    debug!("inotify on {}: {e}", dir.display());
-                    None
-                }
-            });
-            current = wanted;
-        }
-        tokio::select! {
-            r = rx.changed() => if r.is_err() { return },
-            Some(ev) = next_or_pending(&mut events) => {
-                let relevant = ev
-                    .ok()
-                    .and_then(|ev| ev.name)
-                    .is_some_and(|n| n.to_string_lossy().starts_with("waydroid."));
-                if relevant {
-                    inner.ready_kick.notify_one();
-                }
-            }
-        }
-    }
-}
-
-fn watch_dir(dir: &Path) -> std::io::Result<inotify::EventStream<[u8; 4096]>> {
-    use inotify::{Inotify, WatchMask};
-    let ino = Inotify::init()?;
-    ino.watches().add(
-        dir,
-        WatchMask::CREATE | WatchMask::MOVED_TO | WatchMask::CLOSE_WRITE | WatchMask::DELETE,
-    )?;
-    ino.into_event_stream([0u8; 4096])
 }
 
 #[cfg(test)]

@@ -171,32 +171,51 @@ impl Manager {
     }
 }
 
-/// Turn backend status changes into `PropertiesChanged`.
+/// Turn backend status changes into `PropertiesChanged`, and app-set changes
+/// (`Backend::subscribe_apps`) into `AppsChanged`.
 pub async fn forward_changes(
     conn: Connection,
     mut rx: watch::Receiver<Status>,
+    mut apps: watch::Receiver<u64>,
 ) -> zbus::Result<()> {
     let iface_ref = conn
         .object_server()
         .interface::<_, Manager>(OBJECT_PATH)
         .await?;
     let mut prev = rx.borrow_and_update().clone();
-    while rx.changed().await.is_ok() {
-        let cur = rx.borrow_and_update().clone();
-        let iface = iface_ref.get().await;
-        let emitter = iface_ref.signal_emitter();
-        if cur.state != prev.state {
-            iface.state_changed(emitter).await?;
+    apps.mark_unchanged();
+    // A backend without app-change notifications drops its sender at once.
+    let mut apps_open = true;
+    loop {
+        tokio::select! {
+            r = rx.changed() => {
+                if r.is_err() {
+                    return Ok(());
+                }
+                let cur = rx.borrow_and_update().clone();
+                let iface = iface_ref.get().await;
+                let emitter = iface_ref.signal_emitter();
+                if cur.state != prev.state {
+                    iface.state_changed(emitter).await?;
+                }
+                if cur.ready != prev.ready {
+                    iface.ready_changed(emitter).await?;
+                }
+                if cur.last_error != prev.last_error {
+                    iface.last_error_changed(emitter).await?;
+                }
+                prev = cur;
+            }
+            r = apps.changed(), if apps_open => {
+                if r.is_err() {
+                    apps_open = false;
+                    continue;
+                }
+                apps.mark_unchanged();
+                Manager::apps_changed(iface_ref.signal_emitter()).await?;
+            }
         }
-        if cur.ready != prev.ready {
-            iface.ready_changed(emitter).await?;
-        }
-        if cur.last_error != prev.last_error {
-            iface.last_error_changed(emitter).await?;
-        }
-        prev = cur;
     }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -39,7 +39,11 @@ async fn main() -> anyhow::Result<()> {
         backend.subscribe().borrow().state.as_str()
     );
 
-    let fwd = tokio::spawn(service::forward_changes(conn.clone(), rx));
+    let fwd = tokio::spawn(service::forward_changes(
+        conn.clone(),
+        rx,
+        backend.subscribe_apps(),
+    ));
 
     let mut term = signal(SignalKind::terminate())?;
     tokio::select! {

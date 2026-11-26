@@ -108,6 +108,13 @@ pub trait Backend: Send + Sync {
     /// Live status; the D-Bus layer turns changes into `PropertiesChanged`.
     fn subscribe(&self) -> watch::Receiver<Status>;
 
+    /// A counter that goes up (debounced) whenever the installed app set may
+    /// have changed. The D-Bus layer emits `AppsChanged` for every change it
+    /// sees. The default never changes.
+    fn subscribe_apps(&self) -> watch::Receiver<u64> {
+        watch::channel(0).1
+    }
+
     /// Fresh status (re-probes the backend).
     async fn status(&self) -> Result<Status>;
     async fn start(&self) -> Result<()>;
