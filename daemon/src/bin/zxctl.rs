@@ -6,6 +6,8 @@
 //!     zxctl apps [--json]
 //!     zxctl launch <package>
 //!     zxctl install <apk>           # relative paths are made absolute here
+//!     zxctl remove <package>
+//!     zxctl watch                   # property changes and AppsChanged, until ^C
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -22,13 +24,13 @@ use zbus::Connection;
 use zxplayer::api::ManagerProxy;
 
 const USAGE: &str = "usage: zxctl status | start [--timeout <s>] | stop | apps [--json] \
-                     | launch <package> | install <apk>";
+                     | launch <package> | install <apk> | remove <package> | watch";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
 struct Args {
     cmd: String,
-    /// The package or APK path of `launch` / `install`.
+    /// The package or APK path of `launch` / `install` / `remove`.
     operand: Option<String>,
     json: bool,
     timeout: Duration,
@@ -60,17 +62,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         return Err(format!("unexpected argument {extra}"));
     }
     match (cmd.as_str(), &operand) {
-        ("status" | "start" | "stop" | "apps", None) | ("launch" | "install", Some(_)) => {
-            Ok(Args {
-                cmd,
-                operand,
-                json,
-                timeout,
-            })
-        }
-        ("launch", None) => Err("launch needs a package name".into()),
+        ("status" | "start" | "stop" | "apps" | "watch", None)
+        | ("launch" | "install" | "remove", Some(_)) => Ok(Args {
+            cmd,
+            operand,
+            json,
+            timeout,
+        }),
+        ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
         ("install", None) => Err("install needs the path of an APK".into()),
-        ("status" | "start" | "stop" | "apps", Some(extra)) => {
+        ("status" | "start" | "stop" | "apps" | "watch", Some(extra)) => {
             Err(format!("unexpected argument {extra}"))
         }
         (other, _) => Err(format!("unknown command {other}")),
@@ -133,6 +134,31 @@ async fn start(proxy: &ManagerProxy<'_>, limit: Duration) -> Result<(), Failure>
             }
             Err(_) => return Err(timed_out(proxy, "Android was not ready", limit).await),
         }
+    }
+}
+
+/// Print property changes and `AppsChanged` as they arrive, until interrupted.
+/// Each line starts with the seconds since `watch` started.
+async fn watch(proxy: &ManagerProxy<'_>) -> Result<(), Failure> {
+    let start = Instant::now();
+    let mut apps = proxy.receive_apps_changed().await?;
+    // Each property stream yields the current value first.
+    let mut state = proxy.receive_state_changed().await;
+    let mut ready = proxy.receive_ready_changed().await;
+    let mut error = proxy.receive_last_error_changed().await;
+    loop {
+        let event = tokio::select! {
+            Some(_) = apps.next() => "AppsChanged".to_owned(),
+            Some(c) = state.next() => format!("state={}", c.get().await?),
+            Some(c) = ready.next() => format!("ready={}", c.get().await?),
+            Some(c) = error.next() => format!("last_error={:?}", c.get().await?),
+            else => {
+                return Err(Failure::Bus(zbus::Error::Failure(
+                    "daemon went away".into(),
+                )))
+            }
+        };
+        println!("{:8.3}  {event}", start.elapsed().as_secs_f64());
     }
 }
 
@@ -251,6 +277,12 @@ async fn run(args: &Args) -> Result<(), Failure> {
             proxy.install_apk(&path).await?;
             println!("installed {path}");
         }
+        "remove" => {
+            let package = args.operand.as_deref().expect("checked by parse_args");
+            proxy.remove_app(package).await?;
+            println!("removed {package}");
+        }
+        "watch" => watch(&proxy).await?,
         _ => unreachable!(),
     }
     Ok(())
@@ -335,6 +367,12 @@ mod tests {
         assert!(args(&["install", "a.apk", "b.apk"]).is_err());
         assert!(args(&["status", "extra"]).is_err());
         assert_eq!(args(&["status"]).unwrap().operand, None);
+
+        let a = args(&["remove", "org.example.app"]).unwrap();
+        assert_eq!(a.operand.as_deref(), Some("org.example.app"));
+        assert!(args(&["remove"]).is_err());
+        assert_eq!(args(&["watch"]).unwrap().operand, None);
+        assert!(args(&["watch", "extra"]).is_err());
     }
 
     #[test]
