@@ -134,6 +134,15 @@ pub fn split_output(stdout: &str) -> CliOutput {
 }
 
 fn check_errors(out: &CliOutput) -> Result<(), Error> {
+    // Printed without a log prefix before any action runs, exit 0
+    // (tools/__init__.py:52-55), so it shows up as a data line.
+    if let Some(line) = out
+        .data
+        .iter()
+        .find(|l| l.starts_with("Waydroid is not initialized"))
+    {
+        return Err(Error::NotInitialized(line.clone()));
+    }
     for log in &out.logs {
         for (needle, kind) in KNOWN_ERRORS {
             if log.contains(needle) {
@@ -211,6 +220,13 @@ mod tests {
     fn detects_stopped_session_despite_exit_0() {
         let out = split_output("[09:15:42] WayDroid session is stopped\n");
         assert!(matches!(check_errors(&out), Err(Error::NotRunning(_))));
+    }
+
+    #[test]
+    fn detects_unprefixed_not_initialized() {
+        let out = split_output("Waydroid is not initialized, run \"waydroid init\"\n");
+        assert!(out.logs.is_empty());
+        assert!(matches!(check_errors(&out), Err(Error::NotInitialized(_))));
     }
 
     #[test]
