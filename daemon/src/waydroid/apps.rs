@@ -295,7 +295,8 @@ async fn confirm_install(
                 format!(
                     "Android did not install {package}: it is not in the app list {secs}s after \
                      `waydroid app install` finished. Android rejects APKs that are unsigned or \
-                     don't support this device (ABI, SDK version); see `sudo waydroid logcat`"
+                     don't support this device (ABI, SDK version), and Google Play Protect may \
+                     block apps from unverified developers; see `sudo waydroid logcat`"
                 )
             }));
         }
