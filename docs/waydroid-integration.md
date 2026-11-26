@@ -190,7 +190,7 @@ Entry point dispatch: `tools/__init__.py:57-144`. Argument definitions:
 | `waydroid container start\|stop\|restart\|freeze\|unfreeze` | **yes** (`__init__.py:74-75`) | `__init__.py:74-88` | `container start` *is the system service* (blocks). The others are local lxc calls. Use D-Bus `Stop/Freeze/Unfreeze` instead (no root needed). |
 | `waydroid app list` | no | `app_manager.py:92-116` | Output per app: `Name: <n>\npackageName: <p>\ncategories:\n\t<cat>…` (`:105-109`). It drops `action`, `launchIntent` and `component*` fields. Unfreezes, then refreezes if frozen. On no session it prints `[..] WayDroid session is stopped`, exit 0. |
 | `waydroid app install <apk>` | no | `app_manager.py:14-38` | Copies to the **fixed path** `<waydroid_data>/waydroid_tmp/base.apk`, where `waydroid_data` is computed **from the CLI process's own `XDG_DATA_HOME`** (`app_manager.py:23`, `config/__init__.py:63,71-72`), not from the session. If our env differs from the session's, the APK lands outside the bind-mounted `/data` and the install silently fails. Then `IPlatform.installApp("/data/waydroid_tmp/base.apk")`, then deletes it (`:23-33`). **Concurrent installs race on that file, so the daemon must serialize them.** The result code of `installApp` is not checked (`:28-30`). Only a binder-level exception is logged (`Failed with code: <n>`, `IPlatform.py:136-153`), so **a rejected APK still looks like success** (§6.13). It needs the session name like the other app commands (`:16`, `ipc.py:11-12`). An unreadable source path raises in `shutil.copyfile` (`:27`): exit 1 with `ERROR: [Errno …]`. It unfreezes if it sees FROZEN and freezes again at the end (`:20-21,35-36`). |
-| `waydroid app remove <pkg>` | no | `app_manager.py:40-60` | Logs `Failed to uninstall package: <pkg>` on non-zero (`:52-53`). |
+| `waydroid app remove <pkg>` | no | `app_manager.py:40-60` | Needs the session name like the other app commands (`:42`). Unfreezes if it sees FROZEN and freezes again at the end (`:45-47,57-58`). `IPlatform.removeApp` returns Android's result, and non-zero is logged as `Failed to uninstall package: <pkg>` (`:51-53`). A binder failure returns nothing, which logs `Failed with code: <n>` or `Sending reply failed` first, then the same line (`IPlatform.py:155-172`). |
 | `waydroid app launch <pkg>` | no | `app_manager.py:62-90` | Sets `waydroid.active_apps`, `launchApp`, and `policy_control` (immersive mode depends on `persist.waydroid.multi_windows`). ⚠ **If no session is running, the CLI process *becomes* the session** (`maybeLaunchLater`, `:70-72`, `background=False`) and blocks forever. The daemon must make sure the session is up before calling it. In that fallback it logs `Starting waydroid session`, claims `id.waydro.Session` (`session_manager.py:42`), and then checks the Wayland socket, exiting 1 if it is missing (`:57-67`), **before** it calls `ContainerManager.Start` (`:98`). The CLI's own `WAYLAND_DISPLAY` is read only for that (`config/__init__.py:65`). It always calls `Unfreeze` itself (`:66`). Nothing is reported for an unknown package unless Android's `launchApp` raises (`Failed with code: <n>`, `IPlatform.py:174-186`). |
 | `waydroid app intent <action> <uri>` | no | `app_manager.py:134-153` | Same "becomes the session" hazard. |
 | `waydroid prop get <key>` | no | `actions/prop.py:6-22` | Prints the value, or nothing if empty. Runtime prop through binder. ⚠ **If the container is frozen, it unfreezes and re-freezes it** (`:11-13,19-20`). Polling it while frozen would thaw Android on every poll. |
@@ -268,7 +268,7 @@ different `XDG_DATA_HOME`.
 | `<waydroid_data>` (default `<xdg_data_home>/waydroid/data`) | `config/__init__.py:72`, bind-mounted as Android `/data` (`lxc.py:213-214`) | |
 | `<waydroid_data>/icons/<pkg>.png` | `user_manager.py:22,120` | **App icons**, so the frontend can show them without binder. |
 | `<waydroid_data>/waydroid_tmp/base.apk` | `app_manager.py:23-33` | APK install staging (fixed name). |
-| `<xdg_data_home>/applications/waydroid.<pkg>.desktop` | `user_manager.py:18,99,117-131` | Created for every app with category `android.intent.category.LAUNCHER`. Synced on user unlock (`:133-152`, which also deletes stale ones) and on package changes (`:154-162`): Android reports `PACKAGE_ADDED` (0), `PACKAGE_REMOVED` (1) and `PACKAGE_UPDATED` (2) (`IUserMonitor.py:13-15`). Added/updated launcher apps get the file rewritten (`GLib.KeyFile.save_to_file`, so a new mtime). Removed apps and apps without a launcher category lose it (`:107-110,158-159`). `NoDisplay=true` for a hardcoded list of system apps (`:24-40,124-125`). **This is a usable offline app list and an inotify-able change signal.** |
+| `<xdg_data_home>/applications/waydroid.<pkg>.desktop` | `user_manager.py:18,99,117-131` | Created for every app with category `android.intent.category.LAUNCHER`. Synced on user unlock (`:133-152`, which also deletes stale ones) and on package changes (`:154-162`): Android reports `PACKAGE_ADDED` (0), `PACKAGE_REMOVED` (1) and `PACKAGE_UPDATED` (2) (`IUserMonitor.py:13-15`). Added/updated launcher apps get the file rewritten (`GLib.KeyFile.save_to_file`, so a new mtime; GLib writes a temporary `<file>.XXXXXX` and renames it over the entry). Removed apps and apps without a launcher category lose it (`:107-110,158-159`). `NoDisplay=true` for a hardcoded list of system apps (`:24-40,124-125`). The session creates the directory only after `ContainerManager.Start` returned (`session_manager.py:98,107`, `user_manager.py:18-19`). **This is a usable offline app list and an inotify-able change signal** (§6.14). |
 
 ---
 
@@ -355,7 +355,8 @@ different `XDG_DATA_HOME`.
      that cannot exist). If the session goes away in between, the CLI's own
      session start then exits at the socket check, before it starts anything
      (§3).
-   * Serialize `app install` (fixed staging file).
+   * Serialize `app install` (fixed staging file), and `app remove` with it,
+     so each confirmation sees only its own change (§6.13).
    * Treat known log strings as errors: `WayDroid session is stopped` and
      `Starting waydroid session` (→ `NotRunning`),
      `Failed to access IPlatform service`, `Waydroid is not initialized`
@@ -391,7 +392,7 @@ different `XDG_DATA_HOME`.
      timeout. It **never polls while `frozen`**.
    * **Inotify hint:** a burst of changes to `waydroid.*.desktop` triggers an
      immediate poll. `Notify` coalesces the burst into one poll, and it is
-     ignored while `frozen`.
+     ignored while `frozen`. The same watcher drives `AppsChanged` (§6.14).
    * **Lifetime:** `Ready` survives `running ↔ frozen` within one session
      (session pid + start time). It drops when the state leaves
      `running`/`frozen` or the session changes.
@@ -422,8 +423,8 @@ different `XDG_DATA_HOME`.
     `list_apps`) with optional capabilities (`freeze`), not in Waydroid's
     session/container split.
 
-13. **Install confirmation.** Waydroid drops Android's install result (§3), so
-    `InstallApk` looks for evidence (`daemon/src/waydroid/apps.rs`):
+13. **Install and removal confirmation.** Waydroid drops Android's install
+    result (§3), so `InstallApk` looks for evidence (`daemon/src/waydroid/apps.rs`):
     * The daemon reads the package name from the APK first: the zip's
       `AndroidManifest.xml`, binary XML, the un-namespaced `package` attribute
       of `<manifest>` (`daemon/src/waydroid/apk.rs`, from the public zip and
@@ -455,6 +456,41 @@ different `XDG_DATA_HOME`.
       `waydroid app install` silently, `InstallApk` reports `Failed` after the
       confirmation, and the hint names Play Protect. An adb-based install path
       would avoid it.
+    * **Removal.** `removeApp` does return Android's result (§3), but whether
+      Android has removed the package by then isn't documented, so
+      `RemoveApp` confirms it the same way. Before, the package must be in
+      `app list` (otherwise `InvalidArgument`; a stale launcher entry doesn't
+      count). Afterwards, for up to 30 s: if the app had a launcher entry and
+      it is gone (the session deletes it on `PACKAGE_REMOVED`, §5), or the
+      package is no longer in `app list` (only asked while `running`), it is
+      removed. If Android suspends before a package without an entry leaves
+      the list, the removal is reported as unconfirmed (`Failed`).
+    * Installs and removals share one queue, so no other change of ours lands
+      between a confirmation's before and after.
+
+14. **`AppsChanged`** (`daemon/src/waydroid/apps_changed.rs`). The launcher
+    entries (§5) are the only change signal Waydroid offers, so one task
+    watches `<xdg_data_home>/applications` (from the `GetSession` dict) with
+    inotify: `CREATE`, `CLOSE_WRITE`, `MOVED_TO`, `MOVED_FROM`, `DELETE`.
+    * Only names `waydroid.*.desktop` count. GLib's temporary files don't, and
+      the rename that replaces an entry carries the entry's name (§5). A queue
+      overflow counts as a change.
+    * Each change kicks the ready poller at once (§6.9) and starts or extends
+      a burst. The counter is bumped, and `AppsChanged` emitted, once nothing
+      changed for 300 ms, at most 2 s after the first change of the burst. The
+      unlock-time rewrite of every entry (one per boot) gives one signal.
+    * `InstallApk` and `RemoveApp` ask for a signal when the package has no
+      launcher entry, since then no file changes. For launcher apps the entry
+      change already signals it, so a confirmation that came from the list
+      doesn't ask again.
+    * If the watch can't be set up (the session creates the directory only
+      after `ContainerManager.Start`, §5), it is retried every 2 s. It follows
+      the session: a new `xdg_data_home` gets a new watch, no session means no
+      watch.
+    * **Limits.** Apps without a launcher entry that change outside zx-player
+      (an app store inside Android, the `waydroid` CLI) go unseen. One change
+      gives more than one signal if its entry writes are more than 300 ms
+      apart, or if a burst lasts over 2 s.
 
 ---
 

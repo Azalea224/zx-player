@@ -23,7 +23,7 @@ paths, except icon file paths, which are plain files.
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `props`, `launch`. The frontend hides UI for anything missing. Waydroid currently reports `launch` and `install`. |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`. The frontend hides UI for anything missing. Waydroid currently reports `launch`, `install` and `remove`. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 
 `State` mapping for Waydroid. The checks are evaluated top to bottom, and the
@@ -71,9 +71,9 @@ it is implemented.
 | `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |
 | `ListApps` | `() → aa{sv}` | ✅ | One dict per app. Keys: `package` s, `name` s, `categories` as, `launchable` b, `icon` s (absolute path from the session's `waydroid_data`, empty if missing). Requires `running` or `frozen` (a frozen container is unfrozen for the duration by the CLI and re-frozen). Otherwise `NotRunning`. **If `running && !Ready`, it waits for `Ready` (up to 60 s, then `Timeout`)** instead of listing. Before boot completes, Android returns a partial list (seen on hardware: 1 app vs 15). If the state leaves `running` while waiting, the normal rules apply. Clients should raise their method timeout above 60 s. |
 | `LaunchApp` | `(s package) → ()` | ✅ | Requires `running`/`frozen` with a live session process, otherwise `NotRunning`. **Never spawns a session.** **Unfreezes first** if frozen, and doesn't freeze again. If `running && !Ready`, waits for `Ready` like `ListApps` (60 s, then `Timeout`). `InvalidArgument` if `package` isn't a valid package name or isn't installed. Returns once Android has been asked to start the app. The window appears shortly after. |
-| `InstallApk` | `(s path) → ()` | ✅ | `path` must be an **absolute** path to a regular file the daemon can read, and an APK whose manifest declares a valid package name. Otherwise `InvalidArgument`, before anything is queued. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. Serialized internally: concurrent calls queue, in arrival order. Waydroid ignores Android's install result, so the call **confirms** it (up to 30 s): a new package must appear in the app list, and an updated launcher app must get its launcher entry rewritten. `Failed` without that evidence (e.g. incompatible APK, update signed with another key). A reinstall of a package without a launcher entry can't be confirmed and counts as success. `Timeout` if `waydroid app install` takes over 3 min (Android may still finish). Long-running, so clients should raise their method timeout (≥ 5 min, more when several installs queue). Details: integration doc §6.13. |
+| `InstallApk` | `(s path) → ()` | ✅ | `path` must be an **absolute** path to a regular file the daemon can read, and an APK whose manifest declares a valid package name. Otherwise `InvalidArgument`, before anything is queued. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. Serialized internally: concurrent calls queue, in arrival order, together with `RemoveApp` calls. Waydroid ignores Android's install result, so the call **confirms** it (up to 30 s): a new package must appear in the app list, and an updated launcher app must get its launcher entry rewritten. `Failed` without that evidence (e.g. incompatible APK, update signed with another key). A reinstall of a package without a launcher entry can't be confirmed and counts as success. `Timeout` if `waydroid app install` takes over 3 min (Android may still finish). Long-running, so clients should raise their method timeout (≥ 5 min, more when several installs queue). Details: integration doc §6.13. |
 | `InstallApkFd` | `(h fd) → ()` | later | For sandboxed clients. |
-| `RemoveApp` | `(s package) → ()` | | Unfreezes first if frozen. |
+| `RemoveApp` | `(s package) → ()` | ✅ | `InvalidArgument` if `package` isn't a valid package name. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. `InvalidArgument` if the package isn't in the app list. Queued with `InstallApk` calls, in arrival order. The call **confirms** the removal (up to 30 s): the app's launcher entry is deleted, or the package leaves the app list. `Failed` if Android refuses (the message is Waydroid's) or the package is still listed. Clients should raise their method timeout (≥ 3 min, more when installs queue ahead). Details: integration doc §6.13. |
 | `GetProp` | `(s key) → s` | | Runtime Android property. |
 | `SetProp` | `(s key, s value) → ()` | | Runtime only. `persist.*` keys survive restarts, others don't. |
 
@@ -81,7 +81,7 @@ it is implemented.
 
 | Signal | Args | When |
 |---|---|---|
-| `AppsChanged` | `()` | The installed app set changed. Waydroid: inotify on `<session xdg_data_home>/applications/waydroid.*.desktop`. The client re-calls `ListApps`. |
+| `AppsChanged` | `()` | The installed apps may have changed: the client re-calls `ListApps`. Debounced: one signal per burst of changes, 300 ms after the last one (at most 2 s after the first). It may come twice for one change. **Waydroid:** the session keeps a launcher entry, `<xdg_data_home>/applications/waydroid.<pkg>.desktop`, for every launcher app, and writes or deletes it when a launcher app is installed, updated or removed, by us or by anyone else (an app store inside Android, `waydroid app install`). The session rewrites all entries when Android unlocks the user at boot, so **expect one signal per boot**, around the time `Ready` turns true. `InstallApk` and `RemoveApp` also emit it for packages without a launcher entry. Changes to apps without a launcher entry made outside zx-player go unseen. Details: integration doc §6.14. |
 | (`PropertiesChanged`) | std | `State`, `Ready`, `LastError` transitions |
 
 ## Errors
@@ -114,6 +114,9 @@ pub trait Backend: Send + Sync {
 
     /// Live status; the D-Bus layer turns changes into PropertiesChanged.
     fn subscribe(&self) -> tokio::sync::watch::Receiver<Status>;
+    /// A counter bumped (debounced) when the app set may have changed; the
+    /// D-Bus layer emits AppsChanged. The default never changes.
+    fn subscribe_apps(&self) -> tokio::sync::watch::Receiver<u64> { … }
 
     async fn status(&self) -> Result<Status>;    // fresh probe: State + ready + details
     async fn start(&self) -> Result<()>;
@@ -161,10 +164,21 @@ Waydroid implementation:
   `XDG_DATA_HOME` and `WAYLAND_DISPLAY=/dev/null/zx-player-no-session`, so the
   CLI can never turn into a session (integration doc §6.8). 20 s timeout.
 * **install_apk**: read the package name from the APK (`apk.rs`, off the
-  async runtime), then wait for the install queue (a tokio `Mutex`), prepare
-  as above, list once, and run `waydroid app install <path>` with the
-  session's `XDG_DATA_HOME` (180 s timeout). Then confirm it, polling every
-  1 s for up to 30 s (integration doc §6.13).
+  async runtime), then wait for the change queue (a tokio `Mutex`, shared
+  with removals), prepare as above, list once, and run
+  `waydroid app install <path>` with the session's `XDG_DATA_HOME` (180 s
+  timeout). Then confirm it, polling every 1 s for up to 30 s (integration
+  doc §6.13).
+* **remove_app**: validate the name, wait for the change queue, prepare as
+  above, and list once (the package must be there). Then
+  `waydroid app remove <pkg>` with the session's `XDG_DATA_HOME` (60 s
+  timeout), and confirm it like an install.
+* **AppsChanged** (`daemon/src/waydroid/apps_changed.rs`): inotify on
+  `<xdg_data_home>/applications`, following the `GetSession` dict and retried
+  every 2 s while it fails. Changes to `waydroid.*.desktop` entries, and
+  requests from install_apk/remove_app for packages without an entry, bump
+  the counter once nothing changed for 300 ms (at most 2 s after the first
+  change). `service.rs` emits the signal for every bump it sees.
 
 The Rust zbus proxy definitions for Waydroid and systemd interfaces are
 hand-written from their published signatures. No Waydroid code is copied.
@@ -172,12 +186,15 @@ hand-written from their published signatures. No Waydroid code is copied.
 ## Manual-test CLI (`zxctl`)
 
 `zxctl status | start [--timeout <s>] | stop | apps [--json] | launch <package>
-| install <apk>`. It is a thin zbus client of the interface above, with no
-backend logic. `start` returns once Android is **Ready**, not merely `running`.
-Its default `--timeout` is 60 s. On timeout it exits 1 with "Android may still
-be booting". `install` makes a relative path absolute before sending it,
-because the daemon runs in another directory. It sets no method timeout of its
-own, so it waits for the daemon's.
+| install <apk> | remove <package> | watch`. It is a thin zbus client of the
+interface above, with no backend logic. `start` returns once Android is
+**Ready**, not merely `running`. Its default `--timeout` is 60 s. On timeout it
+exits 1 with "Android may still be booting". `install` makes a relative path
+absolute before sending it, because the daemon runs in another directory. It
+sets no method timeout of its own, so it waits for the daemon's. `watch` prints
+`State`, `Ready` and `LastError` (the current values first, then each change)
+and every `AppsChanged`, one line each, prefixed with the seconds since it
+started, until interrupted.
 
 ## Resolved questions
 
