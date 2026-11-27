@@ -175,10 +175,13 @@ Entry point dispatch: `tools/__init__.py:57-144`. Argument definitions:
   (`:151-169`): they are logged as `ERROR: <exception>`, followed by a
   `See also: …` log line and a printed `--details-to-stdout` hint. **We must
   parse output, not exit codes.**
-* Log lines at INFO and above go to **stdout** as `[HH:MM:SS] message`
-  (`tools/helpers/logging.py:17-29,69-70`). Use `-q`/`--quiet` (`arguments.py:156`)
-  to suppress them when only data output is wanted. But then errors become
-  invisible, so for milestone 1 we keep logs on and match known error strings.
+* Log lines at INFO and above go to **stderr** as `[HH:MM:SS] message`. The
+  handler is called `stdout_logger`, but it is a `logging.StreamHandler`
+  created without a stream, which means stderr (`tools/helpers/logging.py:11-29,67-71`).
+  Data (`app list`, `prop get`, the not-initialized notice) is printed to
+  **stdout**. Verified on hardware (§7). Use `-q`/`--quiet` (`arguments.py:156`)
+  to suppress the logs when only data output is wanted. But then errors become
+  invisible, so we keep logs on and match known error strings on both streams.
 * Every invocation is a full Python startup that imports dbus, gi and gbinder.
   Expect about 200–500 ms per call.
 
@@ -189,10 +192,10 @@ Entry point dispatch: `tools/__init__.py:57-144`. Argument definitions:
 | `waydroid session stop` | no | `session_manager.py:118-122` | Calls `SessionManager.Stop`. If that fails it falls back to `ContainerManager.Stop(true)`. |
 | `waydroid container start\|stop\|restart\|freeze\|unfreeze` | **yes** (`__init__.py:74-75`) | `__init__.py:74-88` | `container start` *is the system service* (blocks). The others are local lxc calls. Use D-Bus `Stop/Freeze/Unfreeze` instead (no root needed). |
 | `waydroid app list` | no | `app_manager.py:92-116` | Output per app: `Name: <n>\npackageName: <p>\ncategories:\n\t<cat>…` (`:105-109`). It drops `action`, `launchIntent` and `component*` fields. Unfreezes, then refreezes if frozen. On no session it prints `[..] WayDroid session is stopped`, exit 0. |
-| `waydroid app install <apk>` | no | `app_manager.py:14-38` | Copies to the **fixed path** `<waydroid_data>/waydroid_tmp/base.apk`, where `waydroid_data` is computed **from the CLI process's own `XDG_DATA_HOME`** (`app_manager.py:23`, `config/__init__.py:63,71-72`), not from the session. If our env differs from the session's, the APK lands outside the bind-mounted `/data` and the install silently fails. Then `IPlatform.installApp("/data/waydroid_tmp/base.apk")`, then deletes it (`:23-33`). **Concurrent installs race on that file, so the daemon must serialize them.** The result code of `installApp` is not checked (`:28-30`). Only a binder-level exception is logged (`Failed with code: <n>`, `IPlatform.py:136-153`), so **a rejected APK still looks like success** (§6.13). It needs the session name like the other app commands (`:16`, `ipc.py:11-12`). An unreadable source path raises in `shutil.copyfile` (`:27`): exit 1 with `ERROR: [Errno …]`. It unfreezes if it sees FROZEN and freezes again at the end (`:20-21,35-36`). |
-| `waydroid app remove <pkg>` | no | `app_manager.py:40-60` | Needs the session name like the other app commands (`:42`). Unfreezes if it sees FROZEN and freezes again at the end (`:45-47,57-58`). `IPlatform.removeApp` returns Android's result, and non-zero is logged as `Failed to uninstall package: <pkg>` (`:51-53`). A binder failure returns nothing, which logs `Failed with code: <n>` or `Sending reply failed` first, then the same line (`IPlatform.py:155-172`). |
+| `waydroid app install <apk>` | no | `app_manager.py:14-38` | Copies to the **fixed path** `<waydroid_data>/waydroid_tmp/base.apk`, where `waydroid_data` is computed **from the CLI process's own `XDG_DATA_HOME`** (`app_manager.py:23`, `config/__init__.py:63,71-72`), not from the session. If our env differs from the session's, the APK lands outside the bind-mounted `/data` and the install silently fails. Then `IPlatform.installApp("/data/waydroid_tmp/base.apk")`, then deletes it (`:23-33`). **Concurrent installs race on that file, so the daemon must serialize them.** The result code of `installApp` is not checked (`:28-30`). Only a binder-level exception is logged (`Failed with code: <n>`, `IPlatform.py:136-153`), so **a rejected APK still looks like success** (§6.13). It needs the session name like the other app commands (`:16`, `ipc.py:11-12`). An unreadable source path raises in `shutil.copyfile` (`:27`): exit 1 with `ERROR: [Errno …]`. It unfreezes if it sees FROZEN and freezes again at the end (`:20-21,35-36`). Android's side (`WayDroidService.installApp`, see the remove row) commits a `PackageInstaller` session and returns at once, so the install finishes **after** the CLI returns (about 1 s later in §7). |
+| `waydroid app remove <pkg>` | no | `app_manager.py:40-60` | Needs the session name like the other app commands (`:42`). Unfreezes if it sees FROZEN and freezes again at the end (`:45-47,57-58`). `IPlatform.removeApp` returns Android's result, and non-zero is logged as `Failed to uninstall package: <pkg>` (`:51-53`). A binder failure returns nothing, which logs `Failed with code: <n>` or `Sending reply failed` first, then the same line (`IPlatform.py:155-172`). ⚠ **Broken on Android 12+ images.** Android's side is `WayDroidService.removeApp`, added by the lineage-sdk patch [`0001-sdk-Introduce-WayDroid-Service.patch`](https://github.com/waydroid/android_vendor_waydroid/blob/lineage-20/waydroid-patches/base-patches-33/lineage-sdk/0001-sdk-Introduce-WayDroid-Service.patch) (`android_vendor_waydroid`, branch `lineage-20`; interface facts only). It calls `setInstallerPackageName(pkg, "android")`, which throws `IllegalArgumentException` for an unknown package. Then it creates the result `PendingIntent` with `FLAG_UPDATE_CURRENT` alone. Android 12 and later reject that with `IllegalArgumentException` unless `FLAG_IMMUTABLE` or `FLAG_MUTABLE` is set (`installApp` sets `FLAG_IMMUTABLE`). Only then would it call `PackageInstaller.uninstall`, asynchronously, and return 0. On the Android 13 verification image, every call logged `Failed with code: -3` (an `IllegalArgumentException`) then `Failed to uninstall package: <pkg>`, exited 0 and removed nothing, for unknown and installed packages alike (§7). We haven't seen the Android-side log, so the `PendingIntent` is the likely cause rather than a proven one. |
 | `waydroid app launch <pkg>` | no | `app_manager.py:62-90` | Sets `waydroid.active_apps`, `launchApp`, and `policy_control` (immersive mode depends on `persist.waydroid.multi_windows`). ⚠ **If no session is running, the CLI process *becomes* the session** (`maybeLaunchLater`, `:70-72`, `background=False`) and blocks forever. The daemon must make sure the session is up before calling it. In that fallback it logs `Starting waydroid session`, claims `id.waydro.Session` (`session_manager.py:42`), and then checks the Wayland socket, exiting 1 if it is missing (`:57-67`), **before** it calls `ContainerManager.Start` (`:98`). The CLI's own `WAYLAND_DISPLAY` is read only for that (`config/__init__.py:65`). It always calls `Unfreeze` itself (`:66`). Nothing is reported for an unknown package unless Android's `launchApp` raises (`Failed with code: <n>`, `IPlatform.py:174-186`). |
-| `waydroid app intent <action> <uri>` | no | `app_manager.py:134-153` | Same "becomes the session" hazard. |
+| `waydroid app intent <action> <uri>` | no | `app_manager.py:134-153` | Same "becomes the session" hazard. Sets `waydroid.active_apps` to the package that handled the intent (`:138-142`). `android.intent.action.DELETE package:<pkg>` went to `com.android.packageinstaller`, but no window appeared while Android was asleep after an unfreeze (§7), so it is no drop-in replacement for `app remove`. |
 | `waydroid prop get <key>` | no | `actions/prop.py:6-22` | Prints the value, or nothing if empty. Runtime prop through binder. ⚠ **If the container is frozen, it unfreezes and re-freezes it** (`:11-13,19-20`). Polling it while frozen would thaw Android on every poll. |
 | `waydroid prop set <key> <value>` | no | `actions/prop.py:24-38` | Runtime only. Lost on restart unless the key is `persist.*`. |
 | `waydroid show-full-ui` | no | `app_manager.py:118-132` | Full Android UI. Same "becomes session" hazard. |
@@ -331,10 +334,18 @@ different `XDG_DATA_HOME`.
    and otherwise `GetSession` is polled (only while the name is owned).
    `LaunchApp`, `InstallApk` and `RemoveApp` **call `Unfreeze` first** when the
    state is `frozen`, instead of relying on the CLI's own unfreeze/refreeze
-   dance, and don't freeze again afterwards (Android suspends on its own once
-   no window is open). Like `ListApps`, they then wait for `Ready`. Android
-   may re-suspend while they wait, so they unfreeze again (at most 3 times).
-   This is `daemon/src/waydroid/apps.rs`.
+   dance, and don't freeze again afterwards. Like `ListApps`, they then wait
+   for `Ready`. Android may re-suspend while they wait, so they unfreeze again
+   (at most 3 times). This is `daemon/src/waydroid/apps.rs`.
+   ⚠ **Not freezing again assumed that Android suspends on its own once no
+   window is open. That only holds after a window closed.** Android suspends
+   when its 60 s screen-off timeout runs out (seen: frozen 60 s after Ready). An
+   unfreeze from outside doesn't restart that timeout, so after an operation
+   that opens no window (`InstallApk`, `RemoveApp`, a failed `LaunchApp`) the
+   container stayed `running` for as long as we watched (9 and 4 minutes),
+   at about 0.1–0.2 % of one core (§7). Waydroid's CLI freezes again after `install`,
+   `remove` and `list` for this reason. Whether we should too is open
+   (`docs/STATUS.md`).
 
 6. **Session paths come from `GetSession()`, not from our env.** Icons are at
    `<waydroid_data>/icons`, `.desktop` files at `<xdg_data_home>/applications`.
@@ -456,15 +467,18 @@ different `XDG_DATA_HOME`.
       `waydroid app install` silently, `InstallApk` reports `Failed` after the
       confirmation, and the hint names Play Protect. An adb-based install path
       would avoid it.
-    * **Removal.** `removeApp` does return Android's result (§3), but whether
-      Android has removed the package by then isn't documented, so
-      `RemoveApp` confirms it the same way. Before, the package must be in
-      `app list` (otherwise `InvalidArgument`; a stale launcher entry doesn't
-      count). Afterwards, for up to 30 s: if the app had a launcher entry and
-      it is gone (the session deletes it on `PACKAGE_REMOVED`, §5), or the
-      package is no longer in `app list` (only asked while `running`), it is
-      removed. If Android suspends before a package without an entry leaves
-      the list, the removal is reported as unconfirmed (`Failed`).
+    * **Removal.** Android's side starts an asynchronous uninstall and returns
+      0 (§3), so `RemoveApp` confirms it the same way. Before, the package must
+      be in `app list` (otherwise `InvalidArgument`; a stale launcher entry
+      doesn't count). Afterwards, for up to 30 s: if the app had a launcher
+      entry and it is gone (the session deletes it on `PACKAGE_REMOVED`, §5),
+      or the package is no longer in `app list` (only asked while `running`),
+      it is removed. If Android suspends before a package without an entry
+      leaves the list, the removal is reported as unconfirmed (`Failed`).
+      **On Android 12+ images Waydroid's `removeApp` fails before it gets that
+      far** (§3): `RemoveApp` then returns `Failed` at once, naming that
+      cause. So the confirmation is only exercised on images where
+      `removeApp` works (Android 11, untested).
     * Installs and removals share one queue, so no other change of ours lands
       between a confirmation's before and after.
 
@@ -491,6 +505,9 @@ different `XDG_DATA_HOME`.
       (an app store inside Android, the `waydroid` CLI) go unseen. One change
       gives more than one signal if its entry writes are more than 300 ms
       apart, or if a burst lasts over 2 s.
+    * Verified on hardware (§7): one signal per boot, one per install (also
+      for a plain `waydroid app install` and an app updated inside Android),
+      none while idle or on stop.
 
 ---
 
@@ -563,3 +580,39 @@ stripped serves as an APK Android rejects (unsigned).
   keeps running after the session stops.
 * No developer-verification hold (§6.13): signed installs and updates finished
   in about a second.
+
+### AppsChanged and RemoveApp (2026-11-27, same machine)
+
+Dev build (`511a5b8`..`63c2857`, then with `ed7da24` and `1ac8768`) in place
+of the installed daemon, with `zxctl watch` and `inotifywait` on the launcher
+entries running throughout. Test APK: the F-Droid client again. The image is
+LineageOS 20.0 (Android 13, SDK 33).
+
+| Check | Result |
+|---|---|
+| `remove` while stopped, and of the name `-h` | ✅ `NotRunning` (no session unit, no `id.waydro.Session` owner), and `InvalidArgument` |
+| Boot (`start`, warm boot 11–13 s) | ✅ The session rewrote all 15 launcher entries within one second, each as a temporary `<entry>.XXXXXX` renamed over it. **One** `AppsChanged`, 0.37–0.38 s after `Ready` (two boots) |
+| Idle until Android suspended (60 s after `Ready`) | ✅ No signal, except one 22 s after boot: the session rewrote one more entry because Android reported a package change for another installed app (likely a store update) |
+| `remove` of an unknown package while frozen | ✅ Unfroze, listed, `InvalidArgument: … is not installed` in 0.12 s. `app remove` was not called |
+| Plain `waydroid app remove` of an unknown package | `Failed with code: -3`, then `Failed to uninstall package: …`, exit 0, in 0.08 s |
+| `remove` of F-Droid (installed) | ❌ Waydroid can't: `waydroid app remove` fails the same way for installed packages (§3) and removes nothing. Before `ed7da24` the daemon didn't see that error (stderr) and reported `Failed` after the 30 s confirmation. Since `1ac8768`: `Failed` in 0.15 s, naming the Android 12+ cause. F-Droid untouched |
+| `install` of F-Droid over itself (`zxctl`) | ✅ 2.2 s. The entry was rewritten twice in the same second: **one** `AppsChanged`, before `InstallApk` returned |
+| Plain `waydroid app install` of the same APK (outside zx-player) | ✅ The CLI returned in 0.1 s, and the entry was rewritten twice about 1 s later: **one** `AppsChanged` |
+| `stop` | ✅ `stopping`, `stopped`. No signal, no entry changes |
+| Daemon restart with the session up | ✅ `Ready` inferred from the entries, no thaw |
+
+**Findings:**
+* **Waydroid logs to stderr** (§3). Since M1, `cli::run` had looked for log
+  lines on stdout only, so the daemon never detected any known error. Fixed in
+  `ed7da24`, with tests that run real processes.
+* **Waydroid's `removeApp` is broken on Android 12+ images** (§3). RemoveApp
+  can't remove anything on this machine.
+* After an unfreeze that opens no window, **Android doesn't suspend again**
+  (§6.5). The container stayed `running` for 9 minutes (until the next test),
+  and in a clean run for the 4 minutes we watched. Container CPU: 0.00 %
+  frozen, 0.1–0.2 % of one core awake and idle.
+* `waydroid app intent android.intent.action.DELETE package:org.fdroid.fdroid`
+  went to `com.android.packageinstaller` (`waydroid.active_apps`), but no
+  window appeared while Android was asleep, and nothing was removed.
+* Android's `installApp` is asynchronous (§3): the install lands about 1 s
+  after the CLI returns. Our confirmation already waits for it.

@@ -18,9 +18,10 @@ the hardware verification log).
 - `install.fish [--uninstall]`: user install (cargo install into `~/.cargo`,
   user unit, D-Bus activation file).
 - `frontend/`: **not started**.
-- Build/test commands: see `CLAUDE.md`. All tests are unit tests with fakes
-  (the AppsChanged watcher's use real inotify on temp dirs). Anything
-  involving a live Waydroid is verified by hand with `zxctl`.
+- Build/test commands: see `CLAUDE.md`. Unit tests use fakes, except that the
+  AppsChanged watcher's use real inotify on temp dirs and the CLI runner's run
+  `/bin/sh` as a stand-in `waydroid`. Anything involving a live Waydroid is
+  verified by hand with `zxctl`.
 
 ## Done and verified on real hardware
 
@@ -36,63 +37,69 @@ the hardware verification log).
 | `zxctl start --timeout` (waits for Ready, "Android may still be booting") | `97a9127` |
 | GPU info in `GetStatus` (`gpu`, `gpu_egl`, `gpu_vulkan`) | `663b8b0`, verified `927daba` |
 | CLI parsing: unprefixed "not initialized" print, `ERROR:` line as the exit-1 detail, `Starting waydroid session` and binder failures as errors | `e2071fe` `1986c22` `a288003` |
+| CLI parsing: **Waydroid logs to stderr**, so known errors are read from both streams (before, none was ever detected) | `ed7da24`, verified 2026-11-27 (§7) |
 | `LaunchApp`: live session process required, unfreeze first, wait for Ready, installed check (`.desktop` or `app list`), `WAYLAND_DISPLAY` guard so the CLI can't become a session (integration doc §6.8) | `a288003`, verified 2026-11-26 (§7) |
 | `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13) | `789c964` `d82b171` `69bd756`, verified 2026-11-26 (§7) |
 | `zxctl launch <pkg>`, `zxctl install <apk>` (relative paths made absolute) | `dd443a9` |
-
-Done, **not yet verified on hardware**:
-
-| Feature | Commits |
-|---|---|
-| `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; the watch is retried until the directory exists (§6.14) | `511a5b8` |
-| `RemoveApp`: same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13) | `f28cd75` |
-| `zxctl remove <pkg>`, `zxctl watch` (property changes and AppsChanged) | `63c2857` |
+| `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
+| `RemoveApp`: same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). **Error paths verified; the removal itself can't work here** (see below) | `f28cd75` `1ac8768`, verified 2026-11-27 (§7) |
+| `zxctl remove <pkg>`, `zxctl watch` (property changes and AppsChanged) | `63c2857`, used throughout 2026-11-27 |
 
 ## Environment (the maintainer's machine)
 
-- Arch Linux, Hyprland on **Nvidia**. Waydroid **1.6.3** with **GApps**.
+- Arch Linux, Hyprland on **Nvidia**. Waydroid **1.6.3** with **GApps**. The
+  image is LineageOS 20.0 (**Android 13**, SDK 33).
 - **Software rendering:** `egl=angle`, `vulkan=pastel` → `gpu=software`.
   Waydroid's GPU detection skips Nvidia (`refs/waydroid/tools/helpers/gpu.py:6`).
-- Warm boot ≈ **10 s** (`stop` + `start` + `apps` = 11 s). The first boot after
-  `waydroid init` took ≈ 1 min. `ListApps` waits up to 60 s for Ready.
-- **Android auto-suspends to `frozen` whenever no app window is open.**
+- Warm boot ≈ **10–13 s**. The first boot after `waydroid init` took ≈ 1 min.
+  `ListApps` waits up to 60 s for Ready.
+- **Android suspends to `frozen` 60 s after its last user activity** (its
+  screen-off timeout), e.g. 60 s after boot when no app window is open.
   `frozen` is the normal idle state. Never call anything that runs
   `waydroid prop get` (or other CLI calls) just to read state while frozen,
   because it thaws the container.
-- A session is often up on this machine (it was stopped on 2026-11-26, and
-  the tests left it stopped). Don't `stop`/`Freeze` it or replace the
+- A session is often up on this machine (the tests on 2026-11-26 and
+  2026-11-27 left it stopped). Don't `stop`/`Freeze` it or replace the
   installed daemon without being asked. Read-only `zxctl status` is fine.
 - Starting a session D-Bus-activates `waydroid-container.service` (root). It
   stays active afterwards. Stopping it needs root.
-- Install tests: F-Droid (`org.fdroid.fdroid`) is installed in Android since
-  the 2026-11-26 tests. There's no APK on disk. With the maintainer's OK,
-  download `https://f-droid.org/F-Droid.apk` into the scratchpad. Stripping
-  its `META-INF/` gives an APK Android rejects.
+- Install tests: F-Droid (`org.fdroid.fdroid`) is installed in Android
+  (reinstalled on 2026-11-27). There's no APK on disk. With the maintainer's
+  OK, download `https://f-droid.org/F-Droid.apk` into the scratchpad.
+  Stripping its `META-INF/` gives an APK Android rejects.
 - App windows have the Wayland class `waydroid.<package>`. `hyprctl clients
-  -j` shows them (filter by class; don't dump other windows).
+  -j` shows them (filter by class; don't dump other windows). Don't take
+  screenshots: the screen may be locked, and then a capture shows the lock
+  screen with the maintainer's notifications.
 - `inotifywait` (inotify-tools) is installed, handy for watching the launcher
-  entries.
+  entries. `adb` is not installed, and Android has `ro.adb.secure=1`.
+- Android's `/data` is `~/.local/share/waydroid/data`, and Android's system
+  uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
+  `users/0/package-restrictions.xml` are readable (Android Binary XML).
 
-## Next task (suggested): verify AppsChanged and RemoveApp, then the frontend
+## Next task: two decisions for the maintainer, then the frontend
 
 The installed daemon (`~/.cargo/bin/zx-playerd`) predates LaunchApp,
-InstallApk, RemoveApp and AppsChanged. `./install.fish` updates it (the
-maintainer's call).
+InstallApk, RemoveApp, AppsChanged and the stderr fix. `./install.fish`
+updates it (the maintainer's call).
 
-**Hardware verification**, like the 2026-11-26 run (§7), with the dev build in
-place of the installed daemon and the maintainer's go-ahead. Keep
-`zxctl watch` running throughout:
-
-- One `AppsChanged` around boot (the unlock-time rewrite), none while idle.
-- Install and remove of a launcher app: one signal each (the entry's write
-  and deletion; check with `inotifywait -m <xdg_data_home>/applications` that
-  GLib renames a temporary file over the entry).
-- `remove` of an unknown package (`InvalidArgument`, no CLI call), while
-  stopped (`NotRunning`), while frozen (unfreezes first). Note what
-  `waydroid app remove` itself prints for an unknown package, and whether the
-  package is gone from `app list` when it returns.
-- Removing a system app is untested and may succeed for user 0: don't try it
-  without asking.
+1. **RemoveApp on Android 12+ images.** Waydroid's own `removeApp` is broken
+   there (integration doc §3), so `RemoveApp` always returns `Failed` on this
+   machine. Options: (a) report it as unsupported and drop `remove` from
+   `Capabilities` until a path works; (b) remove through Android's own
+   uninstall dialog (`waydroid app intent android.intent.action.DELETE
+   package:<pkg>`), which the user confirms. No window appeared in a first try
+   while Android was asleep, so this needs work; (c) call `PackageManager`
+   over binder ourselves (libgbinder, as uid 1000 = Android's system uid):
+   silent and reliable, but a bigger project; (d) report the bug upstream
+   (one missing `FLAG_IMMUTABLE`) and wait.
+2. **Freeze again after InstallApk/RemoveApp?** After an unfreeze that opens no
+   window, Android doesn't suspend again (§6.5): the container stays `running`
+   (about 0.1–0.2 % of one core) until a window opens and closes. Waydroid's
+   CLI freezes again after `install`/`remove`/`list`. Doing the same risks
+   freezing a window that opened meanwhile (another `LaunchApp`, a desktop
+   entry). Mitigations: skip it if a `LaunchApp` ran meanwhile, or if
+   `waydroid.active_apps` changed.
 
 **Then the frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus
 API). What it must get right is in `docs/api.md`: raise method timeouts
@@ -102,6 +109,10 @@ features missing from `Capabilities`, and warn on `gpu=software`.
 
 ## Known limits
 
+- **RemoveApp** can't remove anything on Android 12+ images (Waydroid bug, see
+  above). Its confirmation logic is only unit-tested.
+- **Awake after an unfreeze without a window** (§6.5): InstallApk, RemoveApp
+  and a failed LaunchApp leave the container `running`.
 - **Early Ready:** inference runs once per session. If the daemon restarts
   *while Android is rebooting inside a session that had already unlocked*, the
   old `.desktop` mtimes make it report Ready early (§6.9).
@@ -115,16 +126,14 @@ features missing from `Capabilities`, and warn on `gpu=software`.
   a new non-launcher package is listed, the install is reported as unconfirmed.
   After an install CLI timeout, Android may still be reading `base.apk` when the
   next queued install overwrites it.
-- **Removal confirmation** (§6.13): if Android suspends before a package
-  without a launcher entry leaves the list, the removal is reported as
-  unconfirmed.
 - **Google developer verification** may block apps from unverified developers
   on GApps images from January 2027 (a 24-hour wait to opt out). `InstallApk`
   would then report `Failed`, and ADB installs are reportedly exempt (§6.13).
   It was not active here on 2026-11-26.
 - One `LaunchApp` from frozen showed no window: the first Settings launch of
   the first session. Android recorded the launch, then logged a second user
-  unlock 10 s later. Not reproduced (§7).
+  unlock 10 s later. Not reproduced (§7). It may be related to Android being
+  asleep after an outside unfreeze (§6.5).
 - `ip_address` comes from the dnsmasq lease file and may be stale after the
   container stops.
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
@@ -135,6 +144,7 @@ features missing from `Capabilities`, and warn on `gpu=software`.
 
 ## Open questions
 
+- The two decisions under "Next task".
 - **InstallApk result:** it returns `()`, as approved. Returning the installed
   package name (`(s path) → s`) would let clients show it. That's an API change,
   so the maintainer decides.
