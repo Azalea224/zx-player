@@ -1,7 +1,8 @@
 //! Running the `waydroid` CLI safely and parsing its output.
 //!
 //! Hazards (docs/waydroid-integration.md §3, §6.8):
-//! * Most failures exit 0, so we scan the log lines on stdout for known errors.
+//! * Most failures exit 0, so we scan the log lines for known errors. Waydroid
+//!   logs to stderr and prints data to stdout.
 //! * Binder lookups can retry for ~1000 s, so every call has a timeout and runs in
 //!   its own process group, which is SIGKILLed on timeout.
 
@@ -109,11 +110,10 @@ pub async fn run(
         }
     };
 
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let parsed = split_output(&stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let parsed = parse_output(&String::from_utf8_lossy(&out.stdout), &stderr);
     check_errors(&parsed)?;
     if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
         return Err(Error::Failed(format!(
             "`waydroid {}` exited with {}: {}",
             args.join(" "),
@@ -160,6 +160,21 @@ pub fn split_output(stdout: &str) -> CliOutput {
     out
 }
 
+/// Waydroid's log handler is a `logging.StreamHandler` created without a
+/// stream, which writes to stderr (tools/helpers/logging.py:11-29,67-71).
+/// Data comes from `print`, on stdout. So log lines are taken from both
+/// streams, data lines from stdout only.
+fn parse_output(stdout: &str, stderr: &str) -> CliOutput {
+    let mut out = split_output(stdout);
+    out.logs.extend(
+        stderr
+            .lines()
+            .filter_map(strip_log_prefix)
+            .map(str::to_owned),
+    );
+    out
+}
+
 fn check_errors(out: &CliOutput) -> Result<(), Error> {
     // Printed without a log prefix before any action runs, exit 0
     // (tools/__init__.py:52-55), so it shows up as a data line.
@@ -170,19 +185,29 @@ fn check_errors(out: &CliOutput) -> Result<(), Error> {
     {
         return Err(Error::NotInitialized(line.clone()));
     }
+    // The first known error decides the kind. A binder failure is followed by
+    // the action's own line (`Failed with code: -3`, then `Failed to uninstall
+    // package: …`), so report every matching line.
+    let mut first = None;
+    let mut lines = Vec::new();
     for log in &out.logs {
-        for (needle, kind, message) in KNOWN_ERRORS {
-            if log.contains(needle) {
-                let msg = message.map_or_else(|| log.clone(), str::to_owned);
-                return Err(match kind {
-                    ErrorKind::NotRunning => Error::NotRunning(msg),
-                    ErrorKind::NotInitialized => Error::NotInitialized(msg),
-                    ErrorKind::Failed => Error::Failed(msg),
-                });
-            }
+        if let Some((_, kind, message)) = KNOWN_ERRORS
+            .iter()
+            .find(|(needle, _, _)| log.contains(needle))
+        {
+            first.get_or_insert((*kind, *message));
+            lines.push(log.as_str());
         }
     }
-    Ok(())
+    let Some((kind, message)) = first else {
+        return Ok(());
+    };
+    let msg = message.map_or_else(|| lines.join("; "), str::to_owned);
+    Err(match kind {
+        ErrorKind::NotRunning => Error::NotRunning(msg),
+        ErrorKind::NotInitialized => Error::NotInitialized(msg),
+        ErrorKind::Failed => Error::Failed(msg),
+    })
 }
 
 /// Parse `waydroid app list` data lines (tools/actions/app_manager.py:105-109):
@@ -242,6 +267,67 @@ mod tests {
         );
         assert_eq!(out.data, vec!["1"]);
         assert_eq!(prop_value(&out), "1");
+    }
+
+    /// `run` with a shell script standing in for `waydroid`, so both streams are real.
+    async fn run_sh(script: &str) -> Result<CliOutput, Error> {
+        run(
+            Path::new("/bin/sh"),
+            &["-c", script],
+            &[],
+            Duration::from_secs(10),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn reads_log_lines_from_stderr_and_data_from_stdout() {
+        // `waydroid app remove` when Android rejects it: two log lines, exit 0.
+        let err = run_sh(
+            "echo '[10:00:00] Failed with code: -3' >&2; \
+             echo '[10:00:00] Failed to uninstall package: org.example.app' >&2",
+        )
+        .await
+        .unwrap_err();
+        match err {
+            Error::Failed(msg) => assert_eq!(
+                msg,
+                "Failed with code: -3; Failed to uninstall package: org.example.app"
+            ),
+            other => panic!("expected Failed, got {other:?}"),
+        }
+
+        let err = run_sh("echo '[10:00:00] WayDroid session is stopped' >&2")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::NotRunning(_)), "{err:?}");
+
+        let out = run_sh(
+            "echo 'Name: Settings'; echo 'packageName: com.android.settings'; \
+             echo '[10:00:00] Failed to get service waydroidplatform, trying again...' >&2",
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            out.data,
+            ["Name: Settings", "packageName: com.android.settings"]
+        );
+        assert_eq!(out.logs.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn exit_1_reports_the_error_line_from_stderr() {
+        let err = run_sh(
+            "echo '[10:00:00] ERROR: [Errno 13] Permission denied' >&2; \
+             echo '[10:00:00] See also: <https://github.com/waydroid>' >&2; \
+             echo \"Use '--details-to-stdout' to get more details:\"; exit 1",
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.ends_with(": [Errno 13] Permission denied")),
+            "{err:?}"
+        );
     }
 
     #[test]
