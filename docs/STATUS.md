@@ -68,9 +68,10 @@ the hardware verification log).
   OK, download `https://f-droid.org/F-Droid.apk` into the scratchpad.
   Stripping its `META-INF/` gives an APK Android rejects.
 - App windows have the Wayland class `waydroid.<package>`. `hyprctl clients
-  -j` shows them (filter by class; don't dump other windows). Don't take
-  screenshots: the screen may be locked, and then a capture shows the lock
-  screen with the maintainer's notifications.
+  -j` shows them (filter by class; don't dump other windows). The maintainer
+  keeps the screen unlocked during sessions, so Android's UI can be checked
+  with `grim -g "<x>,<y> <w>x<h>"` on a Waydroid window's geometry and driven
+  with `ydotool` (`ydotoold` runs as `ydotool.service`).
 - `inotifywait` (inotify-tools) is installed, handy for watching the launcher
   entries. `adb` is not installed, and Android has `ro.adb.secure=1`.
 - Android's `/data` is `~/.local/share/waydroid/data`, and Android's system
