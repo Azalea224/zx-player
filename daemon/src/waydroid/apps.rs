@@ -344,6 +344,13 @@ pub async fn remove(host: &dyn Host, queue: &Mutex<()>, package: &str, t: &Timin
             Error::Timeout(msg) => Error::Timeout(format!(
                 "{msg}; Android may still be removing {package} (check `zxctl apps`)"
             )),
+            // The package is installed (checked above), so Waydroid's removeApp
+            // itself threw IllegalArgumentException, as it does for every
+            // package on Android 12+ images (integration doc §3).
+            Error::Failed(msg) if msg.contains("Failed with code: -3") => Error::Failed(format!(
+                "Android rejected Waydroid's request to remove {package} ({msg}). \
+                     Waydroid's removeApp fails like this on Android 12 and later images"
+            )),
             e => e,
         })?;
     confirm_removal(host, &env, package, entry.as_deref(), t).await?;
@@ -442,6 +449,8 @@ mod tests {
         RemovesAfter(Duration),
         /// Refuses, and the CLI logs `Failed to uninstall package`.
         Refuses,
+        /// Waydroid's removeApp throws IllegalArgumentException (Android 12+).
+        Throws,
         /// Keeps the package and reports nothing.
         Ignores,
     }
@@ -631,6 +640,11 @@ mod tests {
                 Removal::Refuses => {
                     return Err(Error::Failed(format!(
                         "Failed to uninstall package: {package}"
+                    )))
+                }
+                Removal::Throws => {
+                    return Err(Error::Failed(format!(
+                        "Failed with code: -3; Failed to uninstall package: {package}"
                     )))
                 }
                 Removal::Ignores => {}
@@ -1195,6 +1209,18 @@ mod tests {
             "no confirmation after a CLI error"
         );
         assert_eq!(fake.signal_requests(), 0);
+
+        // Android 12+: Waydroid's removeApp throws for every package.
+        let fake = Fake::new(State::Running, true);
+        fake.add_app(PKG, true);
+        *fake.removal.lock().unwrap() = Removal::Throws;
+        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("Android 12 and later")
+                && m.contains("Failed with code: -3")),
+            "{err:?}"
+        );
+        assert_eq!(fake.cli_calls().len(), 2);
     }
 
     #[tokio::test]
