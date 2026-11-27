@@ -84,9 +84,12 @@ the hardware verification log).
   store, `~/.local/share/waydroid/data/misc/adb`, belongs to the maintainer's
   uid, so a host key can be authorized by writing `adb_keys` there (with the
   maintainer's OK) instead of answering a prompt.
-- hypridle dims the screen and turns it off when idle. Wrap unattended runs
-  in `systemd-inhibit --what=idle …` so screenshots and Android's rendering
-  keep working.
+- **Idle:** the Caelestia shell's built-in idle daemon locks the screen after
+  210 s idle and turns the displays off after 240 s. Before an unattended run,
+  turn on its idle inhibitor so screenshots and Android's rendering keep
+  working, and afterwards restore what it was (normally off):
+  `qs -c caelestia ipc call idleInhibitor isEnabled` / `enable` / `disable`.
+  (A `hypridle` process also runs, but Caelestia's daemon is the one in use.)
 - Android's `/data` is `~/.local/share/waydroid/data`, and Android's system
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
