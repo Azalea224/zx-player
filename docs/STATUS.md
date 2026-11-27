@@ -72,8 +72,21 @@ the hardware verification log).
   keeps the screen unlocked during sessions, so Android's UI can be checked
   with `grim -g "<x>,<y> <w>x<h>"` on a Waydroid window's geometry and driven
   with `ydotool` (`ydotoold` runs as `ydotool.service`).
+- Hyprland **0.57** takes Lua dispatchers: `hyprctl dispatch
+  'hl.dsp.window.close(…)'`. `hl.dsp` has `window` (close, move, fullscreen,
+  pin, …), `workspace`, `cursor`, `focus`, `send_shortcut`, …. List a table's
+  names with `hyprctl dispatch 'function() … error(names) end'`.
 - `inotifywait` (inotify-tools) is installed, handy for watching the launcher
-  entries. `adb` is not installed, and Android has `ro.adb.secure=1`.
+  entries.
+- **adb:** Waydroid's adbd runs (`init.svc.adbd=running`) and listens on
+  `<ip_address>:5555`, with `ro.adb.secure=1` and `ro.debuggable=0` (shell
+  user, no root). The host has no `adb` (`android-tools`) yet. Android's key
+  store, `~/.local/share/waydroid/data/misc/adb`, belongs to the maintainer's
+  uid, so a host key can be authorized by writing `adb_keys` there (with the
+  maintainer's OK) instead of answering a prompt.
+- hypridle dims the screen and turns it off when idle. Wrap unattended runs
+  in `systemd-inhibit --what=idle …` so screenshots and Android's rendering
+  keep working.
 - Android's `/data` is `~/.local/share/waydroid/data`, and Android's system
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
