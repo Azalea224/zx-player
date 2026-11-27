@@ -205,7 +205,8 @@ pub async fn install(
         .await?
         .into_iter()
         .find(|a| a.package == package);
-    let started = SystemTime::now();
+    let entry = desktop_file(&st, &package);
+    let entry_before = entry.as_deref().and_then(file_version);
     info!("installing {package} from {}", path.display());
     host.cli(&["app", "install", arg], &env, t.install)
         .await
@@ -215,7 +216,8 @@ pub async fn install(
             )),
             e => e,
         })?;
-    confirm_install(host, &st, &env, &package, before.as_ref(), started, t).await?;
+    let entry = entry.map(|path| (path, entry_before));
+    confirm_install(host, &env, &package, before.as_ref(), entry, t).await?;
     info!("installed {package}");
     Ok(package)
 }
@@ -235,17 +237,22 @@ async fn read_package(path: &Path) -> std::result::Result<String, String> {
     Ok(package)
 }
 
-fn written_since(path: &Path, since: SystemTime) -> bool {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .is_ok_and(|mtime| mtime > since)
+/// Which version of a file this is: its inode and mtime. GLib replaces an
+/// entry by renaming a new file over it (a new inode), and a write in place
+/// changes the mtime. Comparing the mtime with the clock instead would miss a
+/// rewrite within one tick: file times come from the kernel's coarse clock,
+/// which can lag `SystemTime::now()`.
+fn file_version(path: &Path) -> Option<(u64, SystemTime)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.ino(), meta.modified().ok()?))
 }
 
 /// Waydroid drops `installApp`'s result (app_manager.py:28-30), so look for
 /// evidence that Android installed the package (integration doc §6.13):
-/// * a launcher app's `.desktop` file was (re)written after the install
-///   started. The session does that on PACKAGE_ADDED/UPDATED
-///   (user_manager.py:154-162);
+/// * a launcher app's `.desktop` file changed since just before the install
+///   (`entry`: its path and the version it had then). The session rewrites
+///   it on PACKAGE_ADDED/UPDATED (user_manager.py:154-162);
 /// * a package that wasn't installed before is in `app list`. That is only
 ///   asked while `running`: never thaw Android just to read state.
 ///
@@ -254,11 +261,10 @@ fn written_since(path: &Path, since: SystemTime) -> bool {
 /// Changes that touch no launcher entry ask for `AppsChanged` themselves.
 async fn confirm_install(
     host: &dyn Host,
-    st: &Status,
     env: &[(String, String)],
     package: &str,
     before: Option<&AppInfo>,
-    started: SystemTime,
+    entry: Option<(PathBuf, Option<(u64, SystemTime)>)>,
     t: &Timing,
 ) -> Result<()> {
     if before.is_some_and(|a| !a.launchable) {
@@ -267,14 +273,12 @@ async fn confirm_install(
         host.apps_changed();
         return Ok(());
     }
-    let desktop = desktop_file(st, package);
     let deadline = Instant::now() + t.confirm;
     loop {
-        if desktop
-            .as_deref()
-            .is_some_and(|p| written_since(p, started))
-        {
-            return Ok(());
+        if let Some((path, old)) = &entry {
+            if file_version(path).is_some_and(|v| Some(v) != *old) {
+                return Ok(());
+            }
         }
         let now = host.status().await;
         if !now.state.is_up() {
@@ -491,8 +495,20 @@ mod tests {
         pub change_spans: Mutex<Vec<(Instant, Instant)>>,
         /// Android auto-suspends right after an install or removal.
         pub freeze_after_change: AtomicBool,
+        /// The session's rewrite of an entry gets an mtime this far in the
+        /// past, like a coarse kernel clock lagging the wall clock.
+        pub entry_clock_lag: Duration,
         /// `apps_changed` calls.
         pub signal_requests: AtomicUsize,
+    }
+
+    fn set_mtime(path: &Path, mtime: SystemTime) {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
     }
 
     impl Fake {
@@ -519,6 +535,7 @@ mod tests {
                 change_delay: Duration::ZERO,
                 change_spans: Mutex::new(Vec::new()),
                 freeze_after_change: AtomicBool::new(false),
+                entry_clock_lag: Duration::ZERO,
                 signal_requests: AtomicUsize::new(0),
             }
         }
@@ -668,6 +685,12 @@ mod tests {
                     }
                     if launcher {
                         self.write_desktop(&package);
+                        if !self.entry_clock_lag.is_zero() {
+                            set_mtime(
+                                &self.desktop_path(&package),
+                                SystemTime::now() - self.entry_clock_lag,
+                            );
+                        }
                     }
                 }
                 Android::ListsBeforeEntry => {
@@ -1026,13 +1049,22 @@ mod tests {
     fn installed_launcher_app(fake: &Fake) {
         fake.add_app(PKG, true);
         fake.write_desktop(PKG);
-        let old = SystemTime::now() - Duration::from_secs(3600);
-        std::fs::File::options()
-            .write(true)
-            .open(fake.desktop_path(PKG))
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
+        set_mtime(
+            &fake.desktop_path(PKG),
+            SystemTime::now() - Duration::from_secs(3600),
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rewrite_stamped_before_the_install_started_still_counts() {
+        // File times come from the kernel's coarse clock, so an entry
+        // rewritten right after the install started can carry an earlier mtime.
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a-v2.apk", PKG);
+        let mut fake = Fake::new(State::Running, true);
+        fake.entry_clock_lag = Duration::from_secs(1);
+        installed_launcher_app(&fake);
+        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
     }
 
     #[tokio::test]

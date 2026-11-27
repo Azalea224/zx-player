@@ -443,11 +443,14 @@ different `XDG_DATA_HOME`.
       `InvalidArgument` before anything is queued.
     * Before installing, it lists the apps once to learn whether the package is
       already installed.
-    * Afterwards, for up to 30 s: if the package's `.desktop` file was written
-      after the install started (launcher apps, new or updated, §5), it is
-      installed. A package that was not installed before counts once it is in
-      `waydroid app list`, which is only asked while `running` (never thaw just
-      to read state).
+    * Afterwards, for up to 30 s: if the package's `.desktop` file changed
+      since just before the install (launcher apps, new or updated, §5), it is
+      installed. "Changed" means a new inode (GLib renames a new file over the
+      entry) or a new mtime, not an mtime later than the install's start: file
+      times come from the kernel's coarse clock, which can lag the wall clock,
+      so a rewrite within one tick could look older. A package that was not
+      installed before counts once it is in `waydroid app list`, which is only
+      asked while `running` (never thaw just to read state).
     * **Limits.** A reinstall of a package without a launcher entry leaves no
       evidence, so it is reported as success. If Android suspends before a new
       non-launcher package shows up, the install is reported as unconfirmed
