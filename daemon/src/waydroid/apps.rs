@@ -5,12 +5,14 @@
 //! * **Never start a session.** Anything but `running`/`frozen` with a live
 //!   session process is `NotRunning`. `waydroid app launch` would otherwise
 //!   *become* the session and block forever (app_manager.py:62-72).
-//! * **Unfreeze first**, and don't freeze again afterwards: Android suspends
-//!   again on its own once no app window is open.
+//! * **Unfreeze first.** An unfreeze from outside leaves Android awake for
+//!   good unless a window opens, so `InstallApk` and `RemoveApp` freeze again
+//!   when they woke it and no app window is open (§6.5). `LaunchApp` opens one.
 //! * **Wait for Ready**, like `ListApps`. Before boot completes the platform
 //!   service is missing and the package list is partial.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
@@ -31,6 +33,8 @@ pub trait Host: Send + Sync {
     async fn wait_ready(&self, limit: Duration) -> Result<Status>;
     /// `ContainerManager.Unfreeze`, without D-Bus-activating the container service.
     async fn unfreeze(&self) -> Result<()>;
+    /// `ContainerManager.Freeze`, likewise.
+    async fn freeze(&self) -> Result<()>;
     /// Whether `id.waydro.Session` has an owner right now.
     async fn session_owned(&self) -> bool;
     /// `waydroid <args>` with extra environment variables, in its own process
@@ -61,7 +65,42 @@ pub struct Timing {
     /// How long to look for evidence of an install or removal afterwards.
     pub confirm: Duration,
     pub confirm_poll: Duration,
+    /// Timeout of `waydroid prop get`.
+    pub prop: Duration,
 }
+
+/// What the app operations share between calls.
+#[derive(Default)]
+pub struct Shared {
+    /// Installs and removals take turns: Waydroid stages every APK at the same
+    /// path (app_manager.py:23-33), and each confirmation must see only its
+    /// own change. In arrival order: tokio's Mutex is fair.
+    queue: Mutex<()>,
+    /// Goes up when a `LaunchApp` starts and again when it ends, so a change
+    /// can tell whether one overlapped it.
+    launches: AtomicU64,
+}
+
+impl Shared {
+    fn launches(&self) -> u64 {
+        self.launches.load(Ordering::SeqCst)
+    }
+}
+
+/// Counts the end of a `LaunchApp`, however it ends.
+struct Launching<'a>(&'a AtomicU64);
+
+impl Drop for Launching<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// The number of app windows, which Waydroid's hwcomposer updates on every
+/// change (android_hardware_waydroid, `hwcomposer/wayland-hwc.h`). Android
+/// itself only suspends while it is `0` (android_vendor_waydroid,
+/// `0006-Power-Add-proper-suspender.patch`).
+const OPEN_WINDOWS: &str = "waydroid.open_windows";
 
 /// `app launch` falls back to *becoming* the session when `id.waydro.Session`
 /// has no owner (app_manager.py:62-72). That fallback checks the Wayland socket
@@ -102,9 +141,16 @@ fn check_package_name(name: &str) -> Result<()> {
     }
 }
 
+/// What `prepare` found.
+pub struct Prepared {
+    pub st: Status,
+    /// It unfroze the container: Android had been asleep.
+    pub woke: bool,
+}
+
 /// Bring Android to `running && ready` without ever starting a session:
 /// unfreeze first, then wait for Ready (at most `t.ready` in total).
-pub async fn prepare(host: &dyn Host, t: &Timing) -> Result<Status> {
+pub async fn prepare(host: &dyn Host, t: &Timing) -> Result<Prepared> {
     let deadline = Instant::now() + t.ready;
     let mut unfreezes = 0;
     loop {
@@ -117,7 +163,12 @@ pub async fn prepare(host: &dyn Host, t: &Timing) -> Result<Status> {
             ));
         }
         match st.state {
-            State::Running if st.ready => return Ok(st),
+            State::Running if st.ready => {
+                return Ok(Prepared {
+                    st,
+                    woke: unfreezes > 0,
+                })
+            }
             State::Running => {
                 host.wait_ready(deadline.saturating_duration_since(Instant::now()))
                     .await?;
@@ -153,9 +204,11 @@ async fn list(host: &dyn Host, env: &[(String, String)], t: &Timing) -> Result<V
 }
 
 /// `LaunchApp`.
-pub async fn launch(host: &dyn Host, package: &str, t: &Timing) -> Result<()> {
+pub async fn launch(host: &dyn Host, shared: &Shared, package: &str, t: &Timing) -> Result<()> {
     check_package_name(package)?;
-    let st = prepare(host, t).await?;
+    shared.launches.fetch_add(1, Ordering::SeqCst);
+    let _end = Launching(&shared.launches);
+    let st = prepare(host, t).await?.st;
     let mut env = super::cli_env(&st);
 
     // Waydroid ignores unknown packages without an error, so check first.
@@ -179,12 +232,7 @@ pub async fn launch(host: &dyn Host, package: &str, t: &Timing) -> Result<()> {
 }
 
 /// `InstallApk`. Returns the package name declared in the APK.
-pub async fn install(
-    host: &dyn Host,
-    queue: &Mutex<()>,
-    path: &Path,
-    t: &Timing,
-) -> Result<String> {
+pub async fn install(host: &dyn Host, shared: &Shared, path: &Path, t: &Timing) -> Result<String> {
     let bad =
         |why: &str| Error::InvalidArgument(format!("cannot install {}: {why}", path.display()));
     let arg = path
@@ -195,20 +243,37 @@ pub async fn install(
     }
     let package = read_package(path).await.map_err(|why| bad(&why))?;
 
-    // Waydroid stages every APK at the same path (app_manager.py:23-33), so
-    // installs take turns, in arrival order (tokio's Mutex is fair). Removals
-    // queue too, so each confirmation sees only its own change.
-    let _turn = queue.lock().await;
-    let st = prepare(host, t).await?;
-    let env = super::cli_env(&st);
-    let before = list(host, &env, t)
+    let _turn = shared.queue.lock().await;
+    let launches = shared.launches();
+    let prep = prepare(host, t).await?;
+    let env = super::cli_env(&prep.st);
+    let res = install_on(host, &prep.st, &env, &package, path, arg, t).await;
+    if prep.woke {
+        sleep_again(host, shared, launches, &env, t).await;
+    }
+    res?;
+    info!("installed {package}");
+    Ok(package)
+}
+
+/// The rest of `InstallApk`, on a prepared Android.
+async fn install_on(
+    host: &dyn Host,
+    st: &Status,
+    env: &[(String, String)],
+    package: &str,
+    path: &Path,
+    arg: &str,
+    t: &Timing,
+) -> Result<()> {
+    let before = list(host, env, t)
         .await?
         .into_iter()
         .find(|a| a.package == package);
-    let entry = desktop_file(&st, &package);
+    let entry = desktop_file(st, package);
     let entry_before = entry.as_deref().and_then(file_version);
     info!("installing {package} from {}", path.display());
-    host.cli(&["app", "install", arg], &env, t.install)
+    host.cli(&["app", "install", arg], env, t.install)
         .await
         .map_err(|e| match e {
             Error::Timeout(msg) => Error::Timeout(format!(
@@ -217,9 +282,53 @@ pub async fn install(
             e => e,
         })?;
     let entry = entry.map(|path| (path, entry_before));
-    confirm_install(host, &env, &package, before.as_ref(), entry, t).await?;
-    info!("installed {package}");
-    Ok(package)
+    confirm_install(host, env, package, before.as_ref(), entry, t).await
+}
+
+/// Put Android back to sleep after a change that woke it (§6.5). Android
+/// suspends when its screen-off timeout runs out and no window is open, but
+/// an unfreeze from outside arms no new timeout, so it would stay awake.
+/// Waydroid's own `install` and `remove` freeze again too
+/// (app_manager.py:35-36,57-58). Not if an app was opened meanwhile: when a
+/// `LaunchApp` overlapped the change, or a window is open (or their number is
+/// unknown).
+async fn sleep_again(
+    host: &dyn Host,
+    shared: &Shared,
+    launches: u64,
+    env: &[(String, String)],
+    t: &Timing,
+) {
+    let launched = || shared.launches() != launches;
+    if launched() {
+        debug!("an app was launched meanwhile: leaving Android awake");
+        return;
+    }
+    if host.status().await.state != State::Running {
+        // Suspended on its own, or gone.
+        return;
+    }
+    let windows = match host.cli(&["prop", "get", OPEN_WINDOWS], env, t.prop).await {
+        Ok(out) => out
+            .data
+            .first()
+            .map(|l| l.trim().to_owned())
+            .unwrap_or_default(),
+        Err(e) => {
+            debug!("reading {OPEN_WINDOWS}: {e}");
+            return;
+        }
+    };
+    if windows != "0" {
+        debug!("{OPEN_WINDOWS} is {windows:?}: leaving Android awake");
+        return;
+    }
+    if launched() {
+        return;
+    }
+    if let Err(e) = host.freeze().await {
+        warn!("could not freeze the container again: {e}");
+    }
 }
 
 /// The package name from the APK's manifest, read off the async runtime.
@@ -326,12 +435,30 @@ async fn confirm_install(
 }
 
 /// `RemoveApp`.
-pub async fn remove(host: &dyn Host, queue: &Mutex<()>, package: &str, t: &Timing) -> Result<()> {
+pub async fn remove(host: &dyn Host, shared: &Shared, package: &str, t: &Timing) -> Result<()> {
     check_package_name(package)?;
-    let _turn = queue.lock().await;
-    let st = prepare(host, t).await?;
-    let env = super::cli_env(&st);
-    if !list(host, &env, t)
+    let _turn = shared.queue.lock().await;
+    let launches = shared.launches();
+    let prep = prepare(host, t).await?;
+    let env = super::cli_env(&prep.st);
+    let res = remove_on(host, &prep.st, &env, package, t).await;
+    if prep.woke {
+        sleep_again(host, shared, launches, &env, t).await;
+    }
+    res?;
+    info!("removed {package}");
+    Ok(())
+}
+
+/// The rest of `RemoveApp`, on a prepared Android.
+async fn remove_on(
+    host: &dyn Host,
+    st: &Status,
+    env: &[(String, String)],
+    package: &str,
+    t: &Timing,
+) -> Result<()> {
+    if !list(host, env, t)
         .await?
         .iter()
         .any(|a| a.package == package)
@@ -340,9 +467,9 @@ pub async fn remove(host: &dyn Host, queue: &Mutex<()>, package: &str, t: &Timin
             "{package} is not installed"
         )));
     }
-    let entry = desktop_file(&st, package).filter(|p| p.is_file());
+    let entry = desktop_file(st, package).filter(|p| p.is_file());
     info!("removing {package}");
-    host.cli(&["app", "remove", package], &env, t.remove)
+    host.cli(&["app", "remove", package], env, t.remove)
         .await
         .map_err(|e| match e {
             Error::Timeout(msg) => Error::Timeout(format!(
@@ -357,9 +484,7 @@ pub async fn remove(host: &dyn Host, queue: &Mutex<()>, package: &str, t: &Timin
             )),
             e => e,
         })?;
-    confirm_removal(host, &env, package, entry.as_deref(), t).await?;
-    info!("removed {package}");
-    Ok(())
+    confirm_removal(host, env, package, entry.as_deref(), t).await
 }
 
 /// Wait for evidence that Android removed the package (integration doc §6.13):
@@ -428,6 +553,7 @@ mod tests {
         remove: Duration::from_secs(1),
         confirm: Duration::from_millis(50),
         confirm_poll: Duration::from_millis(5),
+        prop: Duration::from_secs(1),
     };
 
     /// What Android does with `waydroid app install`.
@@ -462,6 +588,7 @@ mod tests {
     #[derive(Debug, Clone, PartialEq)]
     pub enum Call {
         Unfreeze,
+        Freeze,
         WaitReady,
         Cli(Vec<String>, Vec<(String, String)>),
     }
@@ -491,6 +618,8 @@ mod tests {
         pub pending_removal: Mutex<Option<(String, Instant)>>,
         /// How long `app install` and `app remove` take.
         pub change_delay: Duration,
+        /// How long `app launch` takes.
+        pub launch_delay: Duration,
         /// Start and end of each `app install` and `app remove` call.
         pub change_spans: Mutex<Vec<(Instant, Instant)>>,
         /// Android auto-suspends right after an install or removal.
@@ -500,6 +629,10 @@ mod tests {
         pub entry_clock_lag: Duration,
         /// `apps_changed` calls.
         pub signal_requests: AtomicUsize,
+        /// What `prop get waydroid.open_windows` prints (`None`: the call fails).
+        pub open_windows: Mutex<Option<String>>,
+        /// `ContainerManager.Freeze` fails.
+        pub freeze_fails: AtomicBool,
     }
 
     fn set_mtime(path: &Path, mtime: SystemTime) {
@@ -533,11 +666,22 @@ mod tests {
                 removal: Mutex::new(Removal::Removes),
                 pending_removal: Mutex::new(None),
                 change_delay: Duration::ZERO,
+                launch_delay: Duration::ZERO,
                 change_spans: Mutex::new(Vec::new()),
                 freeze_after_change: AtomicBool::new(false),
                 entry_clock_lag: Duration::ZERO,
                 signal_requests: AtomicUsize::new(0),
+                open_windows: Mutex::new(Some("0".into())),
+                freeze_fails: AtomicBool::new(false),
             }
+        }
+
+        pub fn state(&self) -> State {
+            self.st.lock().unwrap().state
+        }
+
+        pub fn froze(&self) -> bool {
+            self.calls().contains(&Call::Freeze)
         }
 
         pub fn signal_requests(&self) -> usize {
@@ -636,9 +780,19 @@ mod tests {
         pub async fn run_cli(&self, args: &[&str]) -> Result<CliOutput> {
             match args {
                 ["app", "list"] => Ok(self.app_list()),
-                ["app", "launch", _] => Ok(CliOutput::default()),
+                ["app", "launch", _] => {
+                    sleep(self.launch_delay).await;
+                    Ok(CliOutput::default())
+                }
                 ["app", "install", path] => self.install(path).await,
                 ["app", "remove", package] => self.remove(package).await,
+                ["prop", "get", OPEN_WINDOWS] => match self.open_windows.lock().unwrap().clone() {
+                    Some(value) => Ok(CliOutput {
+                        logs: Vec::new(),
+                        data: vec![value],
+                    }),
+                    None => Err(Error::Timeout("prop get timed out".into())),
+                },
                 other => panic!("unexpected CLI call {other:?}"),
             }
         }
@@ -732,6 +886,18 @@ mod tests {
             Ok(())
         }
 
+        async fn freeze(&self) -> Result<()> {
+            self.calls.lock().unwrap().push(Call::Freeze);
+            if self.freeze_fails.load(Ordering::SeqCst) {
+                return Err(Error::Failed("ContainerManager.Freeze: no".into()));
+            }
+            let mut st = self.st.lock().unwrap();
+            if st.state == State::Running {
+                st.state = State::Frozen;
+            }
+            Ok(())
+        }
+
         async fn session_owned(&self) -> bool {
             self.session_owned.load(Ordering::SeqCst)
         }
@@ -767,7 +933,7 @@ mod tests {
         ] {
             let fake = Fake::new(state, false);
             fake.add_app(PKG, true);
-            let err = launch(&fake, PKG, &TIMING).await.unwrap_err();
+            let err = launch(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
             assert!(matches!(err, Error::NotRunning(_)), "{state:?}: {err:?}");
             assert!(fake.calls().is_empty(), "{state:?}: {:?}", fake.calls());
         }
@@ -777,7 +943,7 @@ mod tests {
     async fn launch_while_frozen_unfreezes_first() {
         let fake = Fake::new(State::Frozen, true);
         fake.write_desktop(PKG);
-        launch(&fake, PKG, &TIMING).await.unwrap();
+        launch(&fake, &shared(), PKG, &TIMING).await.unwrap();
         let calls = fake.calls();
         assert_eq!(calls.len(), 2, "{calls:?}");
         assert_eq!(calls[0], Call::Unfreeze);
@@ -789,14 +955,14 @@ mod tests {
         let fake = Fake::new(State::Running, false);
         fake.write_desktop(PKG);
         fake.boots.store(true, Ordering::SeqCst);
-        launch(&fake, PKG, &TIMING).await.unwrap();
+        launch(&fake, &shared(), PKG, &TIMING).await.unwrap();
         let calls = fake.calls();
         assert_eq!(calls[0], Call::WaitReady);
         assert_eq!(calls[1].args().unwrap(), ["app", "launch", PKG]);
 
         let never = Fake::new(State::Running, false);
         never.write_desktop(PKG);
-        let err = launch(&never, PKG, &TIMING).await.unwrap_err();
+        let err = launch(&never, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(matches!(err, Error::Timeout(_)), "{err:?}");
         assert!(never.cli_calls().is_empty());
     }
@@ -807,7 +973,7 @@ mod tests {
             let fake = Fake::new(state, true);
             fake.write_desktop(PKG);
             fake.session_owned.store(false, Ordering::SeqCst);
-            let err = launch(&fake, PKG, &TIMING).await.unwrap_err();
+            let err = launch(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
             assert!(matches!(err, Error::NotRunning(_)), "{err:?}");
             assert!(fake.calls().is_empty(), "{:?}", fake.calls());
         }
@@ -817,7 +983,7 @@ mod tests {
     async fn launch_runs_with_the_session_env_and_no_wayland() {
         let fake = Fake::new(State::Running, true);
         fake.write_desktop(PKG);
-        launch(&fake, PKG, &TIMING).await.unwrap();
+        launch(&fake, &shared(), PKG, &TIMING).await.unwrap();
         let Call::Cli(_, env) = &fake.calls()[0] else {
             panic!("expected a CLI call");
         };
@@ -834,14 +1000,14 @@ mod tests {
     async fn launch_checks_that_the_package_is_installed() {
         // No .desktop file and not in the list: nothing is launched.
         let fake = Fake::new(State::Running, true);
-        let err = launch(&fake, PKG, &TIMING).await.unwrap_err();
+        let err = launch(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(matches!(err, Error::InvalidArgument(_)), "{err:?}");
         assert_eq!(fake.cli_calls(), [["app", "list"]]);
 
         // Installed without a launcher entry: found through the list.
         let fake = Fake::new(State::Running, true);
         fake.add_app(PKG, false);
-        launch(&fake, PKG, &TIMING).await.unwrap();
+        launch(&fake, &shared(), PKG, &TIMING).await.unwrap();
         assert_eq!(
             fake.cli_calls(),
             [vec!["app", "list"], vec!["app", "launch", PKG]]
@@ -854,7 +1020,7 @@ mod tests {
             "", "-h", "--help", "a b", "../x", "1abc", "a..b", "a.", ".a", "a/b", "ä.b",
         ] {
             let fake = Fake::new(State::Running, true);
-            let err = launch(&fake, bad, &TIMING).await.unwrap_err();
+            let err = launch(&fake, &shared(), bad, &TIMING).await.unwrap_err();
             assert!(matches!(err, Error::InvalidArgument(_)), "{bad:?}: {err:?}");
             assert!(fake.calls().is_empty());
         }
@@ -866,8 +1032,8 @@ mod tests {
 
     // InstallApk.
 
-    fn queue() -> tokio::sync::Mutex<()> {
-        tokio::sync::Mutex::new(())
+    fn shared() -> Shared {
+        Shared::default()
     }
 
     /// An APK for `package` at `dir/name`.
@@ -890,7 +1056,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let apk = write_apk(dir.path(), "my apps/My App (1).apk", PKG);
         let fake = Fake::new(State::Running, true);
-        assert_eq!(install(&fake, &queue(), &apk, &TIMING).await.unwrap(), PKG);
+        assert_eq!(install(&fake, &shared(), &apk, &TIMING).await.unwrap(), PKG);
 
         let call = fake
             .calls()
@@ -914,11 +1080,11 @@ mod tests {
         let second = write_apk(dir.path(), "b.apk", "org.example.b");
         let mut fake = Fake::new(State::Running, true);
         fake.change_delay = Duration::from_millis(40);
-        let queue = queue();
+        let shared = shared();
 
         let (a, b) = tokio::join!(
-            install(&fake, &queue, &first, &TIMING),
-            install(&fake, &queue, &second, &TIMING)
+            install(&fake, &shared, &first, &TIMING),
+            install(&fake, &shared, &second, &TIMING)
         );
         assert_eq!(a.unwrap(), "org.example.a");
         assert_eq!(b.unwrap(), "org.example.b");
@@ -937,7 +1103,7 @@ mod tests {
         let apk = write_apk(dir.path(), "a.apk", PKG);
         for state in [State::Stopped, State::Starting, State::Stopping] {
             let fake = Fake::new(state, false);
-            let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+            let err = install(&fake, &shared(), &apk, &TIMING).await.unwrap_err();
             assert!(matches!(err, Error::NotRunning(_)), "{state:?}: {err:?}");
             assert!(fake.calls().is_empty(), "{state:?}: {:?}", fake.calls());
         }
@@ -965,7 +1131,7 @@ mod tests {
         }
         for path in cases {
             let fake = Fake::new(State::Running, true);
-            let err = install(&fake, &queue(), &path, &TIMING).await.unwrap_err();
+            let err = install(&fake, &shared(), &path, &TIMING).await.unwrap_err();
             assert!(
                 matches!(err, Error::InvalidArgument(_)),
                 "{}: {err:?}",
@@ -980,7 +1146,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let apk = write_apk(dir.path(), "a.apk", PKG);
         let fake = Fake::new(State::Frozen, true);
-        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
         let calls = fake.calls();
         assert_eq!(calls[0], Call::Unfreeze);
         assert_eq!(calls[1].args().unwrap(), ["app", "list"]);
@@ -993,7 +1159,7 @@ mod tests {
         let apk = write_apk(dir.path(), "svc.apk", PKG);
         let fake = Fake::new(State::Running, true);
         *fake.android.lock().unwrap() = Android::Installs { launcher: false };
-        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
         let calls = fake.cli_calls();
         assert_eq!(calls.len(), 3, "{calls:?}");
         assert_eq!(calls[2], ["app", "list"]);
@@ -1007,7 +1173,7 @@ mod tests {
         let apk = write_apk(dir.path(), "a.apk", PKG);
         let fake = Fake::new(State::Running, true);
         *fake.android.lock().unwrap() = Android::ListsBeforeEntry;
-        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
         assert_eq!(fake.cli_calls().len(), 3, "confirmed by the list");
         // The entry the session writes next signals the change.
         assert_eq!(fake.signal_requests(), 0);
@@ -1019,7 +1185,7 @@ mod tests {
         let apk = write_apk(dir.path(), "a.apk", PKG);
         let fake = Fake::new(State::Running, true);
         *fake.android.lock().unwrap() = Android::Rejects;
-        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        let err = install(&fake, &shared(), &apk, &TIMING).await.unwrap_err();
         match err {
             Error::Failed(msg) => assert!(msg.contains("did not install"), "{msg}"),
             other => panic!("expected Failed, got {other:?}"),
@@ -1033,7 +1199,7 @@ mod tests {
         let apk = write_apk(dir.path(), "a.apk", PKG);
         let fake = Fake::new(State::Running, true);
         *fake.android.lock().unwrap() = Android::CliFails;
-        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        let err = install(&fake, &shared(), &apk, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("Failed with code")),
             "{err:?}"
@@ -1064,7 +1230,7 @@ mod tests {
         let mut fake = Fake::new(State::Running, true);
         fake.entry_clock_lag = Duration::from_secs(1);
         installed_launcher_app(&fake);
-        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
     }
 
     #[tokio::test]
@@ -1073,14 +1239,14 @@ mod tests {
         let apk = write_apk(dir.path(), "a-v2.apk", PKG);
         let fake = Fake::new(State::Running, true);
         installed_launcher_app(&fake);
-        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
         // Listed once to learn it was installed, never polled afterwards.
         assert_eq!(fake.cli_calls().len(), 2);
 
         let fake = Fake::new(State::Running, true);
         installed_launcher_app(&fake);
         *fake.android.lock().unwrap() = Android::Rejects;
-        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        let err = install(&fake, &shared(), &apk, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("updated")),
             "{err:?}"
@@ -1095,7 +1261,7 @@ mod tests {
         fake.add_app(PKG, false);
         *fake.android.lock().unwrap() = Android::Rejects;
         // No evidence either way: accepted, with a warning in the log.
-        install(&fake, &queue(), &apk, &TIMING).await.unwrap();
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
         // Its listing may have changed.
         assert_eq!(fake.signal_requests(), 1);
     }
@@ -1107,7 +1273,7 @@ mod tests {
         let fake = Fake::new(State::Running, true);
         *fake.android.lock().unwrap() = Android::Installs { launcher: false };
         fake.freeze_after_change.store(true, Ordering::SeqCst);
-        let err = install(&fake, &queue(), &apk, &TIMING).await.unwrap_err();
+        let err = install(&fake, &shared(), &apk, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("suspended")),
             "{err:?}"
@@ -1138,13 +1304,13 @@ mod tests {
         ] {
             let fake = Fake::new(state, false);
             fake.add_app(PKG, true);
-            let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+            let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
             assert!(matches!(err, Error::NotRunning(_)), "{state:?}: {err:?}");
             assert!(fake.calls().is_empty(), "{state:?}: {:?}", fake.calls());
         }
         let fake = Fake::new(State::Running, true);
         fake.session_owned.store(false, Ordering::SeqCst);
-        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(matches!(err, Error::NotRunning(_)), "{err:?}");
         assert!(fake.calls().is_empty());
     }
@@ -1154,7 +1320,7 @@ mod tests {
         let fake = Fake::new(State::Frozen, true);
         fake.add_app(PKG, true);
         fake.write_desktop(PKG);
-        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         let calls = fake.calls();
         assert_eq!(calls[0], Call::Unfreeze);
         assert_eq!(calls[1].args().unwrap(), ["app", "list"]);
@@ -1169,13 +1335,13 @@ mod tests {
     #[tokio::test]
     async fn remove_checks_the_name_and_that_the_package_is_installed() {
         let fake = Fake::new(State::Running, true);
-        let err = remove(&fake, &queue(), "-h", &TIMING).await.unwrap_err();
+        let err = remove(&fake, &shared(), "-h", &TIMING).await.unwrap_err();
         assert!(matches!(err, Error::InvalidArgument(_)), "{err:?}");
         assert!(fake.calls().is_empty());
 
         // A stale entry doesn't make it installed: the list decides.
         fake.write_desktop(PKG);
-        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::InvalidArgument(m) if m.contains("not installed")),
             "{err:?}"
@@ -1188,7 +1354,7 @@ mod tests {
         let fake = Fake::new(State::Running, true);
         fake.add_app(PKG, true);
         fake.write_desktop(PKG);
-        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         // Listed once to learn it is installed, never polled afterwards.
         assert_eq!(
             fake.cli_calls(),
@@ -1202,7 +1368,7 @@ mod tests {
         fake.add_app(PKG, true);
         fake.write_desktop(PKG);
         *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
-        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         assert!(fake.cli_calls().len() > 3, "{:?}", fake.cli_calls());
         assert_eq!(fake.signal_requests(), 0);
     }
@@ -1211,7 +1377,7 @@ mod tests {
     async fn removal_without_launcher_entry_is_confirmed_by_the_list() {
         let fake = Fake::new(State::Running, true);
         fake.add_app(PKG, false);
-        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         assert_eq!(fake.cli_calls().len(), 3);
         assert_eq!(fake.signal_requests(), 1);
 
@@ -1219,7 +1385,7 @@ mod tests {
         let fake = Fake::new(State::Running, true);
         fake.add_app(PKG, false);
         *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
-        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         assert!(fake.cli_calls().len() > 3, "{:?}", fake.cli_calls());
         assert_eq!(fake.signal_requests(), 1);
     }
@@ -1230,7 +1396,7 @@ mod tests {
         fake.add_app(PKG, true);
         fake.write_desktop(PKG);
         *fake.removal.lock().unwrap() = Removal::Refuses;
-        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("Failed to uninstall package")),
             "{err:?}"
@@ -1246,7 +1412,7 @@ mod tests {
         let fake = Fake::new(State::Running, true);
         fake.add_app(PKG, true);
         *fake.removal.lock().unwrap() = Removal::Throws;
-        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("Android 12 and later")
                 && m.contains("Failed with code: -3")),
@@ -1264,7 +1430,7 @@ mod tests {
                 fake.write_desktop(PKG);
             }
             *fake.removal.lock().unwrap() = Removal::Ignores;
-            let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+            let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
             assert!(
                 matches!(&err, Error::Failed(m) if m.contains("did not remove")),
                 "{err:?}"
@@ -1279,7 +1445,7 @@ mod tests {
         fake.add_app(PKG, false);
         *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
         fake.freeze_after_change.store(true, Ordering::SeqCst);
-        let err = remove(&fake, &queue(), PKG, &TIMING).await.unwrap_err();
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("suspended")),
             "{err:?}"
@@ -1297,7 +1463,7 @@ mod tests {
         fake.add_app(PKG, true);
         fake.write_desktop(PKG);
         fake.freeze_after_change.store(true, Ordering::SeqCst);
-        remove(&fake, &queue(), PKG, &TIMING).await.unwrap();
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
     }
 
     #[tokio::test]
@@ -1307,11 +1473,11 @@ mod tests {
         let mut fake = Fake::new(State::Running, true);
         fake.change_delay = Duration::from_millis(40);
         fake.add_app(PKG, false);
-        let queue = queue();
+        let shared = shared();
 
         let (installed, removed) = tokio::join!(
-            install(&fake, &queue, &apk, &TIMING),
-            remove(&fake, &queue, PKG, &TIMING)
+            install(&fake, &shared, &apk, &TIMING),
+            remove(&fake, &shared, PKG, &TIMING)
         );
         installed.unwrap();
         removed.unwrap();
@@ -1323,5 +1489,175 @@ mod tests {
             spans[1].0 >= spans[0].1,
             "the removal overlapped the install: {spans:?}"
         );
+    }
+
+    // Freezing again (§6.5).
+
+    fn prop_gets(fake: &Fake) -> usize {
+        fake.cli_calls().iter().filter(|a| a[0] == "prop").count()
+    }
+
+    #[tokio::test]
+    async fn a_change_that_woke_android_freezes_it_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Frozen, true);
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
+        let calls = fake.calls();
+        assert_eq!(calls[0], Call::Unfreeze);
+        assert_eq!(
+            calls[calls.len() - 2].args().unwrap(),
+            ["prop", "get", OPEN_WINDOWS]
+        );
+        assert_eq!(calls.last(), Some(&Call::Freeze));
+        assert_eq!(fake.state(), State::Frozen);
+
+        let fake = Fake::new(State::Frozen, true);
+        fake.add_app(PKG, true);
+        fake.write_desktop(PKG);
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
+        assert_eq!(fake.calls().last(), Some(&Call::Freeze));
+        assert_eq!(fake.state(), State::Frozen);
+    }
+
+    #[tokio::test]
+    async fn a_change_on_an_awake_android_leaves_it_awake() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
+        assert!(!fake.froze());
+        assert_eq!(prop_gets(&fake), 0);
+        assert_eq!(fake.state(), State::Running);
+    }
+
+    #[tokio::test]
+    async fn a_failed_change_that_woke_android_freezes_it_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        for android in [Android::CliFails, Android::Rejects] {
+            let fake = Fake::new(State::Frozen, true);
+            *fake.android.lock().unwrap() = android;
+            install(&fake, &shared(), &apk, &TIMING).await.unwrap_err();
+            assert_eq!(fake.state(), State::Frozen, "{android:?}");
+        }
+        // Not installed: Android was woken only to list the apps.
+        let fake = Fake::new(State::Frozen, true);
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+        assert_eq!(fake.state(), State::Frozen);
+        // Android 12+.
+        let fake = Fake::new(State::Frozen, true);
+        fake.add_app(PKG, true);
+        *fake.removal.lock().unwrap() = Removal::Throws;
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+        assert_eq!(fake.state(), State::Frozen);
+    }
+
+    #[tokio::test]
+    async fn an_open_window_or_an_unknown_count_keeps_android_awake() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        for windows in [Some("1"), Some("-1"), Some(""), None] {
+            let fake = Fake::new(State::Frozen, true);
+            *fake.open_windows.lock().unwrap() = windows.map(String::from);
+            install(&fake, &shared(), &apk, &TIMING).await.unwrap();
+            assert!(!fake.froze(), "{windows:?}");
+            assert_eq!(prop_gets(&fake), 1);
+            assert_eq!(fake.state(), State::Running);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_launch_during_the_change_keeps_android_awake() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let other = "org.example.other";
+        let mut fake = Fake::new(State::Frozen, true);
+        fake.change_delay = Duration::from_millis(50);
+        fake.write_desktop(other);
+        let shared = shared();
+        let (installed, launched) = tokio::join!(install(&fake, &shared, &apk, &TIMING), async {
+            sleep(Duration::from_millis(10)).await;
+            launch(&fake, &shared, other, &TIMING).await
+        });
+        installed.unwrap();
+        launched.unwrap();
+        assert!(!fake.froze(), "{:?}", fake.calls());
+        assert_eq!(prop_gets(&fake), 0);
+
+        // A launch that ended before the change began doesn't count.
+        let fake = Fake::new(State::Running, true);
+        fake.write_desktop(other);
+        let shared = Shared::default();
+        launch(&fake, &shared, other, &TIMING).await.unwrap();
+        fake.st.lock().unwrap().state = State::Frozen;
+        install(&fake, &shared, &apk, &TIMING).await.unwrap();
+        assert!(fake.froze());
+    }
+
+    #[tokio::test]
+    async fn a_launch_still_running_after_the_change_keeps_android_awake() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let other = "org.example.other";
+        let mut fake = Fake::new(State::Frozen, true);
+        fake.change_delay = Duration::from_millis(50);
+        fake.launch_delay = Duration::from_millis(200);
+        fake.write_desktop(other);
+        let shared = shared();
+        let (installed, launched) = tokio::join!(install(&fake, &shared, &apk, &TIMING), async {
+            sleep(Duration::from_millis(10)).await;
+            launch(&fake, &shared, other, &TIMING).await
+        });
+        installed.unwrap();
+        launched.unwrap();
+        assert!(!fake.froze(), "{:?}", fake.calls());
+    }
+
+    #[tokio::test]
+    async fn a_launch_that_ends_during_the_change_keeps_android_awake() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let other = "org.example.other";
+        let mut fake = Fake::new(State::Running, true);
+        fake.launch_delay = Duration::from_millis(40);
+        fake.change_delay = Duration::from_millis(80);
+        fake.write_desktop(other);
+        let shared = shared();
+        let (launched, installed) = tokio::join!(launch(&fake, &shared, other, &TIMING), async {
+            // The launch is in its CLI call when Android suspends, and the
+            // install wakes it. The window may not be open yet when the
+            // install ends.
+            sleep(Duration::from_millis(10)).await;
+            fake.st.lock().unwrap().state = State::Frozen;
+            install(&fake, &shared, &apk, &TIMING).await
+        });
+        launched.unwrap();
+        installed.unwrap();
+        assert!(fake.calls().contains(&Call::Unfreeze));
+        assert!(!fake.froze(), "{:?}", fake.calls());
+    }
+
+    #[tokio::test]
+    async fn android_that_suspended_by_itself_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Frozen, true);
+        fake.freeze_after_change.store(true, Ordering::SeqCst);
+        install(&fake, &shared(), &apk, &TIMING).await.unwrap();
+        assert!(!fake.froze());
+        assert_eq!(prop_gets(&fake), 0);
+    }
+
+    #[tokio::test]
+    async fn a_failed_freeze_does_not_fail_the_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Frozen, true);
+        fake.freeze_fails.store(true, Ordering::SeqCst);
+        assert_eq!(install(&fake, &shared(), &apk, &TIMING).await.unwrap(), PKG);
+        assert!(fake.froze());
+        assert_eq!(fake.state(), State::Running);
     }
 }

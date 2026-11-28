@@ -73,7 +73,10 @@ const REMOVE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long InstallApk and RemoveApp look for evidence that Android did it.
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(30);
 const CONFIRM_POLL: Duration = Duration::from_secs(1);
-const UNFREEZE_TIMEOUT: Duration = Duration::from_secs(10);
+/// `waydroid prop get` from an app operation.
+const PROP_GET_TIMEOUT: Duration = Duration::from_secs(5);
+/// `ContainerManager.Freeze` and `Unfreeze`.
+const FREEZE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long ListApps and app operations wait for Android to finish booting (docs/api.md).
 const READY_WAIT: Duration = Duration::from_secs(60);
 
@@ -85,6 +88,7 @@ const APP_TIMING: apps::Timing = apps::Timing {
     remove: REMOVE_TIMEOUT,
     confirm: CONFIRM_TIMEOUT,
     confirm_poll: CONFIRM_POLL,
+    prop: PROP_GET_TIMEOUT,
 };
 
 /// `AppsChanged` debounce (integration doc §6.14).
@@ -109,9 +113,8 @@ struct Inner {
     ready_kick: Arc<Notify>,
     /// Serializes start/stop.
     op_lock: Mutex<()>,
-    /// Serializes installs (one fixed staging file, integration doc §3) and
-    /// removals.
-    change_queue: Mutex<()>,
+    /// The app operations' queue and launch counter.
+    apps: apps::Shared,
     /// Bumped (debounced) when the app set changed: `AppsChanged`.
     apps_tx: watch::Sender<u64>,
     /// Ask the `AppsChanged` watcher for a signal.
@@ -160,7 +163,7 @@ impl WaydroidBackend {
             refresh: Notify::new(),
             ready_kick: Arc::new(Notify::new()),
             op_lock: Mutex::new(()),
-            change_queue: Mutex::new(()),
+            apps: apps::Shared::default(),
             apps_tx: watch::channel(0).0,
             apps_request: Arc::new(Notify::new()),
             stopping: AtomicBool::new(false),
@@ -293,17 +296,18 @@ impl Backend for WaydroidBackend {
     }
 
     async fn launch_app(&self, package: &str) -> Result<()> {
-        apps::launch(self.inner.as_ref(), package, &APP_TIMING).await
+        let inner = self.inner.as_ref();
+        apps::launch(inner, &inner.apps, package, &APP_TIMING).await
     }
 
     async fn install_apk(&self, path: &Path) -> Result<String> {
         let inner = self.inner.as_ref();
-        apps::install(inner, &inner.change_queue, path, &APP_TIMING).await
+        apps::install(inner, &inner.apps, path, &APP_TIMING).await
     }
 
     async fn remove_app(&self, package: &str) -> Result<()> {
         let inner = self.inner.as_ref();
-        apps::remove(inner, &inner.change_queue, package, &APP_TIMING).await
+        apps::remove(inner, &inner.apps, package, &APP_TIMING).await
     }
 }
 
@@ -318,7 +322,14 @@ impl apps::Host for Inner {
     }
 
     async fn unfreeze(&self) -> Result<()> {
-        self.unfreeze_container().await
+        self.set_frozen(false).await
+    }
+
+    async fn freeze(&self) -> Result<()> {
+        let res = self.set_frozen(true).await;
+        // Publish `frozen` now rather than at the next poll.
+        self.refresh_now().await;
+        res
     }
 
     async fn session_owned(&self) -> bool {
@@ -723,33 +734,38 @@ impl Inner {
         ))
     }
 
-    /// `ContainerManager.Unfreeze`, which returns once the container is no longer
-    /// FROZEN (container_manager.py:291-296). Only called while the name is
-    /// owned, so it never D-Bus-activates the root service (§6.4).
-    async fn unfreeze_container(&self) -> Result<()> {
+    /// `ContainerManager.Freeze` or `Unfreeze`, which return once the container
+    /// is no longer RUNNING or FROZEN (container_manager.py:282-296). Only
+    /// called while the name is owned, so it never D-Bus-activates the root
+    /// service (§6.4).
+    async fn set_frozen(&self, frozen: bool) -> Result<()> {
+        let method = if frozen { "Freeze" } else { "Unfreeze" };
         if !name_has_owner(&self.system, CONTAINER_BUS_NAME).await {
             return Err(Error::NotRunning(
                 "Waydroid container service is not running".into(),
             ));
         }
         let call = async {
-            ContainerManagerProxy::builder(&self.system)
+            let proxy = ContainerManagerProxy::builder(&self.system)
                 .cache_properties(CacheProperties::No)
                 .build()
-                .await?
-                .unfreeze()
-                .await
+                .await?;
+            if frozen {
+                proxy.freeze().await
+            } else {
+                proxy.unfreeze().await
+            }
         };
-        match timeout(UNFREEZE_TIMEOUT, call).await {
+        match timeout(FREEZE_TIMEOUT, call).await {
             Ok(Ok(())) => {
-                info!("unfroze the container");
+                info!("{} the container", if frozen { "froze" } else { "unfroze" });
                 Ok(())
             }
             Ok(Err(e)) if is_not_initialized(&e) => Err(not_initialized()),
-            Ok(Err(e)) => Err(zerr("ContainerManager.Unfreeze", e)),
+            Ok(Err(e)) => Err(zerr(&format!("ContainerManager.{method}"), e)),
             Err(_) => Err(Error::Timeout(format!(
-                "ContainerManager.Unfreeze did not return within {}s",
-                UNFREEZE_TIMEOUT.as_secs()
+                "ContainerManager.{method} did not return within {}s",
+                FREEZE_TIMEOUT.as_secs()
             ))),
         }
     }

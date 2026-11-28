@@ -44,7 +44,7 @@ root container service is **never** D-Bus-activated by a status check.
 | `stopped` | `starting` | `Start` |
 | `starting` | `running` | session up, LXC RUNNING |
 | `starting` | `stopped` | session unit failed (`LastError` set) |
-| `running` | `frozen` | `Freeze`, or *ext*: Android suspend (`suspend_action=freeze`) |
+| `running` | `frozen` | `Freeze`, `InstallApk`/`RemoveApp` freezing again what they woke, or *ext*: Android suspend (`suspend_action=freeze`) |
 | `frozen` | `running` | `Unfreeze`, implicit unfreeze before `LaunchApp`/`InstallApk`/`RemoveApp`, or *ext*: another Waydroid client |
 | `running`/`frozen`/`starting` | `stopping` | `Stop` |
 | `stopping` | `stopped` | session name and unit gone |
@@ -71,9 +71,9 @@ it is implemented.
 | `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |
 | `ListApps` | `() → aa{sv}` | ✅ | One dict per app. Keys: `package` s, `name` s, `categories` as, `launchable` b, `icon` s (absolute path from the session's `waydroid_data`, empty if missing). Requires `running` or `frozen` (a frozen container is unfrozen for the duration by the CLI and re-frozen). Otherwise `NotRunning`. **If `running && !Ready`, it waits for `Ready` (up to 60 s, then `Timeout`)** instead of listing. Before boot completes, Android returns a partial list (seen on hardware: 1 app vs 15). If the state leaves `running` while waiting, the normal rules apply. Clients should raise their method timeout above 60 s. |
 | `LaunchApp` | `(s package) → ()` | ✅ | Requires `running`/`frozen` with a live session process, otherwise `NotRunning`. **Never spawns a session.** **Unfreezes first** if frozen, and doesn't freeze again. If `running && !Ready`, waits for `Ready` like `ListApps` (60 s, then `Timeout`). `InvalidArgument` if `package` isn't a valid package name or isn't installed. Returns once Android has been asked to start the app. The window appears shortly after. |
-| `InstallApk` | `(s path) → s package` | ✅ | `path` must be an **absolute** path to a regular file the daemon can read, and an APK whose manifest declares a valid package name. Otherwise `InvalidArgument`, before anything is queued. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. Serialized internally: concurrent calls queue, in arrival order, together with `RemoveApp` calls. Waydroid ignores Android's install result, so the call **confirms** it (up to 30 s): a new package must appear in the app list, and an updated launcher app must get its launcher entry rewritten. `Failed` without that evidence (e.g. incompatible APK, update signed with another key). A reinstall of a package without a launcher entry can't be confirmed and counts as success. `Timeout` if `waydroid app install` takes over 3 min (Android may still finish). Returns the package name from the APK's manifest, the name `ListApps` and `LaunchApp` use. Long-running, so clients should raise their method timeout (≥ 5 min, more when several installs queue). Details: integration doc §6.13. |
+| `InstallApk` | `(s path) → s package` | ✅ | `path` must be an **absolute** path to a regular file the daemon can read, and an APK whose manifest declares a valid package name. Otherwise `InvalidArgument`, before anything is queued. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. If it had to unfreeze, it **freezes again** when done, whatever the result, unless an app window is open or a `LaunchApp` overlapped it (Android wouldn't suspend again by itself, integration doc §6.5). Serialized internally: concurrent calls queue, in arrival order, together with `RemoveApp` calls. Waydroid ignores Android's install result, so the call **confirms** it (up to 30 s): a new package must appear in the app list, and an updated launcher app must get its launcher entry rewritten. `Failed` without that evidence (e.g. incompatible APK, update signed with another key). A reinstall of a package without a launcher entry can't be confirmed and counts as success. `Timeout` if `waydroid app install` takes over 3 min (Android may still finish). Returns the package name from the APK's manifest, the name `ListApps` and `LaunchApp` use. Long-running, so clients should raise their method timeout (≥ 5 min, more when several installs queue). Details: integration doc §6.13. |
 | `InstallApkFd` | `(h fd) → ()` | later | For sandboxed clients. |
-| `RemoveApp` | `(s package) → ()` | ✅ | **Not in `Capabilities`** (see the ⚠ below), but implemented. `InvalidArgument` if `package` isn't a valid package name. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. `InvalidArgument` if the package isn't in the app list. Queued with `InstallApk` calls, in arrival order. The call **confirms** the removal (up to 30 s): the app's launcher entry is deleted, or the package leaves the app list. `Failed` if Android refuses (the message is Waydroid's) or the package is still listed. ⚠ **On Android 12+ Waydroid images it always returns `Failed`**: Waydroid's own `removeApp` is broken there and removes nothing (integration doc §3, verified on Android 13). The message says so. Clients should raise their method timeout (≥ 3 min, more when installs queue ahead). Details: integration doc §6.13. |
+| `RemoveApp` | `(s package) → ()` | ✅ | **Not in `Capabilities`** (see the ⚠ below), but implemented. `InvalidArgument` if `package` isn't a valid package name. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`, and it freezes again like `InstallApk`. `InvalidArgument` if the package isn't in the app list. Queued with `InstallApk` calls, in arrival order. The call **confirms** the removal (up to 30 s): the app's launcher entry is deleted, or the package leaves the app list. `Failed` if Android refuses (the message is Waydroid's) or the package is still listed. ⚠ **On Android 12+ Waydroid images it always returns `Failed`**: Waydroid's own `removeApp` is broken there and removes nothing (integration doc §3, verified on Android 13). The message says so. Clients should raise their method timeout (≥ 3 min, more when installs queue ahead). Details: integration doc §6.13. |
 | `GetProp` | `(s key) → s` | | Runtime Android property. |
 | `SetProp` | `(s key, s value) → ()` | | Runtime only. `persist.*` keys survive restarts, others don't. |
 
@@ -168,11 +168,14 @@ Waydroid implementation:
   with removals), prepare as above, list once, and run
   `waydroid app install <path>` with the session's `XDG_DATA_HOME` (180 s
   timeout). Then confirm it, polling every 1 s for up to 30 s (integration
-  doc §6.13).
+  doc §6.13). If preparing unfroze the container, call
+  `ContainerManager.Freeze` afterwards, but only while it is still `running`,
+  no `LaunchApp` overlapped (a counter bumped when one starts and ends), and
+  `waydroid prop get waydroid.open_windows` prints `0` (§6.5).
 * **remove_app**: validate the name, wait for the change queue, prepare as
   above, and list once (the package must be there). Then
   `waydroid app remove <pkg>` with the session's `XDG_DATA_HOME` (60 s
-  timeout), and confirm it like an install.
+  timeout), and confirm it and freeze again like an install.
 * **AppsChanged** (`daemon/src/waydroid/apps_changed.rs`): inotify on
   `<xdg_data_home>/applications`, following the `GetSession` dict and retried
   every 2 s while it fails. Changes to `waydroid.*.desktop` entries, and

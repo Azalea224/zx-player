@@ -149,7 +149,7 @@ state can change without any of our calls**:
 
 | Android calls | Waydroid does | Ref | Our edge |
 |---|---|---|---|
-| `suspend` (txn 3) | `suspend_action == "stop"` → `session_manager.stop()`; otherwise (default `freeze`, `config/__init__.py:41`) → `container_manager.freeze()` | `services/hardware_manager.py:22-27` | `running → frozen` or `running → stopped` |
+| `suspend` (txn 3), when the screen-off timeout runs out with no window open (§6.5) | `suspend_action == "stop"` → `session_manager.stop()`; otherwise (default `freeze`, `config/__init__.py:41`) → `container_manager.freeze()` | `services/hardware_manager.py:22-27` | `running → frozen` or `running → stopped` |
 | `reboot` (txn 4) | `lxc.stop` + `lxc.start` | `:29-31` | `running → starting → running` (and `Ready` drops) |
 | `shutdownRequest` (txn 7) | waits ≤ 30 s for LXC STOPPED, then restarts it (reboot) or calls `container_manager.stop()` | `:43-59` | `running → stopped` |
 | `upgrade` (txn 5/6) | stop LXC, replace images, restart | `:33-41` | `running → starting → running` |
@@ -334,18 +334,40 @@ different `XDG_DATA_HOME`.
    and otherwise `GetSession` is polled (only while the name is owned).
    `LaunchApp`, `InstallApk` and `RemoveApp` **call `Unfreeze` first** when the
    state is `frozen`, instead of relying on the CLI's own unfreeze/refreeze
-   dance, and don't freeze again afterwards. Like `ListApps`, they then wait
-   for `Ready`. Android may re-suspend while they wait, so they unfreeze again
-   (at most 3 times). This is `daemon/src/waydroid/apps.rs`.
-   ⚠ **Not freezing again assumed that Android suspends on its own once no
-   window is open. That only holds after a window closed.** Android suspends
-   when its 60 s screen-off timeout runs out (seen: frozen 60 s after Ready). An
-   unfreeze from outside doesn't restart that timeout, so after an operation
-   that opens no window (`InstallApk`, `RemoveApp`, a failed `LaunchApp`) the
-   container stayed `running` for as long as we watched (9 and 4 minutes),
-   at about 0.1–0.2 % of one core (§7). Waydroid's CLI freezes again after `install`,
-   `remove` and `list` for this reason. Whether we should too is open
-   (`docs/STATUS.md`).
+   dance. Like `ListApps`, they then wait for `Ready`. Android may re-suspend
+   while they wait, so they unfreeze again (at most 3 times). This is
+   `daemon/src/waydroid/apps.rs`.
+   * **When Android suspends.** Waydroid's power patch replaces Android's doze:
+     when the user-activity timeout runs out (`screen_off_timeout`, 60 s
+     here), `PowerManagerService` calls `IHardware.suspend` only if
+     `persist.waydroid.suspend` is on (the default with kernel ≥ 4.9) and
+     `waydroid.open_windows` is `0` (android_vendor_waydroid,
+     `base-patches-33/frameworks/base/0006-Power-Add-proper-suspender.patch`).
+     The hwcomposer sets that property to the number of open windows on every
+     change (android_hardware_waydroid, `hwcomposer/wayland-hwc.h`). So
+     Android never really sleeps: after boot and after an outside unfreeze,
+     `dumpsys power` showed `mWakefulness=Awake`, `mLastSleepTime=0` and the
+     display `ON` (§7).
+   * **An unfreeze from outside leaves Android awake.** The timeout that led
+     to the suspend has already run out (`userActivitySummary=0x4` after the
+     unfreeze, `0x1` after boot), and nothing arms a new one before the next
+     user activity. So Android doesn't suspend again until a window opens and
+     closes. After an operation that opens no window (`InstallApk`,
+     `RemoveApp`, a failed `LaunchApp`) the container stayed `running` for as
+     long as we watched (9 and 4 minutes), at about 0.1–0.2 % of one core (§7).
+   * **So `InstallApk` and `RemoveApp` freeze again** (approved 2026-11-28),
+     as Waydroid's CLI does after `install`, `remove` and `list` (§2.4), but
+     only when preparing unfroze the container, and only after the change
+     and its confirmation are done, whatever the result. They skip it when an
+     app was opened meanwhile: a `LaunchApp` overlapped the change (a counter
+     goes up when one starts and when it ends), or `waydroid prop get
+     waydroid.open_windows` isn't `0` (Android's own condition; an unknown
+     count counts as open). They also skip it when the container isn't
+     `running` any more. A failed `ContainerManager.Freeze` is only logged.
+     `LaunchApp` never freezes again, since it opens a window.
+   * **Limits.** An app launched outside zx-player (from a launcher entry) in
+     the moment between the property read and the freeze is frozen with
+     Android. A failed `LaunchApp` still leaves Android awake.
 
 6. **Session paths come from `GetSession()`, not from our env.** Icons are at
    `<waydroid_data>/icons`, `.desktop` files at `<xdg_data_home>/applications`.
