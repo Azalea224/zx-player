@@ -128,8 +128,10 @@ option (b):** remove through Android's own uninstall dialog, which the user
 confirms. `waydroid app intent android.intent.action.DELETE package:<pkg>`
 reached `com.android.packageinstaller` on 2026-11-27, but no window appeared
 (Android had been unfrozen from outside, §6.5). With adb, find out whether the
-dialog's activity starts (`dumpsys activity activities`), whether
-`waydroid.open_windows` changes, and what makes the window appear. Those tests
+dialog's activity starts (`dumpsys activity activities`; `logcat` for
+`UninstallerActivity`, which finishes at once when it can't identify or approve
+its caller: a lead from AOSP, not checked), whether `waydroid.open_windows`
+changes, and what makes the window appear. Those tests
 open a window on the maintainer's screen, so ask first. Then design the call:
 it would return once the user confirmed or cancelled, so it needs a way to see
 the dialog close (perhaps `waydroid.open_windows`) and a long timeout. `remove`
