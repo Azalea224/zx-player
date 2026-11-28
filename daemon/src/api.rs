@@ -25,7 +25,8 @@ pub trait Manager {
     fn stop(&self) -> zbus::Result<()>;
     fn list_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
     fn launch_app(&self, package: &str) -> zbus::Result<()>;
-    fn install_apk(&self, path: &str) -> zbus::Result<()>;
+    /// Returns the installed package's name.
+    fn install_apk(&self, path: &str) -> zbus::Result<String>;
     fn remove_app(&self, package: &str) -> zbus::Result<()>;
 
     #[zbus(signal)]

@@ -126,7 +126,8 @@ impl Manager {
         Ok(self.backend.launch_app(&package).await?)
     }
 
-    async fn install_apk(&self, path: String) -> Result<(), ApiError> {
+    #[zbus(out_args("package"))]
+    async fn install_apk(&self, path: String) -> Result<String, ApiError> {
         Ok(self.backend.install_apk(Path::new(&path)).await?)
     }
 

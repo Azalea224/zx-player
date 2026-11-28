@@ -130,7 +130,8 @@ pub trait Backend: Send + Sync {
     async fn launch_app(&self, _package: &str) -> Result<()> {
         Err(Error::NotSupported)
     }
-    async fn install_apk(&self, _path: &Path) -> Result<()> {
+    /// Returns the installed package's name.
+    async fn install_apk(&self, _path: &Path) -> Result<String> {
         Err(Error::NotSupported)
     }
     async fn remove_app(&self, _package: &str) -> Result<()> {

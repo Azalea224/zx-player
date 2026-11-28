@@ -293,10 +293,9 @@ impl Backend for WaydroidBackend {
         apps::launch(self.inner.as_ref(), package, &APP_TIMING).await
     }
 
-    async fn install_apk(&self, path: &Path) -> Result<()> {
+    async fn install_apk(&self, path: &Path) -> Result<String> {
         let inner = self.inner.as_ref();
-        apps::install(inner, &inner.change_queue, path, &APP_TIMING).await?;
-        Ok(())
+        apps::install(inner, &inner.change_queue, path, &APP_TIMING).await
     }
 
     async fn remove_app(&self, package: &str) -> Result<()> {

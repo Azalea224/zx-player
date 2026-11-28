@@ -274,8 +274,8 @@ async fn run(args: &Args) -> Result<(), Failure> {
         "install" => {
             let raw = args.operand.as_deref().expect("checked by parse_args");
             let path = absolute_apk_path(raw).map_err(Failure::Local)?;
-            proxy.install_apk(&path).await?;
-            println!("installed {path}");
+            let package = proxy.install_apk(&path).await?;
+            println!("installed {package} from {path}");
         }
         "remove" => {
             let package = args.operand.as_deref().expect("checked by parse_args");
