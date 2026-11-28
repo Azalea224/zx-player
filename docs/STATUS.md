@@ -91,9 +91,10 @@ the hardware verification log).
   entries.
 - **adb:** Waydroid's adbd runs (`init.svc.adbd=running`) and listens on
   `<ip_address>:5555`, with `ro.adb.secure=1` and `ro.debuggable=0` (shell
-  user, no root). The host has no `adb` (`android-tools`) yet. Android's key
+  user, no root). The host has `adb` (android-tools 37) and a key,
+  `~/.android/adbkey.pub`, which Android doesn't accept yet. Android's key
   store, `~/.local/share/waydroid/data/misc/adb`, belongs to the maintainer's
-  uid, so a host key can be authorized by writing `adb_keys` there (with the
+  uid, so the key can be authorized by writing `adb_keys` there (with the
   maintainer's OK) instead of answering a prompt.
 - **Idle:** the Caelestia shell's built-in idle daemon locks the screen after
   210 s idle and turns the displays off after 240 s. Before an unattended run,
