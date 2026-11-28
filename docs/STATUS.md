@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-11-27. Read this first in a new session, then `CLAUDE.md`,
+Last updated 2026-11-28. Read this first in a new session, then `CLAUDE.md`,
 `docs/api.md` and `docs/waydroid-integration.md` (§6 has the design rules, §7
 the hardware verification log).
 
@@ -39,11 +39,12 @@ the hardware verification log).
 | CLI parsing: unprefixed "not initialized" print, `ERROR:` line as the exit-1 detail, `Starting waydroid session` and binder failures as errors | `e2071fe` `1986c22` `a288003` |
 | CLI parsing: **Waydroid logs to stderr**, so known errors are read from both streams (before, none was ever detected) | `ed7da24`, verified 2026-11-27 (§7) |
 | `LaunchApp`: live session process required, unfreeze first, wait for Ready, installed check (`.desktop` or `app list`), `WAYLAND_DISPLAY` guard so the CLI can't become a session (integration doc §6.8) | `a288003`, verified 2026-11-26 (§7) |
-| `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13); the rewrite is detected by inode/mtime change, not by the clock | `789c964` `d82b171` `69bd756` `7258f25`, verified 2026-11-26 and 2026-11-27 (§7) |
+| `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13); the rewrite is detected by inode/mtime change, not by the clock. Returns the package name | `789c964` `d82b171` `69bd756` `7258f25` `40e7cc8`, verified 2026-11-26 to 2026-11-28 (§7) |
 | `zxctl launch <pkg>`, `zxctl install <apk>` (relative paths made absolute) | `dd443a9` |
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
-| `RemoveApp`: same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). **Error paths verified; the removal itself can't work here** (see below) | `f28cd75` `1ac8768`, verified 2026-11-27 (§7) |
+| `RemoveApp`: same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). **Error paths verified; the removal itself can't work here** (Waydroid bug, proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)), so `remove` is not in `Capabilities` | `f28cd75` `1ac8768` `933f433`, verified 2026-11-27 and 2026-11-28 (§7) |
 | `zxctl remove <pkg>`, `zxctl watch` (property changes and AppsChanged) | `63c2857`, used throughout 2026-11-27 |
+| Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
 
@@ -53,19 +54,19 @@ the hardware verification log).
   Waydroid's GPU detection skips Nvidia (`refs/waydroid/tools/helpers/gpu.py:6`).
 - Warm boot ≈ **10–13 s**. The first boot after `waydroid init` took ≈ 1 min.
   `ListApps` waits up to 60 s for Ready.
-- **Android suspends to `frozen` 60 s after its last user activity** (its
-  screen-off timeout), e.g. 60 s after boot when no app window is open.
-  `frozen` is the normal idle state. Never call anything that runs
+- **Android suspends to `frozen` when its 60 s screen-off timeout runs out
+  and no app window is open** (`waydroid.open_windows` is `0`, §6.5), e.g. 60 s
+  after boot. `frozen` is the normal idle state. Never call anything that runs
   `waydroid prop get` (or other CLI calls) just to read state while frozen,
   because it thaws the container.
-- A session is often up on this machine (the tests on 2026-11-26 and
-  2026-11-27 left it stopped). Don't `stop`/`Freeze` it or replace the
+- A session is often up on this machine (the tests from 2026-11-26 to
+  2026-11-28 left it stopped). Don't `stop`/`Freeze` it or replace the
   installed daemon without being asked. Read-only `zxctl status` is fine.
 - Starting a session D-Bus-activates `waydroid-container.service` (root). It
   stays active afterwards. Stopping it needs root.
 - Install tests: F-Droid (`org.fdroid.fdroid`) is installed in Android
-  (reinstalled on 2026-11-27). There's no APK on disk. With the maintainer's
-  OK, download `https://f-droid.org/F-Droid.apk` into the scratchpad.
+  (reinstalled on 2026-11-28). Copy its APK from Android's data instead of
+  downloading it: `~/.local/share/waydroid/data/app/*/org.fdroid.fdroid-*/base.apk`.
   Stripping its `META-INF/` gives an APK Android rejects.
 - App windows have the Wayland class `waydroid.<package>`. `hyprctl clients
   -j` shows them (filter by class; don't dump other windows). The maintainer
@@ -97,11 +98,13 @@ the hardware verification log).
   (`~/.local/share/waydroid/data/misc/adb/adb_keys`, mode 0640, uid 1000, gid
   2000), with no prompt. Once the session is Ready: `adb connect
   <ip_address>:5555`; afterwards `adb disconnect` and `adb kill-server`.
-  Android drops a key after 7 days without a connection
-  (`adb_allowed_connection_time` is unset, so the default applies). So before
-  connecting, check that `adb_keys` still holds the key, and if it's gone,
-  write it back the same way. Otherwise the connect opens Android's "Allow
-  USB debugging?" dialog on the maintainer's screen.
+  `adb_allowed_connection_time` is `0` since 2026-11-28 (the maintainer's OK),
+  so Android keeps the key. If adb ever says `unauthorized`, check that
+  `adb_keys` still holds the key before connecting again: an unknown key opens
+  Android's "Allow USB debugging?" dialog on the maintainer's screen. Useful:
+  `dumpsys power` / `activity` / `window`, `logcat`, and `service call
+  waydroidplatform <code> …`, which reaches Waydroid's platform service
+  (integration doc §4; it doesn't check its caller).
 - **Idle:** the Caelestia shell's built-in idle daemon locks the screen after
   210 s idle and turns the displays off after 240 s. Before an unattended run,
   turn on its idle inhibitor so screenshots and Android's rendering keep
@@ -112,29 +115,27 @@ the hardware verification log).
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
 
-## Next task: two decisions for the maintainer, then the frontend
+## Next task: RemoveApp through Android's uninstall dialog, then the frontend
 
 The installed daemon (`~/.cargo/bin/zx-playerd`) predates LaunchApp,
-InstallApk, RemoveApp, AppsChanged and the stderr fix. `./install.fish`
-updates it (the maintainer's call).
+InstallApk, RemoveApp, AppsChanged, freezing again and the stderr fix.
+`./install.fish` updates it (the maintainer's call).
 
-1. **RemoveApp on Android 12+ images.** Waydroid's own `removeApp` is broken
-   there (integration doc §3), so `RemoveApp` always returns `Failed` on this
-   machine. Options: (a) report it as unsupported and drop `remove` from
-   `Capabilities` until a path works; (b) remove through Android's own
-   uninstall dialog (`waydroid app intent android.intent.action.DELETE
-   package:<pkg>`), which the user confirms. No window appeared in a first try
-   while Android was asleep, so this needs work; (c) call `PackageManager`
-   over binder ourselves (libgbinder, as uid 1000 = Android's system uid):
-   silent and reliable, but a bigger project; (d) report the bug upstream
-   (one missing `FLAG_IMMUTABLE`) and wait.
-2. **Freeze again after InstallApk/RemoveApp?** After an unfreeze that opens no
-   window, Android doesn't suspend again (§6.5): the container stays `running`
-   (about 0.1–0.2 % of one core) until a window opens and closes. Waydroid's
-   CLI freezes again after `install`/`remove`/`list`. Doing the same risks
-   freezing a window that opened meanwhile (another `LaunchApp`, a desktop
-   entry). Mitigations: skip it if a `LaunchApp` ran meanwhile, or if
-   `waydroid.active_apps` changed.
+Decided on 2026-11-28: `remove` left `Capabilities` (`933f433`) and the bug
+is reported upstream (#64 above); InstallApk returns the package name;
+InstallApk/RemoveApp freeze again; the adb key never expires. **Next, try
+option (b):** remove through Android's own uninstall dialog, which the user
+confirms. `waydroid app intent android.intent.action.DELETE package:<pkg>`
+reached `com.android.packageinstaller` on 2026-11-27, but no window appeared
+(Android had been unfrozen from outside, §6.5). With adb, find out whether the
+dialog's activity starts (`dumpsys activity activities`), whether
+`waydroid.open_windows` changes, and what makes the window appear. Those tests
+open a window on the maintainer's screen, so ask first. Then design the call:
+it would return once the user confirmed or cancelled, so it needs a way to see
+the dialog close (perhaps `waydroid.open_windows`) and a long timeout. `remove`
+goes back into `Capabilities` once that works. The other options were (c)
+calling `PackageManager` over binder ourselves (libgbinder, as uid 1000):
+silent, but a bigger project.
 
 **Then the frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus
 API). What it must get right is in `docs/api.md`: raise method timeouts
@@ -144,10 +145,13 @@ features missing from `Capabilities`, and warn on `gpu=software`.
 
 ## Known limits
 
-- **RemoveApp** can't remove anything on Android 12+ images (Waydroid bug, see
-  above). Its confirmation logic is only unit-tested.
-- **Awake after an unfreeze without a window** (§6.5): InstallApk, RemoveApp
-  and a failed LaunchApp leave the container `running`.
+- **RemoveApp** can't remove anything on Android 12+ images (Waydroid bug,
+  android_vendor_waydroid#64), so `remove` is not in `Capabilities`. Its
+  confirmation logic is only unit-tested.
+- **Awake after an unfreeze without a window** (§6.5): a failed LaunchApp
+  leaves the container `running`. InstallApk and RemoveApp freeze it again,
+  but an app launched outside zx-player in the moment between their
+  `waydroid.open_windows` read and the freeze is frozen with Android.
 - **Early Ready:** inference runs once per session. If the daemon restarts
   *while Android is rebooting inside a session that had already unlocked*, the
   old `.desktop` mtimes make it report Ready early (§6.9).
@@ -167,8 +171,8 @@ features missing from `Capabilities`, and warn on `gpu=software`.
   It was not active here on 2026-11-26.
 - One `LaunchApp` from frozen showed no window: the first Settings launch of
   the first session. Android recorded the launch, then logged a second user
-  unlock 10 s later. Not reproduced (§7). It may be related to Android being
-  asleep after an outside unfreeze (§6.5).
+  unlock 10 s later. Not reproduced (§7). It may be related to the state an
+  outside unfreeze leaves Android in (§6.5).
 - `ip_address` comes from the dnsmasq lease file and may be stale after the
   container stops.
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
@@ -179,10 +183,9 @@ features missing from `Capabilities`, and warn on `gpu=software`.
 
 ## Open questions
 
-- The two decisions under "Next task".
-- **InstallApk result:** it returns `()`, as approved. Returning the installed
-  package name (`(s path) → s`) would let clients show it. That's an API change,
-  so the maintainer decides.
+- **Upstream fix:** android_vendor_waydroid#64 includes the one-flag fix. A
+  pull request with it (both patch files) might land sooner, but it would be a
+  contribution from the maintainer's account, so it's their call.
 - **Git history:** the old D-Bus identifier is still in history at `e32ce52`
   (added) and `a133c04` (removed). The maintainer handles history rewrites;
   never rewrite or push.
