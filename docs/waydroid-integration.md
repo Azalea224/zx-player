@@ -481,7 +481,8 @@ different `XDG_DATA_HOME`.
       **On Android 12+ images Waydroid's `removeApp` fails before it gets that
       far** (§3): `RemoveApp` then returns `Failed` at once, naming that
       cause. So the confirmation is only exercised on images where
-      `removeApp` works (Android 11, untested).
+      `removeApp` works (Android 11, untested), and the backend leaves
+      `remove` out of `Capabilities` (approved 2026-11-28).
     * Installs and removals share one queue, so no other change of ours lands
       between a confirmation's before and after.
 

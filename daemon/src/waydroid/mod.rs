@@ -210,7 +210,10 @@ impl Backend for WaydroidBackend {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["launch".into(), "install".into(), "remove".into()]
+        // No "remove": Waydroid's removeApp fails for every package on Android
+        // 12+ images (integration doc §3). RemoveApp still tries it and
+        // explains the failure.
+        vec!["launch".into(), "install".into()]
     }
 
     async fn status(&self) -> Result<Status> {
