@@ -91,11 +91,17 @@ the hardware verification log).
   entries.
 - **adb:** Waydroid's adbd runs (`init.svc.adbd=running`) and listens on
   `<ip_address>:5555`, with `ro.adb.secure=1` and `ro.debuggable=0` (shell
-  user, no root). The host has `adb` (android-tools 37) and a key,
-  `~/.android/adbkey.pub`, which Android doesn't accept yet. Android's key
-  store, `~/.local/share/waydroid/data/misc/adb`, belongs to the maintainer's
-  uid, so the key can be authorized by writing `adb_keys` there (with the
-  maintainer's OK) instead of answering a prompt.
+  user, no root). The host has `adb` (android-tools 37). Its key,
+  `~/.android/adbkey.pub`, was authorized on 2026-11-28 with the maintainer's
+  OK by writing it to Android's `/data/misc/adb/adb_keys`
+  (`~/.local/share/waydroid/data/misc/adb/adb_keys`, mode 0640, uid 1000, gid
+  2000), with no prompt. Once the session is Ready: `adb connect
+  <ip_address>:5555`; afterwards `adb disconnect` and `adb kill-server`.
+  Android drops a key after 7 days without a connection
+  (`adb_allowed_connection_time` is unset, so the default applies). So before
+  connecting, check that `adb_keys` still holds the key, and if it's gone,
+  write it back the same way. Otherwise the connect opens Android's "Allow
+  USB debugging?" dialog on the maintainer's screen.
 - **Idle:** the Caelestia shell's built-in idle daemon locks the screen after
   210 s idle and turns the displays off after 240 s. Before an unattended run,
   turn on its idle inhibitor so screenshots and Android's rendering keep
