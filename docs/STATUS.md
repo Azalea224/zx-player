@@ -70,8 +70,19 @@ the hardware verification log).
 - App windows have the Wayland class `waydroid.<package>`. `hyprctl clients
   -j` shows them (filter by class; don't dump other windows). The maintainer
   keeps the screen unlocked during sessions, so Android's UI can be checked
-  with `grim -g "<x>,<y> <w>x<h>"` on a Waydroid window's geometry and driven
-  with `ydotool` (`ydotoold` runs as `ydotool.service`).
+  with `grim -g "<x>,<y> <w>x<h>"` on a Waydroid window's geometry.
+- **Input:** `ydotool` (`ydotoold` runs as `ydotool.service`) moves the
+  maintainer's real cursor and types on their keyboard. Use it only after they
+  say they're away; otherwise ask first. Hyprland can send a key to one window
+  without moving the cursor (keyboard focus goes to that window for the key,
+  then back): `hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "", key =
+  "Return", window = "class:waydroid.<package>" })'` (`key`: an xkb name or
+  `code:<n>`; `window`: a regex on the class). It can't click at a position.
+  A `mouse:272` key always lands at pixel (1,1) of the window, and
+  `hl.dsp.cursor.move` moves the real cursor (`Actions::pass` in Hyprland
+  0.57.2). For taps, adb's `input tap` runs inside Android (see adb below).
+  Any test that opens an Android window (LaunchApp, a dialog) still puts it on
+  the maintainer's screen, so ask first while they're working.
 - Hyprland **0.57** takes Lua dispatchers: `hyprctl dispatch
   'hl.dsp.window.close(…)'`. `hl.dsp` has `window` (close, move, fullscreen,
   pin, …), `workspace`, `cursor`, `focus`, `send_shortcut`, …. List a table's
