@@ -195,7 +195,7 @@ Entry point dispatch: `tools/__init__.py:57-144`. Argument definitions:
 | `waydroid app install <apk>` | no | `app_manager.py:14-38` | Copies to the **fixed path** `<waydroid_data>/waydroid_tmp/base.apk`, where `waydroid_data` is computed **from the CLI process's own `XDG_DATA_HOME`** (`app_manager.py:23`, `config/__init__.py:63,71-72`), not from the session. If our env differs from the session's, the APK lands outside the bind-mounted `/data` and the install silently fails. Then `IPlatform.installApp("/data/waydroid_tmp/base.apk")`, then deletes it (`:23-33`). **Concurrent installs race on that file, so the daemon must serialize them.** The result code of `installApp` is not checked (`:28-30`). Only a binder-level exception is logged (`Failed with code: <n>`, `IPlatform.py:136-153`), so **a rejected APK still looks like success** (§6.13). It needs the session name like the other app commands (`:16`, `ipc.py:11-12`). An unreadable source path raises in `shutil.copyfile` (`:27`): exit 1 with `ERROR: [Errno …]`. It unfreezes if it sees FROZEN and freezes again at the end (`:20-21,35-36`). Android's side (`WayDroidService.installApp`, see the remove row) commits a `PackageInstaller` session and returns at once, so the install finishes **after** the CLI returns (about 1 s later in §7). |
 | `waydroid app remove <pkg>` | no | `app_manager.py:40-60` | Needs the session name like the other app commands (`:42`). Unfreezes if it sees FROZEN and freezes again at the end (`:45-47,57-58`). `IPlatform.removeApp` returns Android's result, and non-zero is logged as `Failed to uninstall package: <pkg>` (`:51-53`). A binder failure returns nothing, which logs `Failed with code: <n>` or `Sending reply failed` first, then the same line (`IPlatform.py:155-172`). ⚠ **Broken on Android 12+ images.** Android's side is `WayDroidService.removeApp`, added by the lineage-sdk patch [`0001-sdk-Introduce-WayDroid-Service.patch`](https://github.com/waydroid/android_vendor_waydroid/blob/lineage-20/waydroid-patches/base-patches-33/lineage-sdk/0001-sdk-Introduce-WayDroid-Service.patch) (`android_vendor_waydroid`, branch `lineage-20`; interface facts only). It calls `setInstallerPackageName(pkg, "android")`, which throws `IllegalArgumentException` for an unknown package. Then it creates the result `PendingIntent` with `FLAG_UPDATE_CURRENT` alone. Android 12 and later reject that with `IllegalArgumentException` unless `FLAG_IMMUTABLE` or `FLAG_MUTABLE` is set (`installApp` sets `FLAG_IMMUTABLE`). Only then would it call `PackageInstaller.uninstall`, asynchronously, and return 0. On the Android 13 verification image, every call logged `Failed with code: -3` (an `IllegalArgumentException`) then `Failed to uninstall package: <pkg>`, exited 0 and removed nothing, for unknown and installed packages alike (§7). **Proven on 2026-11-28** by calling `removeApp` through binder from `adb shell` (`service call waydroidplatform 6 s16 <pkg>`): an installed package gets the `PendingIntent` `IllegalArgumentException` at `WayDroidService$5.removeApp(WayDroidService.java:577)`, an unknown one `Unknown target package` (§7). The `dev/lineage-23.2` branch (`base-patches-36`) has the same code. Reported upstream as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64), with the one-flag fix. |
 | `waydroid app launch <pkg>` | no | `app_manager.py:62-90` | Sets `waydroid.active_apps`, `launchApp`, and `policy_control` (immersive mode depends on `persist.waydroid.multi_windows`). ⚠ **If no session is running, the CLI process *becomes* the session** (`maybeLaunchLater`, `:70-72`, `background=False`) and blocks forever. The daemon must make sure the session is up before calling it. In that fallback it logs `Starting waydroid session`, claims `id.waydro.Session` (`session_manager.py:42`), and then checks the Wayland socket, exiting 1 if it is missing (`:57-67`), **before** it calls `ContainerManager.Start` (`:98`). The CLI's own `WAYLAND_DISPLAY` is read only for that (`config/__init__.py:65`). It always calls `Unfreeze` itself (`:66`). Nothing is reported for an unknown package unless Android's `launchApp` raises (`Failed with code: <n>`, `IPlatform.py:174-186`). |
-| `waydroid app intent <action> <uri>` | no | `app_manager.py:134-153` | Same "becomes the session" hazard. Sets `waydroid.active_apps` to the package that handled the intent (`:138-142`). `android.intent.action.DELETE package:<pkg>` went to `com.android.packageinstaller`, but no window appeared while Android was asleep after an unfreeze (§7), so it is no drop-in replacement for `app remove`. |
+| `waydroid app intent <action> <uri>` | no | `app_manager.py:134-153` | Same "becomes the session" hazard, and it always calls `Unfreeze` itself (`:66`). Android's side (`WayDroidService.launchIntent`, same lineage-sdk patch as `removeApp` below) builds `Intent(action, Uri.parse(uri))` with `FLAG_ACTIVITY_NEW_TASK` (no extras), starts it from system_server's own context, so Android records **uid 1000 as the caller** whatever the host uid, and returns the package that resolves it. The CLI then sets `waydroid.active_apps` to that package (`:138-142`) and prints nothing. `android.intent.action.DELETE package:<pkg>` opens **Android's own uninstall dialog**, which removes apps on Android 13 where `app remove` can't. But the dialog gets a Wayland window only when an opaque app task lies beneath it (§6.15). |
 | `waydroid prop get <key>` | no | `actions/prop.py:6-22` | Prints the value, or nothing if empty. Runtime prop through binder. ⚠ **If the container is frozen, it unfreezes and re-freezes it** (`:11-13,19-20`). Polling it while frozen would thaw Android on every poll. |
 | `waydroid prop set <key> <value>` | no | `actions/prop.py:24-38` | Runtime only. Lost on restart unless the key is `persist.*`. |
 | `waydroid show-full-ui` | no | `app_manager.py:118-132` | Full Android UI. Same "becomes session" hazard. |
@@ -536,6 +536,64 @@ different `XDG_DATA_HOME`.
       for a plain `waydroid app install` and an app updated inside Android),
       none while idle or on stop.
 
+15. **Android's uninstall dialog, and which Android windows Waydroid shows.**
+    The way around the broken `removeApp` (§3) is the dialog Android itself
+    uses. Facts from android_hardware_waydroid (`lineage-20` at `a575cfc`),
+    android_vendor_waydroid (`lineage-20` at `4dced17`) and AOSP's
+    PackageInstaller (`android13-release`), interface facts only, verified in §7:
+    * **The dialog.** `DELETE package:<pkg>` (`waydroid app intent`, §3)
+      starts `com.android.packageinstaller/.UninstallerActivity` in a new
+      task. It finishes at once, with no UI, unless the caller's uid has a
+      package, is allowed the `REQUEST_DELETE_PACKAGES` app op and, if it
+      targets Android 9+, holds that permission or `DELETE_PACKAGES`. Through
+      Waydroid the caller is uid 1000 (§3), so it always shows "Do you want
+      to uninstall this app?" with Cancel and OK (an error dialog if the
+      package is unknown). On OK the installer calls
+      `PackageInstaller.uninstall` itself, with a `FLAG_MUTABLE` result
+      intent, so it works on Android 12+. On Cancel, BACK, or anything
+      covering it, it finishes: the activity is translucent, `noHistory` and
+      excluded from recents. Nothing reports the outcome to an intent started
+      this way (no result, no callback extra).
+    * **Windows.** The hwcomposer names every layer after its task,
+      `TID:<task>#<package>/<activity>#<n>` (`hwcomposer/modes/waydroid_mode.cpp:89-115`).
+      With `persist.waydroid.multi_windows` off (the default), it picks a mode
+      per frame from `waydroid.active_apps` (`hwcomposer.cpp:139-184`): `none`
+      shows nothing, `Waydroid` the full UI, any other value (the CLI sets the
+      launched or resolved package) single-window mode. In single-window mode
+      only the **bottom-most visible task** gets a window, with app id
+      `waydroid.<package>`, and the whole composed screen is drawn into it
+      (`modes/single-window.cpp:31-45,52-100`, `wayland-hwc.cpp:415-427`). If
+      that task belongs to a blacklisted app (`com.android.launcher3`,
+      Settings' `FallbackHome`, two TV launchers, plus the packages in
+      `waydroid.blacklist_apps`, `hwcomposer.cpp:739-748`), **every window
+      is closed** (`single-window.cpp:56-60`). Other windows stay open, showing
+      their last frame, even after their task has ended, until that happens or
+      the user closes them, which removes the task (`wayland-hwc.cpp:233-262`).
+      Multi-window mode gives every task its own window and closes the ones
+      whose layers are gone (`modes/multi-window.cpp:76-94`).
+      `waydroid.open_windows` counts these windows (§6.5).
+    * **So the dialog alone gets no window.** It is translucent, so with no
+      app open the launcher's task stays visible beneath it and is the
+      bottom-most task: no window, while Android has the dialog resumed and
+      focused. That explains the 2026-11-27 observation (§7), and the freeze
+      had nothing to do with it. The dialog shows inside the window of an
+      opaque, non-blacklisted task beneath it: an app that is open (it then
+      appears in that app's window, wherever that is), or App info, opened by
+      `waydroid app intent android.settings.APPLICATION_DETAILS_SETTINGS
+      package:<pkg>` just before (its own window, `waydroid.com.android.settings`).
+      App info closes itself once the package is gone and stays after a
+      Cancel. With another app open beneath it, its window then stays behind
+      showing App info's last frame (the rule above, as for any app opened
+      over another).
+    * **The host can see whether the dialog is up**, without asking Android:
+      the process hosting it has `/proc/<pid>/oom_score_adj` `0` (Android's
+      foreground app) while the dialog is the top activity, and is back to a
+      cached value (`905`) within a third of a second after it closed. On the
+      GApps image that process is `com.google.android.packageinstaller` (uid
+      10064), although the activity's package is `com.android.packageinstaller`.
+      This relies on Android's OOM-adjustment policy, and on `/proc` showing
+      other users' processes (no `hidepid`).
+
 ---
 
 ## 7. Verified on hardware
@@ -640,7 +698,8 @@ LineageOS 20.0 (Android 13, SDK 33).
   frozen, 0.1–0.2 % of one core awake and idle.
 * `waydroid app intent android.intent.action.DELETE package:org.fdroid.fdroid`
   went to `com.android.packageinstaller` (`waydroid.active_apps`), but no
-  window appeared while Android was asleep, and nothing was removed.
+  window appeared while Android was asleep, and nothing was removed. (Not
+  the sleep: the launcher beneath the dialog, §6.15, found on 2026-11-29.)
 * Android's `installApp` is asynchronous (§3): the install lands about 1 s
   after the CLI returns. Our confirmation already waits for it.
 
@@ -670,3 +729,34 @@ opened. Test APK: the installed F-Droid client, copied from Android's
 * An unfreeze from outside leaves Android past its user-activity timeout, with
   no new one armed, so it stays awake (§6.5). Freezing again fixes that for
   `InstallApk` and `RemoveApp`.
+
+### The uninstall dialog (2026-11-29, same machine)
+
+The installed daemon for `start` and `stop` only, the `waydroid` CLI directly
+with the §6.8 guard, adb for Android's own view (`dumpsys activity`,
+`dumpsys SurfaceFlinger`, `getprop`, `uiautomator dump` and `input` to press
+the dialog's buttons), `hyprctl clients` for the Wayland windows, `zxctl
+watch` and `inotifywait` throughout. Single-window mode, home
+`com.android.launcher3`. The app to remove: the F-Droid client.
+
+| Check | Result |
+|---|---|
+| `DELETE package:org.fdroid.fdroid` with no app open (right after boot, awake) | `UninstallerActivity` started "from uid 1000", resumed and focused in a new task within 0.1 s. HWC layers from the bottom: `TID:17#com.android.launcher3/…QuickstepLauncher`, then the dialog's two `TID:18#com.android.packageinstaller/…UninstallerActivity` layers. `waydroid.open_windows` stayed `0`, no Wayland window. BACK cancelled it |
+| App info first (`APPLICATION_DETAILS_SETTINGS package:org.fdroid.fdroid`), then `DELETE` | App info in a new window, `waydroid.com.android.settings` (`open_windows` `1`), in Settings' two-pane layout. The dialog ("F-Droid. Do you want to uninstall this app?", Cancel, OK) appeared inside that window |
+| Cancel (BACK) | Dialog gone, App info still open, `open_windows` `1`. BACK on App info: the launcher on top, window closed, `open_windows` `0` |
+| OK | F-Droid gone 0.55 s after the tap (`deletePackageX`, then `UninstallFinish` with status 0), its launcher entry deleted in the same second, App info closed itself, window closed, `open_windows` `0`. Reinstalled right after from a copy of its APK with `waydroid app install` (0.6 s, entry rewritten) |
+| Calculator open, then `DELETE` alone | The dialog appeared inside Calculator's window. Cancel left Calculator as it was |
+| Calculator open, then App info, `DELETE`, Cancel, BACK | A second window for Settings, tiled next to Calculator's (`open_windows` `2`). Once App info had closed, Calculator was live again, and the Settings window **stayed**, showing App info's last frame. HOME (the launcher on top) closed both |
+| The dialog's process, no app open | `com.google.android.packageinstaller` (uid 10064): `oom_score_adj` `905` before, `0` within 1 s of `DELETE` (the dialog invisible, as above), `905` again 0.33 s after BACK |
+| From `frozen` (Android suspended 60 s after the last key press): App info and `DELETE` back to back, the CLI unfreezing | Settings' large-screen deep-link trampoline (three activity starts within 16 ms) was done 87 ms before the dialog's start. The dialog stayed on top of App info, visible, its process at `0` |
+
+**Findings:**
+* The window that never appeared on 2026-11-27 was the hwcomposer's doing:
+  the launcher beneath the translucent dialog is blacklisted (§6.15).
+* Android's own dialog removes apps on this Android 13 image, where
+  Waydroid's `removeApp` can't (§3).
+* `waydroid.active_apps` keeps the package of the last intent. Any value but
+  `none` and `Waydroid` means single-window mode, so that is harmless.
+* A `Waydroid` window flashes up once when a session starts: the hwcomposer
+  opens one to learn the display size and drops it at once while
+  `waydroid.background_start` is on (`hwcomposer.cpp:785-791`).

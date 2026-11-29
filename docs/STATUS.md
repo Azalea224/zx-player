@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-11-28. Read this first in a new session, then `CLAUDE.md`,
+Last updated 2026-11-29. Read this first in a new session, then `CLAUDE.md`,
 `docs/api.md` and `docs/waydroid-integration.md` (§6 has the design rules, §7
 the hardware verification log).
 
@@ -60,13 +60,14 @@ the hardware verification log).
   `waydroid prop get` (or other CLI calls) just to read state while frozen,
   because it thaws the container.
 - A session is often up on this machine (the tests from 2026-11-26 to
-  2026-11-28 left it stopped). Don't `stop`/`Freeze` it or replace the
+  2026-11-29 left it stopped). Don't `stop`/`Freeze` it or replace the
   installed daemon without being asked. Read-only `zxctl status` is fine.
 - Starting a session D-Bus-activates `waydroid-container.service` (root). It
   stays active afterwards. Stopping it needs root.
 - Install tests: F-Droid (`org.fdroid.fdroid`) is installed in Android
-  (reinstalled on 2026-11-28). Copy its APK from Android's data instead of
-  downloading it: `~/.local/share/waydroid/data/app/*/org.fdroid.fdroid-*/base.apk`.
+  (reinstalled on 2026-11-29, after the uninstall dialog removed it). Copy
+  its APK from Android's data instead of downloading it:
+  `~/.local/share/waydroid/data/app/*/org.fdroid.fdroid-*/base.apk`.
   Stripping its `META-INF/` gives an APK Android rejects.
 - App windows have the Wayland class `waydroid.<package>`. `hyprctl clients
   -j` shows them (filter by class; don't dump other windows). The maintainer
@@ -83,13 +84,17 @@ the hardware verification log).
   `hl.dsp.cursor.move` moves the real cursor (`Actions::pass` in Hyprland
   0.57.2). For taps, adb's `input tap` runs inside Android (see adb below).
   Any test that opens an Android window (LaunchApp, a dialog) still puts it on
-  the maintainer's screen, so ask first while they're working.
+  the maintainer's screen, so ask first while they're working. Starting a
+  session flashes a `Waydroid` window too (§7, 2026-11-29). The maintainer
+  wants a heads-up before such a run, so they can step away: prepare
+  everything, say what will open, and start on their go.
 - Hyprland **0.57** takes Lua dispatchers: `hyprctl dispatch
   'hl.dsp.window.close(…)'`. `hl.dsp` has `window` (close, move, fullscreen,
   pin, …), `workspace`, `cursor`, `focus`, `send_shortcut`, …. List a table's
   names with `hyprctl dispatch 'function() … error(names) end'`.
 - `inotifywait` (inotify-tools) is installed, handy for watching the launcher
-  entries.
+  entries. Stop background loggers by PID: `pkill -f` also matches the shell
+  whose command line holds the pattern, and kills it.
 - **adb:** Waydroid's adbd runs (`init.svc.adbd=running`) and listens on
   `<ip_address>:5555`, with `ro.adb.secure=1` and `ro.debuggable=0` (shell
   user, no root). The host has `adb` (android-tools 37). Its key,
@@ -102,9 +107,14 @@ the hardware verification log).
   so Android keeps the key. If adb ever says `unauthorized`, check that
   `adb_keys` still holds the key before connecting again: an unknown key opens
   Android's "Allow USB debugging?" dialog on the maintainer's screen. Useful:
-  `dumpsys power` / `activity` / `window`, `logcat`, and `service call
+  `dumpsys power` / `activity` / `window`, `logcat`, `dumpsys SurfaceFlinger`
+  (the HWC layers with their `TID:` names, §6.15), and `service call
   waydroidplatform <code> …`, which reaches Waydroid's platform service
-  (integration doc §4; it doesn't check its caller).
+  (integration doc §4; it doesn't check its caller). To answer a dialog,
+  `uiautomator dump /sdcard/<f>.xml` gives its buttons' bounds for `input
+  tap` (`android:id/button1` is OK, `button2` Cancel); `input keyevent
+  KEYCODE_BACK` cancels it, and `KEYCODE_HOME` puts the launcher on top,
+  which closes every Waydroid window. `logcat -c` fails while frozen.
 - **Idle:** the Caelestia shell's built-in idle daemon locks the screen after
   210 s idle and turns the displays off after 240 s. Before an unattended run,
   turn on its idle inhibitor so screenshots and Android's rendering keep
@@ -123,21 +133,24 @@ InstallApk, RemoveApp, AppsChanged, freezing again and the stderr fix.
 
 Decided on 2026-11-28: `remove` left `Capabilities` (`933f433`) and the bug
 is reported upstream (#64 above); InstallApk returns the package name;
-InstallApk/RemoveApp freeze again; the adb key never expires. **Next, try
-option (b):** remove through Android's own uninstall dialog, which the user
-confirms. `waydroid app intent android.intent.action.DELETE package:<pkg>`
-reached `com.android.packageinstaller` on 2026-11-27, but no window appeared
-(Android had been unfrozen from outside, §6.5). With adb, find out whether the
-dialog's activity starts (`dumpsys activity activities`; `logcat` for
-`UninstallerActivity`, which finishes at once when it can't identify or approve
-its caller: a lead from AOSP, not checked), whether `waydroid.open_windows`
-changes, and what makes the window appear. Those tests
-open a window on the maintainer's screen, so ask first. Then design the call:
-it would return once the user confirmed or cancelled, so it needs a way to see
-the dialog close (perhaps `waydroid.open_windows`) and a long timeout. `remove`
-goes back into `Capabilities` once that works. The other options were (c)
-calling `PackageManager` over binder ourselves (libgbinder, as uid 1000):
-silent, but a bigger project.
+InstallApk/RemoveApp freeze again; the adb key never expires.
+
+**Option (b), Android's own uninstall dialog, works** (tested 2026-11-29,
+integration doc §6.15 and §7). `waydroid app intent
+android.intent.action.DELETE package:<pkg>` always opens the dialog, and its
+OK removes the app on Android 13. But Waydroid shows it only over an opaque
+app task: alone, the launcher beneath it is blacklisted by the hwcomposer, so
+no window appears (the 2026-11-27 puzzle). Opening the app's App info first
+(`android.settings.APPLICATION_DETAILS_SETTINGS package:<pkg>`) gives it a
+window. Nothing reports the answer, but the host can see the dialog close
+through its process's `oom_score_adj` (`0` while it is up). **To settle with
+the maintainer, then implement:** whether `RemoveApp` waits for the answer
+(removed, a new `Cancelled` error, or `Timeout`) or returns once the dialog is
+up (the removal then arrives as `AppsChanged`), and which window hosts the
+dialog (always App info, or an app window that is already open). `remove`
+then goes back into `Capabilities`, and `waydroid app remove` is no longer
+called. The other option was (c), calling `PackageManager` over binder
+ourselves (libgbinder, as uid 1000): silent, but a bigger project.
 
 **Then the frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus
 API). What it must get right is in `docs/api.md`: raise method timeouts
