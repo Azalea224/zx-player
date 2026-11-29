@@ -84,6 +84,10 @@ pub enum Error {
     Timeout(String),
     #[error("{0}")]
     InvalidArgument(String),
+    /// The user declined in a dialog the backend showed (e.g. Android's
+    /// uninstall confirmation).
+    #[error("{0}")]
+    Cancelled(String),
     #[error("{0}")]
     Failed(String),
 }

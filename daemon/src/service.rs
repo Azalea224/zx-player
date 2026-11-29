@@ -24,6 +24,7 @@ pub enum ApiError {
     Busy(String),
     Timeout(String),
     InvalidArgument(String),
+    Cancelled(String),
     Failed(String),
 }
 
@@ -39,6 +40,7 @@ impl From<backend::Error> for ApiError {
             E::Busy(_) => ApiError::Busy(msg),
             E::Timeout(_) => ApiError::Timeout(msg),
             E::InvalidArgument(_) => ApiError::InvalidArgument(msg),
+            E::Cancelled(_) => ApiError::Cancelled(msg),
             E::Failed(_) => ApiError::Failed(msg),
         }
     }

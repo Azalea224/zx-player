@@ -1,5 +1,5 @@
 //! App operations on a live session: `LaunchApp`, `InstallApk` and `RemoveApp`
-//! (docs/api.md, docs/waydroid-integration.md §6.5, §6.8, §6.13). Every
+//! (docs/api.md, docs/waydroid-integration.md §6.5, §6.8, §6.13, §6.15). Every
 //! operation first brings Android to `running && ready`:
 //!
 //! * **Never start a session.** Anything but `running`/`frozen` with a live
@@ -22,6 +22,7 @@ use tracing::{debug, info, warn};
 
 use super::apk;
 use super::cli::{self, CliOutput};
+use super::procs::Dialog;
 use crate::backend::{AppInfo, Error, Result, State, Status};
 
 /// What the app operations need from the backend, so tests can fake it.
@@ -48,6 +49,9 @@ pub trait Host: Send + Sync {
     /// Ask for an `AppsChanged` signal. Only needed for packages without a
     /// launcher entry: the entry watcher sees the others.
     fn apps_changed(&self);
+    /// Whether Android's uninstall dialog is up, as its process looks in
+    /// `/proc` (integration doc §6.15). Never asks Android.
+    fn uninstall_dialog(&self) -> Dialog;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -56,15 +60,25 @@ pub struct Timing {
     pub ready: Duration,
     /// Timeout of `waydroid app list`.
     pub list: Duration,
-    /// Timeout of `waydroid app launch`.
+    /// Timeout of `waydroid app launch` and `waydroid app intent`.
     pub launch: Duration,
     /// Timeout of `waydroid app install` (copy + Android's install).
     pub install: Duration,
-    /// Timeout of `waydroid app remove`.
-    pub remove: Duration,
-    /// How long to look for evidence of an install or removal afterwards.
+    /// How long to look for evidence of an install afterwards.
     pub confirm: Duration,
+    /// How often to look for evidence of an install, or of a removal once
+    /// the uninstall dialog closed.
     pub confirm_poll: Duration,
+    /// Between opening App info and the uninstall dialog over it.
+    pub settle: Duration,
+    /// How long the uninstall dialog may take to come up.
+    pub dialog: Duration,
+    /// How long to wait for the user's answer in it, from the request on.
+    pub answer: Duration,
+    /// How long OK may take to remove the package once the dialog closed.
+    pub grace: Duration,
+    /// How often to look at the dialog while it is up.
+    pub dialog_poll: Duration,
     /// Timeout of `waydroid prop get`.
     pub prop: Duration,
 }
@@ -434,9 +448,23 @@ async fn confirm_install(
     }
 }
 
-/// `RemoveApp`.
+/// Android's App info page for a package (`package:<pkg>`).
+const APP_INFO: &str = "android.settings.APPLICATION_DETAILS_SETTINGS";
+
+/// Android's own uninstall dialog for a package (`package:<pkg>`).
+const DELETE: &str = "android.intent.action.DELETE";
+
+/// While the dialog can't be seen at all, ask `app list` only every this many
+/// looks: each one is a CLI call.
+const BLIND_LIST_EVERY: u32 = 10;
+
+/// `RemoveApp`. Waydroid's `removeApp` fails on Android 12+ images (§3), so
+/// Android's own uninstall dialog asks the user, over the app's App info page:
+/// alone it would sit over the launcher, and Waydroid never shows that
+/// (integration doc §6.15). Returns once the user has answered.
 pub async fn remove(host: &dyn Host, shared: &Shared, package: &str, t: &Timing) -> Result<()> {
     check_package_name(package)?;
+    // One dialog at a time, and installs wait for the answer too.
     let _turn = shared.queue.lock().await;
     let launches = shared.launches();
     let prep = prepare(host, t).await?;
@@ -467,75 +495,178 @@ async fn remove_on(
             "{package} is not installed"
         )));
     }
-    let entry = desktop_file(st, package).filter(|p| p.is_file());
-    info!("removing {package}");
-    host.cli(&["app", "remove", package], env, t.remove)
-        .await
-        .map_err(|e| match e {
-            Error::Timeout(msg) => Error::Timeout(format!(
-                "{msg}; Android may still be removing {package} (check `zxctl apps`)"
-            )),
-            // The package is installed (checked above), so Waydroid's removeApp
-            // itself threw IllegalArgumentException, as it does for every
-            // package on Android 12+ images (integration doc §3).
-            Error::Failed(msg) if msg.contains("Failed with code: -3") => Error::Failed(format!(
-                "Android rejected Waydroid's request to remove {package} ({msg}). \
-                     Waydroid's removeApp fails like this on Android 12 and later images"
-            )),
-            e => e,
-        })?;
-    confirm_removal(host, env, package, entry.as_deref(), t).await
+    let removal = Removal {
+        host,
+        env,
+        package,
+        entry: desktop_file(st, package).filter(|p| p.is_file()),
+        t,
+    };
+    // `app intent` would become the session like `app launch` (§6.8).
+    let mut ui_env = env.to_vec();
+    ui_env.push((NO_SESSION_WAYLAND.0.into(), NO_SESSION_WAYLAND.1.into()));
+    let uri = format!("package:{package}");
+    info!("asking the user to remove {package}");
+    host.cli(&["app", "intent", APP_INFO, &uri], &ui_env, t.launch)
+        .await?;
+    // Settings may start App info once more for its two-pane layout. Over
+    // the dialog, that would close it (it is `noHistory`).
+    sleep(t.settle).await;
+    host.cli(&["app", "intent", DELETE, &uri], &ui_env, t.launch)
+        .await?;
+    removal.answer().await
 }
 
-/// Wait for evidence that Android removed the package (integration doc §6.13):
-/// * its launcher entry, if it had one, is gone. The session deletes it on
-///   PACKAGE_REMOVED (user_manager.py:158-159);
-/// * it is no longer in `app list`, which is only asked while `running`.
-async fn confirm_removal(
-    host: &dyn Host,
-    env: &[(String, String)],
-    package: &str,
-    entry: Option<&Path>,
-    t: &Timing,
-) -> Result<()> {
-    let deadline = Instant::now() + t.confirm;
-    loop {
-        if entry.is_some_and(|p| !p.exists()) {
-            return Ok(());
+/// What a look for a removal found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Found {
+    Removed,
+    Present,
+    /// No launcher entry, and the list wasn't asked.
+    Unknown,
+}
+
+/// A removal waiting for the user's answer in Android's uninstall dialog.
+struct Removal<'a> {
+    host: &'a dyn Host,
+    env: &'a [(String, String)],
+    package: &'a str,
+    /// The app's launcher entry, if it has one.
+    entry: Option<PathBuf>,
+    t: &'a Timing,
+}
+
+impl Removal<'_> {
+    /// Look for evidence of the removal (integration doc §6.13): a launcher
+    /// app's entry is gone (the session deletes it on PACKAGE_REMOVED,
+    /// user_manager.py:158-159), or, with `ask`, the package left `app list`.
+    /// That is only asked while `running`: never thaw Android to read state.
+    async fn look(&self, ask: bool) -> Result<Found> {
+        let entry_kept = self.entry.as_deref().map(Path::exists);
+        if entry_kept == Some(false) {
+            return Ok(Found::Removed);
         }
-        let now = host.status().await;
+        let now = self.host.status().await;
         if !now.state.is_up() {
             return Err(not_running(&now));
         }
-        if now.state == State::Running {
-            match list(host, env, t).await {
-                Ok(apps) if !apps.iter().any(|a| a.package == package) => {
-                    // An entry, if any, is about to go, and the watcher will see that.
-                    if entry.is_none() {
-                        host.apps_changed();
-                    }
-                    return Ok(());
+        if ask && now.state == State::Running {
+            match list(self.host, self.env, self.t).await {
+                Ok(apps) if apps.iter().any(|a| a.package == self.package) => {
+                    return Ok(Found::Present)
                 }
-                Ok(_) => {}
+                Ok(_) => {
+                    // An entry, if any, is about to go, and the watcher will see that.
+                    if self.entry.is_none() {
+                        self.host.apps_changed();
+                    }
+                    return Ok(Found::Removed);
+                }
                 Err(e @ Error::NotRunning(_)) => return Err(e),
-                Err(e) => debug!("confirming the removal of {package}: {e}"),
+                Err(e) => debug!("looking for the removal of {}: {e}", self.package),
             }
         }
-        if Instant::now() >= deadline {
-            let secs = t.confirm.as_secs();
-            return Err(Error::Failed(if now.state == State::Frozen {
-                format!(
-                    "could not confirm the removal of {package}: Android suspended before it \
-                     left the app list (check `zxctl apps`)"
-                )
-            } else {
-                format!(
-                    "Android did not remove {package}: it is still in the app list {secs}s \
-                     after `waydroid app remove` finished"
-                )
-            }));
+        Ok(if entry_kept.is_some() {
+            Found::Present
+        } else {
+            Found::Unknown
+        })
+    }
+
+    /// Wait for the user's answer, seeing the dialog through its process
+    /// (`Host::uninstall_dialog`, §6.15):
+    /// 1. it comes up (within `t.dialog`);
+    /// 2. the user answers (within `t.answer` of the request; after a
+    ///    `Timeout` the dialog stays up, and a later OK still removes the app);
+    /// 3. OK removes the package within a moment (`t.grace`), Cancel never.
+    ///
+    /// If no installer process can be seen at all, only the removal ends the
+    /// wait, so a Cancel ends in `Timeout`.
+    async fn answer(&self) -> Result<()> {
+        let t = self.t;
+        let package = self.package;
+        let start = Instant::now();
+
+        let mut seen = false;
+        let mut blind = false;
+        loop {
+            if self.look(false).await? == Found::Removed {
+                return Ok(());
+            }
+            match self.host.uninstall_dialog() {
+                Dialog::Up => break,
+                Dialog::Down => seen = true,
+                Dialog::Unseen => {}
+            }
+            if start.elapsed() >= t.dialog {
+                if seen {
+                    if self.look(true).await? == Found::Removed {
+                        return Ok(());
+                    }
+                    return Err(Error::Failed(format!(
+                        "Android did not show its uninstall dialog for {package}"
+                    )));
+                }
+                warn!(
+                    "no package installer process in /proc: waiting for the removal of \
+                     {package} without seeing the dialog"
+                );
+                blind = true;
+                break;
+            }
+            sleep(t.dialog_poll).await;
         }
-        sleep(t.confirm_poll).await;
+
+        let mut looks = 0u32;
+        loop {
+            let up = self.host.uninstall_dialog() == Dialog::Up;
+            // It may still show up.
+            blind &= !up;
+            if !blind && !up {
+                break;
+            }
+            if self.look(blind && looks % BLIND_LIST_EVERY == 0).await? == Found::Removed {
+                return Ok(());
+            }
+            if start.elapsed() >= t.answer {
+                let secs = t.answer.as_secs();
+                return Err(Error::Timeout(if blind {
+                    format!(
+                        "{package} is still installed after {secs}s. Android's uninstall dialog \
+                         can't be seen from here (no package installer process in /proc), so \
+                         this may also mean that it was cancelled"
+                    )
+                } else {
+                    format!(
+                        "no answer in Android's uninstall dialog for {package} within {secs}s; \
+                         it is still open"
+                    )
+                }));
+            }
+            looks += 1;
+            sleep(t.dialog_poll).await;
+        }
+
+        let closed = Instant::now();
+        loop {
+            let found = self.look(true).await?;
+            if found == Found::Removed {
+                return Ok(());
+            }
+            if closed.elapsed() >= t.grace {
+                return Err(if found == Found::Present {
+                    Error::Cancelled(format!(
+                        "the uninstall dialog was closed and {package} is still installed"
+                    ))
+                } else {
+                    Error::Failed(format!(
+                        "could not confirm the removal of {package}: Android suspended before it \
+                         left the app list (check `zxctl apps`)"
+                    ))
+                });
+            }
+            sleep(t.confirm_poll).await;
+        }
     }
 }
 
@@ -550,9 +681,13 @@ mod tests {
         list: Duration::from_secs(1),
         launch: Duration::from_secs(1),
         install: Duration::from_secs(1),
-        remove: Duration::from_secs(1),
         confirm: Duration::from_millis(50),
         confirm_poll: Duration::from_millis(5),
+        settle: Duration::ZERO,
+        dialog: Duration::from_millis(50),
+        answer: Duration::from_millis(200),
+        grace: Duration::from_millis(30),
+        dialog_poll: Duration::from_millis(2),
         prop: Duration::from_secs(1),
     };
 
@@ -570,19 +705,27 @@ mod tests {
         CliFails,
     }
 
-    /// What Android does with `waydroid app remove`.
+    /// What the user does in Android's uninstall dialog.
     #[derive(Debug, Clone, Copy)]
-    pub enum Removal {
-        /// Removes the package (and its launcher entry) before the CLI returns.
-        Removes,
-        /// Removes it this long after the CLI returned.
-        RemovesAfter(Duration),
-        /// Refuses, and the CLI logs `Failed to uninstall package`.
-        Refuses,
-        /// Waydroid's removeApp throws IllegalArgumentException (Android 12+).
-        Throws,
-        /// Keeps the package and reports nothing.
+    pub enum User {
+        /// Presses OK this long after the dialog was asked for. Android
+        /// removes the package `Fake::removal_lag` later.
+        Confirms(Duration),
+        /// Presses Cancel this long after.
+        Cancels(Duration),
+        /// Never answers.
         Ignores,
+    }
+
+    /// How the uninstall dialog's process looks in `/proc`.
+    #[derive(Debug, Clone, Copy)]
+    pub enum DialogView {
+        /// In the foreground while the dialog is up.
+        Shows,
+        /// Running, but never in the foreground.
+        NeverShows,
+        /// Not visible at all (`hidepid`).
+        Hidden,
     }
 
     #[derive(Debug, Clone, PartialEq)]
@@ -613,16 +756,26 @@ mod tests {
         /// Keeps the session's XDG_DATA_HOME alive for the test.
         pub xdg: tempfile::TempDir,
         pub android: Mutex<Android>,
-        pub removal: Mutex<Removal>,
-        /// A package `RemovesAfter` takes out of the list at that time.
+        pub user: Mutex<User>,
+        pub dialog_view: Mutex<DialogView>,
+        /// How long Android takes to remove a package after OK.
+        pub removal_lag: Duration,
+        /// The package of an uninstall dialog that is up, and when it was asked for.
+        pub asked: Mutex<Option<(String, Instant)>>,
+        /// When the user last answered the dialog.
+        pub answered_at: Mutex<Option<Instant>>,
+        /// A package Android takes out of the list (and its entry) at that time.
         pub pending_removal: Mutex<Option<(String, Instant)>>,
-        /// How long `app install` and `app remove` take.
+        /// When `app list` was called.
+        pub lists_at: Mutex<Vec<Instant>>,
+        /// How long `app install` takes.
         pub change_delay: Duration,
         /// How long `app launch` takes.
         pub launch_delay: Duration,
-        /// Start and end of each `app install` and `app remove` call.
+        /// Start and end of each `app install` call, and of each uninstall
+        /// dialog (asked for, answered).
         pub change_spans: Mutex<Vec<(Instant, Instant)>>,
-        /// Android auto-suspends right after an install or removal.
+        /// Android auto-suspends right after an install or an answer.
         pub freeze_after_change: AtomicBool,
         /// The session's rewrite of an entry gets an mtime this far in the
         /// past, like a coarse kernel clock lagging the wall clock.
@@ -663,8 +816,13 @@ mod tests {
                 calls: Mutex::new(Vec::new()),
                 xdg,
                 android: Mutex::new(Android::Installs { launcher: true }),
-                removal: Mutex::new(Removal::Removes),
+                user: Mutex::new(User::Confirms(Duration::from_millis(5))),
+                dialog_view: Mutex::new(DialogView::Shows),
+                removal_lag: Duration::ZERO,
+                asked: Mutex::new(None),
+                answered_at: Mutex::new(None),
                 pending_removal: Mutex::new(None),
+                lists_at: Mutex::new(Vec::new()),
                 change_delay: Duration::ZERO,
                 launch_delay: Duration::ZERO,
                 change_spans: Mutex::new(Vec::new()),
@@ -702,7 +860,29 @@ mod tests {
             let _ = std::fs::remove_file(self.desktop_path(package));
         }
 
-        /// Android is done with a `RemovesAfter` removal once its time came.
+        /// The scripted user answers the dialog once their time came, and
+        /// Android acts on it.
+        fn tick(&self) {
+            let mut asked = self.asked.lock().unwrap();
+            if let Some((package, at)) = asked.clone() {
+                let user = *self.user.lock().unwrap();
+                if let User::Confirms(after) | User::Cancels(after) = user {
+                    if Instant::now() >= at + after {
+                        *asked = None;
+                        *self.answered_at.lock().unwrap() = Some(Instant::now());
+                        if let User::Confirms(_) = user {
+                            *self.pending_removal.lock().unwrap() =
+                                Some((package, Instant::now() + self.removal_lag));
+                        }
+                        self.changed(at);
+                    }
+                }
+            }
+            drop(asked);
+            self.finish_pending_removal();
+        }
+
+        /// Android is done with a removal once its time came.
         fn finish_pending_removal(&self) {
             let mut pending = self.pending_removal.lock().unwrap();
             if let Some((package, at)) = pending.take() {
@@ -714,7 +894,7 @@ mod tests {
             }
         }
 
-        /// The end of an `app install` or `app remove`.
+        /// The end of an `app install`, or the answer to a dialog.
         fn changed(&self, start: Instant) {
             if self.freeze_after_change.load(Ordering::SeqCst) {
                 self.st.lock().unwrap().state = State::Frozen;
@@ -761,7 +941,8 @@ mod tests {
         }
 
         fn app_list(&self) -> CliOutput {
-            self.finish_pending_removal();
+            self.tick();
+            self.lists_at.lock().unwrap().push(Instant::now());
             let mut data = Vec::new();
             for a in self.apps.lock().unwrap().iter() {
                 data.push(format!("Name: {}", a.name));
@@ -785,7 +966,12 @@ mod tests {
                     Ok(CliOutput::default())
                 }
                 ["app", "install", path] => self.install(path).await,
-                ["app", "remove", package] => self.remove(package).await,
+                ["app", "intent", APP_INFO, _] => Ok(CliOutput::default()),
+                ["app", "intent", DELETE, uri] => {
+                    let package = uri.strip_prefix("package:").expect("a package URI");
+                    *self.asked.lock().unwrap() = Some((package.to_owned(), Instant::now()));
+                    Ok(CliOutput::default())
+                }
                 ["prop", "get", OPEN_WINDOWS] => match self.open_windows.lock().unwrap().clone() {
                     Some(value) => Ok(CliOutput {
                         logs: Vec::new(),
@@ -795,33 +981,6 @@ mod tests {
                 },
                 other => panic!("unexpected CLI call {other:?}"),
             }
-        }
-
-        /// Android's side of `app remove`.
-        async fn remove(&self, package: &str) -> Result<CliOutput> {
-            let start = Instant::now();
-            sleep(self.change_delay).await;
-            let removal = *self.removal.lock().unwrap();
-            match removal {
-                Removal::Removes => self.drop_app(package),
-                Removal::RemovesAfter(after) => {
-                    *self.pending_removal.lock().unwrap() =
-                        Some((package.to_owned(), Instant::now() + after));
-                }
-                Removal::Refuses => {
-                    return Err(Error::Failed(format!(
-                        "Failed to uninstall package: {package}"
-                    )))
-                }
-                Removal::Throws => {
-                    return Err(Error::Failed(format!(
-                        "Failed with code: -3; Failed to uninstall package: {package}"
-                    )))
-                }
-                Removal::Ignores => {}
-            }
-            self.changed(start);
-            Ok(CliOutput::default())
         }
 
         /// Android's side of `app install`: it reads the staged APK (so the path
@@ -863,6 +1022,7 @@ mod tests {
     #[async_trait]
     impl Host for Fake {
         async fn status(&self) -> Status {
+            self.tick();
             self.st.lock().unwrap().clone()
         }
 
@@ -917,6 +1077,17 @@ mod tests {
 
         fn apps_changed(&self) {
             self.signal_requests.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn uninstall_dialog(&self) -> Dialog {
+            self.tick();
+            match *self.dialog_view.lock().unwrap() {
+                DialogView::Hidden => Dialog::Unseen,
+                DialogView::NeverShows => Dialog::Down,
+                DialogView::Shows if self.asked.lock().unwrap().is_some() => Dialog::Up,
+                DialogView::Shows if self.answered_at.lock().unwrap().is_some() => Dialog::Down,
+                DialogView::Shows => Dialog::Unseen,
+            }
         }
     }
 
@@ -1289,8 +1460,16 @@ mod tests {
 
     // RemoveApp.
 
-    fn remove_calls(fake: &Fake) -> usize {
-        fake.cli_calls().iter().filter(|a| a[1] == "remove").count()
+    fn lists(fake: &Fake) -> usize {
+        fake.lists_at.lock().unwrap().len()
+    }
+
+    /// An installed app, with a launcher entry or without.
+    fn installed(fake: &Fake, launcher: bool) {
+        fake.add_app(PKG, launcher);
+        if launcher {
+            fake.write_desktop(PKG);
+        }
     }
 
     #[tokio::test]
@@ -1316,20 +1495,32 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn remove_while_frozen_unfreezes_first() {
+    async fn remove_opens_app_info_then_the_dialog_over_it() {
         let fake = Fake::new(State::Frozen, true);
-        fake.add_app(PKG, true);
-        fake.write_desktop(PKG);
+        installed(&fake, true);
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         let calls = fake.calls();
         assert_eq!(calls[0], Call::Unfreeze);
         assert_eq!(calls[1].args().unwrap(), ["app", "list"]);
-        assert_eq!(calls[2].args().unwrap(), ["app", "remove", PKG]);
-        let Call::Cli(_, env) = &calls[2] else {
-            unreachable!()
-        };
+        let uri = format!("package:{PKG}");
+        assert_eq!(calls[2].args().unwrap(), ["app", "intent", APP_INFO, &uri]);
+        assert_eq!(calls[3].args().unwrap(), ["app", "intent", DELETE, &uri]);
+        // Like `app launch`, with the session's paths and unable to become a session.
         let xdg = fake.xdg.path().display().to_string();
-        assert!(env.contains(&("XDG_DATA_HOME".into(), xdg)), "{env:?}");
+        for call in &calls[2..4] {
+            let Call::Cli(_, env) = call else {
+                unreachable!()
+            };
+            assert!(
+                env.contains(&("XDG_DATA_HOME".into(), xdg.clone())),
+                "{env:?}"
+            );
+            assert!(
+                env.contains(&(NO_SESSION_WAYLAND.0.into(), NO_SESSION_WAYLAND.1.into())),
+                "{env:?}"
+            );
+        }
+        assert!(!fake.cli_calls().iter().any(|a| a[1] == "remove"));
     }
 
     #[tokio::test]
@@ -1350,144 +1541,170 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn removal_of_a_launcher_app_is_confirmed_by_its_deleted_entry() {
+    async fn ok_removes_a_launcher_app_as_its_deleted_entry_shows() {
         let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, true);
-        fake.write_desktop(PKG);
+        installed(&fake, true);
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
-        // Listed once to learn it is installed, never polled afterwards.
-        assert_eq!(
-            fake.cli_calls(),
-            [vec!["app", "list"], vec!["app", "remove", PKG]]
-        );
+        assert!(!fake.is_installed(PKG));
+        // Listed once to learn it is installed: the entry told the rest.
+        assert_eq!(lists(&fake), 1, "{:?}", fake.cli_calls());
         // The deleted entry signals the change.
         assert_eq!(fake.signal_requests(), 0);
-
-        // The list may confirm it first. The entry's deletion still signals it.
-        let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, true);
-        fake.write_desktop(PKG);
-        *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
-        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
-        assert!(fake.cli_calls().len() > 3, "{:?}", fake.cli_calls());
-        assert_eq!(fake.signal_requests(), 0);
     }
 
     #[tokio::test]
-    async fn removal_without_launcher_entry_is_confirmed_by_the_list() {
-        let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, false);
+    async fn ok_removes_an_app_without_entry_as_the_list_shows() {
+        let mut fake = Fake::new(State::Running, true);
+        installed(&fake, false);
+        fake.removal_lag = Duration::from_millis(10);
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
-        assert_eq!(fake.cli_calls().len(), 3);
-        assert_eq!(fake.signal_requests(), 1);
-
-        // Android may take a moment: the list is asked again until it's gone.
-        let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, false);
-        *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
-        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
-        assert!(fake.cli_calls().len() > 3, "{:?}", fake.cli_calls());
+        // Asked until it was gone, and only once the dialog had closed.
+        let answered = fake.answered_at.lock().unwrap().unwrap();
+        let lists_at = fake.lists_at.lock().unwrap().clone();
+        assert!(lists_at.len() > 2, "{lists_at:?}");
+        assert!(lists_at[1..].iter().all(|t| *t >= answered));
+        // No entry changed, so the removal asks for AppsChanged itself.
         assert_eq!(fake.signal_requests(), 1);
     }
 
     #[tokio::test]
-    async fn refused_removal_reports_the_cli_error() {
-        let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, true);
-        fake.write_desktop(PKG);
-        *fake.removal.lock().unwrap() = Removal::Refuses;
-        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
-        assert!(
-            matches!(&err, Error::Failed(m) if m.contains("Failed to uninstall package")),
-            "{err:?}"
-        );
-        assert_eq!(
-            fake.cli_calls().len(),
-            2,
-            "no confirmation after a CLI error"
-        );
-        assert_eq!(fake.signal_requests(), 0);
-
-        // Android 12+: Waydroid's removeApp throws for every package.
-        let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, true);
-        *fake.removal.lock().unwrap() = Removal::Throws;
-        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
-        assert!(
-            matches!(&err, Error::Failed(m) if m.contains("Android 12 and later")
-                && m.contains("Failed with code: -3")),
-            "{err:?}"
-        );
-        assert_eq!(fake.cli_calls().len(), 2);
-    }
-
-    #[tokio::test]
-    async fn ignored_removal_fails_after_the_confirm_timeout() {
+    async fn cancel_ends_in_cancelled_once_the_grace_ran_out() {
         for launcher in [true, false] {
             let fake = Fake::new(State::Running, true);
-            fake.add_app(PKG, launcher);
-            if launcher {
-                fake.write_desktop(PKG);
-            }
-            *fake.removal.lock().unwrap() = Removal::Ignores;
+            installed(&fake, launcher);
+            *fake.user.lock().unwrap() = User::Cancels(Duration::from_millis(20));
+            let started = Instant::now();
             let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
             assert!(
-                matches!(&err, Error::Failed(m) if m.contains("did not remove")),
-                "{err:?}"
+                matches!(&err, Error::Cancelled(m) if m.contains("still installed")),
+                "{launcher}: {err:?}"
             );
+            assert!(started.elapsed() >= Duration::from_millis(20) + TIMING.grace);
+            assert!(fake.is_installed(PKG));
             assert_eq!(fake.signal_requests(), 0);
         }
     }
 
     #[tokio::test]
-    async fn removal_confirmation_never_thaws_android() {
+    async fn no_answer_ends_in_a_timeout_and_leaves_the_dialog_up() {
         let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, false);
-        *fake.removal.lock().unwrap() = Removal::RemovesAfter(Duration::from_millis(20));
+        installed(&fake, false);
+        *fake.user.lock().unwrap() = User::Ignores;
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Timeout(m) if m.contains("still open")),
+            "{err:?}"
+        );
+        assert_eq!(fake.uninstall_dialog(), Dialog::Up);
+        // Never listed while the dialog was up.
+        assert_eq!(lists(&fake), 1);
+    }
+
+    #[tokio::test]
+    async fn a_dialog_that_never_comes_up_fails() {
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, true);
+        *fake.dialog_view.lock().unwrap() = DialogView::NeverShows;
+        *fake.user.lock().unwrap() = User::Ignores;
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("did not show")),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_answer_faster_than_a_look_still_counts() {
+        // The dialog was up and gone between two looks: OK still removes it.
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, true);
+        *fake.dialog_view.lock().unwrap() = DialogView::NeverShows;
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn without_a_visible_installer_only_the_removal_ends_the_wait() {
+        // The answer comes after `TIMING.dialog`, once the wait went blind.
+        for launcher in [true, false] {
+            let fake = Fake::new(State::Running, true);
+            installed(&fake, launcher);
+            *fake.dialog_view.lock().unwrap() = DialogView::Hidden;
+            *fake.user.lock().unwrap() = User::Confirms(Duration::from_millis(80));
+            remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
+            assert!(!fake.is_installed(PKG), "{launcher}");
+        }
+
+        // A Cancel can't be told from no answer.
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, false);
+        *fake.dialog_view.lock().unwrap() = DialogView::Hidden;
+        *fake.user.lock().unwrap() = User::Cancels(Duration::from_millis(10));
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Timeout(m) if m.contains("can't be seen")),
+            "{err:?}"
+        );
+        // The list was asked now and then (the first blind look always asks),
+        // not on every look.
+        let n = lists(&fake);
+        assert!((2..=20).contains(&n), "{n} lists");
+    }
+
+    #[tokio::test]
+    async fn the_wait_ends_when_the_session_goes() {
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, true);
+        *fake.user.lock().unwrap() = User::Ignores;
+        let shared = shared();
+        let (res, ()) = tokio::join!(remove(&fake, &shared, PKG, &TIMING), async {
+            sleep(Duration::from_millis(20)).await;
+            fake.st.lock().unwrap().state = State::Stopping;
+        });
+        assert!(matches!(res, Err(Error::NotRunning(_))), "{res:?}");
+    }
+
+    #[tokio::test]
+    async fn removal_never_thaws_android() {
+        // Android suspends right after OK, before the package left the list.
+        let mut fake = Fake::new(State::Running, true);
+        installed(&fake, false);
+        fake.removal_lag = Duration::from_millis(10);
         fake.freeze_after_change.store(true, Ordering::SeqCst);
         let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(
             matches!(&err, Error::Failed(m) if m.contains("suspended")),
             "{err:?}"
         );
-        let calls = fake.cli_calls();
-        assert_eq!(
-            calls.last().unwrap()[1],
-            "remove",
-            "listed while frozen: {calls:?}"
-        );
+        assert_eq!(lists(&fake), 1, "listed while frozen");
         assert!(!fake.calls().contains(&Call::Unfreeze));
 
         // A launcher app's deleted entry needs no list, frozen or not.
         let fake = Fake::new(State::Running, true);
-        fake.add_app(PKG, true);
-        fake.write_desktop(PKG);
+        installed(&fake, true);
         fake.freeze_after_change.store(true, Ordering::SeqCst);
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
     }
 
     #[tokio::test]
-    async fn installs_and_removals_take_turns() {
+    async fn installs_wait_for_the_answer() {
         let dir = tempfile::tempdir().unwrap();
         let apk = write_apk(dir.path(), "a.apk", "org.example.a");
-        let mut fake = Fake::new(State::Running, true);
-        fake.change_delay = Duration::from_millis(40);
-        fake.add_app(PKG, false);
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, false);
+        *fake.user.lock().unwrap() = User::Confirms(Duration::from_millis(40));
         let shared = shared();
-
-        let (installed, removed) = tokio::join!(
-            install(&fake, &shared, &apk, &TIMING),
-            remove(&fake, &shared, PKG, &TIMING)
-        );
-        installed.unwrap();
+        let (removed, installed) = tokio::join!(remove(&fake, &shared, PKG, &TIMING), async {
+            sleep(Duration::from_millis(5)).await;
+            install(&fake, &shared, &apk, &TIMING).await
+        });
         removed.unwrap();
-        assert_eq!(remove_calls(&fake), 1);
+        installed.unwrap();
         let mut spans = fake.change_spans.lock().unwrap().clone();
         spans.sort();
         assert_eq!(spans.len(), 2);
         assert!(
             spans[1].0 >= spans[0].1,
-            "the removal overlapped the install: {spans:?}"
+            "the install started before the dialog was answered: {spans:?}"
         );
     }
 
@@ -1546,12 +1763,26 @@ mod tests {
         let fake = Fake::new(State::Frozen, true);
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert_eq!(fake.state(), State::Frozen);
-        // Android 12+.
+        // No dialog came up, so no window either.
         let fake = Fake::new(State::Frozen, true);
-        fake.add_app(PKG, true);
-        *fake.removal.lock().unwrap() = Removal::Throws;
+        installed(&fake, true);
+        *fake.dialog_view.lock().unwrap() = DialogView::NeverShows;
+        *fake.user.lock().unwrap() = User::Ignores;
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert_eq!(fake.state(), State::Frozen);
+    }
+
+    #[tokio::test]
+    async fn app_info_left_open_after_a_cancel_keeps_android_awake() {
+        let fake = Fake::new(State::Frozen, true);
+        installed(&fake, true);
+        *fake.user.lock().unwrap() = User::Cancels(Duration::from_millis(5));
+        *fake.open_windows.lock().unwrap() = Some("1".into());
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+        assert!(matches!(err, Error::Cancelled(_)), "{err:?}");
+        assert_eq!(prop_gets(&fake), 1);
+        assert!(!fake.froze());
+        assert_eq!(fake.state(), State::Running);
     }
 
     #[tokio::test]

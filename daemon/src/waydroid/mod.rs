@@ -9,6 +9,7 @@ mod apps;
 mod apps_changed;
 mod cli;
 mod gpu;
+mod procs;
 mod proxies;
 mod readiness;
 
@@ -69,10 +70,21 @@ const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
 /// `waydroid app install`: the copy plus Android's own install.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
-const REMOVE_TIMEOUT: Duration = Duration::from_secs(60);
-/// How long InstallApk and RemoveApp look for evidence that Android did it.
+/// How long InstallApk looks for evidence that Android installed the APK.
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(30);
 const CONFIRM_POLL: Duration = Duration::from_secs(1);
+/// RemoveApp, between opening App info and the uninstall dialog over it.
+/// Settings may start App info once more for its two-pane layout (16 ms after
+/// the first start on hardware, with Settings already running).
+const SETTLE: Duration = Duration::from_millis(1500);
+/// How long Android's uninstall dialog may take to come up.
+const DIALOG_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long RemoveApp waits for the user's answer (docs/api.md).
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long OK may take to remove the package once the dialog closed (0.55 s
+/// on hardware).
+const REMOVE_GRACE: Duration = Duration::from_secs(5);
+const DIALOG_POLL: Duration = Duration::from_millis(500);
 /// `waydroid prop get` from an app operation.
 const PROP_GET_TIMEOUT: Duration = Duration::from_secs(5);
 /// `ContainerManager.Freeze` and `Unfreeze`.
@@ -85,9 +97,13 @@ const APP_TIMING: apps::Timing = apps::Timing {
     list: APP_LIST_TIMEOUT,
     launch: LAUNCH_TIMEOUT,
     install: INSTALL_TIMEOUT,
-    remove: REMOVE_TIMEOUT,
     confirm: CONFIRM_TIMEOUT,
     confirm_poll: CONFIRM_POLL,
+    settle: SETTLE,
+    dialog: DIALOG_TIMEOUT,
+    answer: ANSWER_TIMEOUT,
+    grace: REMOVE_GRACE,
+    dialog_poll: DIALOG_POLL,
     prop: PROP_GET_TIMEOUT,
 };
 
@@ -119,6 +135,8 @@ struct Inner {
     apps_tx: watch::Sender<u64>,
     /// Ask the `AppsChanged` watcher for a signal.
     apps_request: Arc<Notify>,
+    /// Sees Android's uninstall dialog in `/proc` (RemoveApp).
+    dialog: procs::DialogProbe,
     stopping: AtomicBool,
 }
 
@@ -166,6 +184,7 @@ impl WaydroidBackend {
             apps: apps::Shared::default(),
             apps_tx: watch::channel(0).0,
             apps_request: Arc::new(Notify::new()),
+            dialog: procs::DialogProbe::new("/proc"),
             stopping: AtomicBool::new(false),
         });
         inner.refresh_now().await;
@@ -213,10 +232,7 @@ impl Backend for WaydroidBackend {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        // No "remove": Waydroid's removeApp fails for every package on Android
-        // 12+ images (integration doc §3). RemoveApp still tries it and
-        // explains the failure.
-        vec!["launch".into(), "install".into()]
+        vec!["launch".into(), "install".into(), "remove".into()]
     }
 
     async fn status(&self) -> Result<Status> {
@@ -347,6 +363,10 @@ impl apps::Host for Inner {
 
     fn apps_changed(&self) {
         self.apps_request.notify_one();
+    }
+
+    fn uninstall_dialog(&self) -> procs::Dialog {
+        self.dialog.dialog()
     }
 }
 
