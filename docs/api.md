@@ -23,7 +23,7 @@ paths, except icon file paths, which are plain files.
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`. The frontend hides UI for anything missing. Waydroid currently reports `launch` and `install`. `remove` stays out while Waydroid can't remove apps on Android 12+ images (see `RemoveApp`). |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install` and `remove`. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 
 `State` mapping for Waydroid. The checks are evaluated top to bottom, and the
@@ -73,7 +73,7 @@ it is implemented.
 | `LaunchApp` | `(s package) → ()` | ✅ | Requires `running`/`frozen` with a live session process, otherwise `NotRunning`. **Never spawns a session.** **Unfreezes first** if frozen, and doesn't freeze again. If `running && !Ready`, waits for `Ready` like `ListApps` (60 s, then `Timeout`). `InvalidArgument` if `package` isn't a valid package name or isn't installed. Returns once Android has been asked to start the app. The window appears shortly after. |
 | `InstallApk` | `(s path) → s package` | ✅ | `path` must be an **absolute** path to a regular file the daemon can read, and an APK whose manifest declares a valid package name. Otherwise `InvalidArgument`, before anything is queued. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. If it had to unfreeze, it **freezes again** when done, whatever the result, unless an app window is open or a `LaunchApp` overlapped it (Android wouldn't suspend again by itself, integration doc §6.5). Serialized internally: concurrent calls queue, in arrival order, together with `RemoveApp` calls. Waydroid ignores Android's install result, so the call **confirms** it (up to 30 s): a new package must appear in the app list, and an updated launcher app must get its launcher entry rewritten. `Failed` without that evidence (e.g. incompatible APK, update signed with another key). A reinstall of a package without a launcher entry can't be confirmed and counts as success. `Timeout` if `waydroid app install` takes over 3 min (Android may still finish). Returns the package name from the APK's manifest, the name `ListApps` and `LaunchApp` use. Long-running, so clients should raise their method timeout (≥ 5 min, more when several installs queue). Details: integration doc §6.13. |
 | `InstallApkFd` | `(h fd) → ()` | later | For sandboxed clients. |
-| `RemoveApp` | `(s package) → ()` | ✅ | **Not in `Capabilities`** (see the ⚠ below), but implemented. `InvalidArgument` if `package` isn't a valid package name. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`, and it freezes again like `InstallApk`. `InvalidArgument` if the package isn't in the app list. Queued with `InstallApk` calls, in arrival order. The call **confirms** the removal (up to 30 s): the app's launcher entry is deleted, or the package leaves the app list. `Failed` if Android refuses (the message is Waydroid's) or the package is still listed. ⚠ **On Android 12+ Waydroid images it always returns `Failed`**: Waydroid's own `removeApp` is broken there and removes nothing (integration doc §3, proven on Android 13, reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)). The message says so. Clients should raise their method timeout (≥ 3 min, more when installs queue ahead). Details: integration doc §6.13. |
+| `RemoveApp` | `(s package) → ()` | ✅ | **The user confirms it in Android's own uninstall dialog**, so the frontend shouldn't ask first. `InvalidArgument` if `package` isn't a valid package name. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. `InvalidArgument` if the package isn't in the app list. Then it opens the app's **App info** page in a new Android window, with the dialog over it ("Do you want to uninstall this app?", Cancel, OK), and **waits for the answer**. Ok once the app is gone. **`Cancelled`** once the dialog has closed and the app is still installed 5 s later: Cancel, BACK, or anything that closed it, and also an OK that Android couldn't carry out (e.g. for a system app). **`Timeout`** if there's no answer within 5 min: the dialog stays up, and a later OK still removes the app, which `AppsChanged` reports. `Failed` if the dialog doesn't come up. App info closes itself after a removal and stays open after a Cancel. If it had to unfreeze, it freezes again like `InstallApk`, so not while App info is open. Queued with `InstallApk` calls, in arrival order: one dialog at a time, and installs wait while it is up. Where the daemon can't see Android's processes (`/proc` mounted with `hidepid`), a Cancel ends in `Timeout` too. Clients should raise their method timeout (≥ 7 min, more when installs queue ahead). Details: integration doc §6.15. |
 | `GetProp` | `(s key) → s` | | Runtime Android property. |
 | `SetProp` | `(s key, s value) → ()` | | Runtime only. `persist.*` keys survive restarts, others don't. |
 
@@ -98,6 +98,7 @@ human-readable.
 | `Busy` | Conflicting transition in progress (e.g. `Start` while `stopping`) |
 | `Timeout` | Backend did not reach the expected state in time |
 | `InvalidArgument` | Bad package name or path, or the package is not installed |
+| `Cancelled` | The user declined in a dialog the backend showed (`RemoveApp`) |
 | `Failed` | Anything else. The message includes the backend's error text |
 
 ## Daemon-internal `Backend` trait
@@ -172,10 +173,20 @@ Waydroid implementation:
   `ContainerManager.Freeze` afterwards, but only while it is still `running`,
   no `LaunchApp` overlapped (a counter bumped when one starts and ends), and
   `waydroid prop get waydroid.open_windows` prints `0` (§6.5).
-* **remove_app**: validate the name, wait for the change queue, prepare as
-  above, and list once (the package must be there). Then
-  `waydroid app remove <pkg>` with the session's `XDG_DATA_HOME` (60 s
-  timeout), and confirm it and freeze again like an install.
+* **remove_app**: validate the name, wait for the change queue (held until
+  the answer), prepare as above, and list once (the package must be there).
+  Then `waydroid app intent android.settings.APPLICATION_DETAILS_SETTINGS
+  package:<pkg>` and, 1.5 s later, `waydroid app intent
+  android.intent.action.DELETE package:<pkg>`, both run like `app launch`
+  (the session's `XDG_DATA_HOME`, the `WAYLAND_DISPLAY` guard, 20 s timeout).
+  `waydroid app remove` is broken on Android 12+ images (integration doc §3)
+  and no longer used. Every 0.5 s it looks at the package installer's process
+  in `/proc` (`daemon/src/waydroid/procs.rs`: its `oom_score_adj` is `0`
+  while the dialog is Android's foreground activity): the dialog must come up
+  within 10 s and be answered within 5 min, and once it has closed the
+  removal must show within 5 s, confirmed as before (deleted launcher entry,
+  or gone from `app list`, asked only while `running`). Then it freezes again
+  like an install (integration doc §6.15).
 * **AppsChanged** (`daemon/src/waydroid/apps_changed.rs`): inotify on
   `<xdg_data_home>/applications`, following the `GetSession` dict and retried
   every 2 s while it fails. Changes to `waydroid.*.desktop` entries, and
@@ -194,7 +205,8 @@ interface above, with no backend logic. `start` returns once Android is
 **Ready**, not merely `running`. Its default `--timeout` is 60 s. On timeout it
 exits 1 with "Android may still be booting". `install` makes a relative path
 absolute before sending it, because the daemon runs in another directory, and
-prints the package name the daemon returns. It
+prints the package name the daemon returns. `remove` says on stderr that it
+waits for the answer in Android's uninstall dialog. It
 sets no method timeout of its own, so it waits for the daemon's. `watch` prints
 `State`, `Ready` and `LastError` (the current values first, then each change)
 and every `AppsChanged`, one line each, prefixed with the seconds since it
@@ -209,4 +221,5 @@ started, until interrupted.
 | External sessions | Adopted. `Stop` stops them too |
 | Install API | `InstallApk(s path) → s package` now, `InstallApkFd(h)` later |
 | `InstallApk` result | The installed package's name (approved 2026-11-28) |
+| `RemoveApp` on Android 12+ | Android's uninstall dialog over App info; the call waits for the answer, with a new `Cancelled` error (approved 2026-11-29) |
 | Session process | systemd transient user unit `zx-waydroid-session.service`, logs in the journal |

@@ -13,7 +13,8 @@ the hardware verification log).
   fake), `apps_changed.rs` (AppsChanged: inotify on the launcher entries,
   debounced), `apk.rs` (reads an APK's package name: zip + binary XML),
   `readiness.rs` (Ready inference + poller), `gpu.rs`, `cli.rs` (safe
-  `waydroid` CLI runner + parsers), `proxies.rs`. The D-Bus interface is in
+  `waydroid` CLI runner + parsers), `procs.rs` (sees Android's uninstall
+  dialog in `/proc`), `proxies.rs`. The D-Bus interface is in
   `daemon/src/service.rs`.
 - `install.fish [--uninstall]`: user install (cargo install into `~/.cargo`,
   user unit, D-Bus activation file).
@@ -42,8 +43,8 @@ the hardware verification log).
 | `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13); the rewrite is detected by inode/mtime change, not by the clock. Returns the package name | `789c964` `d82b171` `69bd756` `7258f25` `40e7cc8`, verified 2026-11-26 to 2026-11-28 (§7) |
 | `zxctl launch <pkg>`, `zxctl install <apk>` (relative paths made absolute) | `dd443a9` |
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
-| `RemoveApp`: same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). **Error paths verified; the removal itself can't work here** (Waydroid bug, proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)), so `remove` is not in `Capabilities` | `f28cd75` `1ac8768` `933f433`, verified 2026-11-27 and 2026-11-28 (§7) |
-| `zxctl remove <pkg>`, `zxctl watch` (property changes and AppsChanged) | `63c2857`, used throughout 2026-11-27 |
+| `RemoveApp` through Android's own uninstall dialog over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`. The dialog flow verified by hand 2026-11-29 (§7); **the daemon's own run is the next task** |
+| `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -125,44 +126,49 @@ the hardware verification log).
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
 
-## Next task: RemoveApp through Android's uninstall dialog, then the frontend
+## Next task: RemoveApp on hardware, then the frontend
 
 The installed daemon (`~/.cargo/bin/zx-playerd`) predates LaunchApp,
 InstallApk, RemoveApp, AppsChanged, freezing again and the stderr fix.
 `./install.fish` updates it (the maintainer's call).
 
-Decided on 2026-11-28: `remove` left `Capabilities` (`933f433`) and the bug
-is reported upstream (#64 above); InstallApk returns the package name;
-InstallApk/RemoveApp freeze again; the adb key never expires.
+Decided on 2026-11-28: InstallApk returns the package name; InstallApk and
+RemoveApp freeze again; the adb key never expires. Decided on 2026-11-29:
+RemoveApp goes through Android's own uninstall dialog over App info and waits
+for the answer, with a new `Cancelled` error, and `remove` is back in
+`Capabilities` (`76ee3f8`, integration doc §6.15). The other option had been
+calling `PackageManager` over binder ourselves (libgbinder, as uid 1000):
+silent, but a bigger project.
 
-**Option (b), Android's own uninstall dialog, works** (tested 2026-11-29,
-integration doc §6.15 and §7). `waydroid app intent
-android.intent.action.DELETE package:<pkg>` always opens the dialog, and its
-OK removes the app on Android 13. But Waydroid shows it only over an opaque
-app task: alone, the launcher beneath it is blacklisted by the hwcomposer, so
-no window appears (the 2026-11-27 puzzle). Opening the app's App info first
-(`android.settings.APPLICATION_DETAILS_SETTINGS package:<pkg>`) gives it a
-window. Nothing reports the answer, but the host can see the dialog close
-through its process's `oom_score_adj` (`0` while it is up). **To settle with
-the maintainer, then implement:** whether `RemoveApp` waits for the answer
-(removed, a new `Cancelled` error, or `Timeout`) or returns once the dialog is
-up (the removal then arrives as `AppsChanged`), and which window hosts the
-dialog (always App info, or an app window that is already open). `remove`
-then goes back into `Capabilities`, and `waydroid app remove` is no longer
-called. The other option was (c), calling `PackageManager` over binder
-ourselves (libgbinder, as uid 1000): silent, but a bigger project.
+**Next: run the new RemoveApp on hardware.** It opens windows, so get the
+maintainer's OK and give the heads-up first. Stop the installed daemon
+(`systemctl --user stop zx-playerd`) and run the dev build, then try it on
+F-Droid with `zxctl remove` and `zxctl watch`, answering through adb (§7):
+Cancel (`Cancelled` about 5 s after the dialog closed, App info still open),
+OK (`removed`, the entry deleted, one `AppsChanged`, App info and its window
+gone; then reinstall F-Droid from a copy of its APK), both from `frozen` (it
+unfreezes, and freezes again after the OK), once with another app open, and
+an unknown package (`InvalidArgument`). Waiting out the 5-minute `Timeout` is
+optional. Afterwards bring the installed daemon back (or `./install.fish`,
+the maintainer's call).
 
 **Then the frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus
 API). What it must get right is in `docs/api.md`: raise method timeouts
 (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min, `RemoveApp`
-≥ 3 min), treat `frozen` as idle (not "off"), re-list on `AppsChanged`, hide
-features missing from `Capabilities`, and warn on `gpu=software`.
+≥ 7 min), treat `frozen` as idle (not "off"), re-list on `AppsChanged`, hide
+features missing from `Capabilities`, don't ask before `RemoveApp` (Android's
+dialog does) and take `Cancelled` as a normal answer, and warn on
+`gpu=software`.
 
 ## Known limits
 
-- **RemoveApp** can't remove anything on Android 12+ images (Waydroid bug,
-  android_vendor_waydroid#64), so `remove` is not in `Capabilities`. Its
-  confirmation logic is only unit-tested.
+- **RemoveApp** (§6.15) needs the user's answer in Android's dialog, shown
+  over the app's App info page. App info stays open after a Cancel, and with
+  another app window open, a Settings window can stay behind showing App
+  info's last frame. `Cancelled` also covers an OK that leaves the package
+  installed (system apps). The dialog is seen through the installer's
+  `oom_score_adj` in `/proc`, so with `hidepid` a Cancel ends in `Timeout`.
+  Installs wait while a dialog is up.
 - **Awake after an unfreeze without a window** (§6.5): a failed LaunchApp
   leaves the container `running`. InstallApk and RemoveApp freeze it again,
   but an app launched outside zx-player in the moment between their
@@ -198,9 +204,11 @@ features missing from `Capabilities`, and warn on `gpu=software`.
 
 ## Open questions
 
-- **Upstream fix:** android_vendor_waydroid#64 includes the one-flag fix. A
-  pull request with it (both patch files) might land sooner, but it would be a
-  contribution from the maintainer's account, so it's their call.
+- **Upstream fix:** android_vendor_waydroid#64 includes the one-flag fix.
+  Fixed images would make silent removals possible again (the frontend would
+  then confirm itself). A pull request with it (both patch files) might land
+  sooner, but it would be a contribution from the maintainer's account, so
+  it's their call.
 - **Git history:** the old D-Bus identifier is still in history at `e32ce52`
   (added) and `a133c04` (removed). The maintainer handles history rewrites;
   never rewrite or push.
