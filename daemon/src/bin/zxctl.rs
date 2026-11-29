@@ -6,7 +6,7 @@
 //!     zxctl apps [--json]
 //!     zxctl launch <package>
 //!     zxctl install <apk>           # relative paths are made absolute here
-//!     zxctl remove <package>
+//!     zxctl remove <package>        # waits for the answer in Android's uninstall dialog
 //!     zxctl watch                   # property changes and AppsChanged, until ^C
 
 use std::collections::{BTreeMap, HashMap};
@@ -279,6 +279,7 @@ async fn run(args: &Args) -> Result<(), Failure> {
         }
         "remove" => {
             let package = args.operand.as_deref().expect("checked by parse_args");
+            eprintln!("zxctl: answer Android's uninstall dialog for {package} (up to 5 min)");
             proxy.remove_app(package).await?;
             println!("removed {package}");
         }
