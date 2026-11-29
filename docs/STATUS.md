@@ -69,11 +69,15 @@ the hardware verification log).
   (reinstalled on 2026-11-29, after the uninstall dialog removed it). Copy
   its APK from Android's data instead of downloading it:
   `~/.local/share/waydroid/data/app/*/org.fdroid.fdroid-*/base.apk`.
-  Stripping its `META-INF/` gives an APK Android rejects.
+  Copy it out (to the scratchpad) before a test that removes F-Droid: the
+  uninstall deletes it. Stripping its `META-INF/` gives an APK Android rejects.
 - App windows have the Wayland class `waydroid.<package>`. `hyprctl clients
   -j` shows them (filter by class; don't dump other windows). The maintainer
   keeps the screen unlocked during sessions, so Android's UI can be checked
-  with `grim -g "<x>,<y> <w>x<h>"` on a Waydroid window's geometry.
+  with `grim -g "<x>,<y> <w>x<h>"` on a Waydroid window's geometry. That grabs
+  the screen area, not the window: first check that the window's workspace is
+  visible (`hyprctl monitors -j`, `activeWorkspace`), or you capture whatever
+  else is there.
 - **Input:** `ydotool` (`ydotoold` runs as `ydotool.service`) moves the
   maintainer's real cursor and types on their keyboard. Use it only after they
   say they're away; otherwise ask first. Hyprland can send a key to one window
@@ -152,6 +156,16 @@ an unknown package (`InvalidArgument`). Waiting out the 5-minute `Timeout` is
 optional. Afterwards bring the installed daemon back (or `./install.fish`,
 the maintainer's call).
 
+How the 2026-11-29 manual run was driven, which works for this one too:
+`zxctl remove` blocks until the answer (zbus sets no method timeout), so run
+it in the background, poll `adb shell dumpsys activity activities` until
+`topResumedActivity` is `…UninstallerActivity`, then press Cancel or OK with
+`uiautomator dump` and `input tap` (adb bullet above). To start from `frozen`,
+wait: Android suspends 60 s after the last input (adb key events count) once
+no window is open. Run the dev daemon in the background with
+`RUST_LOG=info,zxplayer=debug`, and when done, kill it by PID and
+`systemctl --user start zx-playerd`.
+
 **Then the frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus
 API). What it must get right is in `docs/api.md`: raise method timeouts
 (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min, `RemoveApp`
@@ -193,7 +207,9 @@ dialog does) and take `Cancelled` as a normal answer, and warn on
 - One `LaunchApp` from frozen showed no window: the first Settings launch of
   the first session. Android recorded the launch, then logged a second user
   unlock 10 s later. Not reproduced (§7). It may be related to the state an
-  outside unfreeze leaves Android in (§6.5).
+  outside unfreeze leaves Android in (§6.5). A lead, not checked: until the
+  user is unlocked, Android's home is Settings' `FallbackHome`, which the
+  hwcomposer blacklists like the launcher (§6.15).
 - `ip_address` comes from the dnsmasq lease file and may be stale after the
   container stops.
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
