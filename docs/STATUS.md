@@ -56,7 +56,7 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
 | `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
-| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, end-to-end test and desktop entry after them. `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop. **The installed daemon predates launching, installing and uninstalling** |
+| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop. **The installed daemon predates launching, installing and uninstalling** |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -142,63 +142,23 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
 
-## Next task: the frontend
+## Next
 
-The installed daemon (`~/.cargo/bin/zx-playerd`) predates LaunchApp,
-InstallApk, RemoveApp, AppsChanged, freezing again and the stderr fix.
-`./install.fish` updates it (the maintainer's call).
-
-Decided on 2026-11-28: InstallApk returns the package name; InstallApk and
-RemoveApp freeze again; the adb key never expires. Decided on 2026-11-29:
-RemoveApp goes through Android's own uninstall dialog over App info and waits
-for the answer, with a new `Cancelled` error, and `remove` is back in
-`Capabilities` (`76ee3f8`, integration doc §6.15).
-
-RemoveApp ran through the daemon on 2026-11-30 (§7): Ok, `Cancelled`,
-`InvalidArgument`, from awake and from `frozen`, and with Calculator open,
-all as specified, except that with an app open every removal left App
-info's window behind, showing its last frame. The maintainer asked for a
-fix: `ca43d9a` reads `waydroid.open_windows` first, and with an app window
-open asks for the dialog alone, which shows inside that window (integration
-doc §6.15). Bringing the launcher up afterwards would not do: it closes
-every Waydroid window, the user's app included. Checked on hardware the
-same day (§7): with Calculator open, the dialog came up inside its window
-and nothing was left behind, after Cancel and OK alike. With no window
-open, App info is still used.
-
-How hardware runs with dialogs are driven: run the dev daemon in the
-background with `RUST_LOG=info,zxplayer=debug` after `systemctl --user stop
-zx-playerd`, run `zxctl remove` in the background (it blocks until the
-answer), poll `adb shell dumpsys activity activities` until
-`topResumedActivity` is `…UninstallerActivity`, then press Cancel or OK
-with `uiautomator dump` and `input tap` (adb bullet above). To start from
-`frozen`, wait: Android suspends 60 s after the last input (adb key events
-count) once no window is open. When done, kill the dev daemon by PID and
-`systemctl --user start zx-playerd`.
-
-**The frontend's design** (`docs/frontend.md`, proposed 2026-11-30) waits
-for the maintainer's approval and answers to its open questions: a `Gpu`
-property, the cached app list, auto-start, which apps to show, the look,
-launching while Android is off, the minimum Qt version, packaging. F1 was
-built on it so that there is something to look at, and is easy to change.
-
-**Next:** the maintainer's review of the design and of F1 to F4, and
-answers to the open questions. F5 (the GPU warning, error texts, the app
-icon, installing the frontend) waits for the answers on the `Gpu` property
-and packaging; the desktop entry and `cmake --install` rules are done. To
-use the window for more than Start/Stop and the list, the installed daemon
-needs `./install.fish` (the maintainer's call).
-
-How the 2026-11-30 end-to-end run was driven: the dev daemon swapped in as
-for the RemoveApp runs, `tst_e2e` run with `ZX_E2E=1 ZX_E2E_APK=<copy of
-F-Droid's APK> QT_QPA_PLATFORM=offscreen`, and a script that waited for
-Ready, connected adb and answered the two uninstall dialogs (Cancel, then
-OK) with `uiautomator dump` and `input tap`. After Android stopped,
-`adb kill-server` hung: kill the adb server process if it does.
-
-At the end of the 2026-11-30 session everything was as before it: the
-idle inhibitor off, the installed daemon running, Android stopped, no adb
-server, F-Droid installed.
+1. **The maintainer's review** of the frontend's design (`docs/frontend.md`,
+   proposed 2026-11-30) and of F1 to F4, and answers to the design's open
+   questions: a `Gpu` property, the cached app list, auto-start, which apps
+   to show, the look, launching while Android is off, the minimum Qt
+   version, packaging. F1 was built on the proposal so that there is
+   something to look at, and is easy to change.
+2. **F5** (the GPU warning, error texts, the app icon, installing the
+   frontend) waits for the answers on the `Gpu` property and packaging. The
+   desktop entry and `cmake --install` rules are done (`cb35309`).
+3. **The installed daemon** (`~/.cargo/bin/zx-playerd`, from 2026-11-25)
+   predates LaunchApp, InstallApk, RemoveApp, AppsChanged, freezing again
+   and the stderr fix, and the installed `zxctl` predates `launch`,
+   `install`, `remove` and `watch`. The window needs a newer daemon for
+   more than Start/Stop and the list. `./install.fish` updates both (the
+   maintainer's call).
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
@@ -207,6 +167,44 @@ timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
 `RemoveApp` (Android's dialog does, maybe in the open app's window: point the
 user to it) and take `Cancelled` as a normal answer, and warn on
 `gpu=software`. F1 to F4 cover all of it but the GPU warning (F5).
+
+## Decisions since the API's approval
+
+- 2026-11-28: InstallApk returns the package name; InstallApk and RemoveApp
+  freeze again; the adb key never expires.
+- 2026-11-29: RemoveApp goes through Android's own uninstall dialog over App
+  info and waits for the answer, with a new `Cancelled` error, and `remove`
+  is back in `Capabilities` (`76ee3f8`, integration doc §6.15).
+- 2026-11-30: with an app window open, the dialog shows inside that window
+  instead (`ca43d9a`, integration doc §6.15). The daemon's own RemoveApp run
+  that day (§7) went as specified, except that with an app open every
+  removal left App info's window behind, showing its last frame, and the
+  maintainer asked for a fix. Bringing the launcher up afterwards would not
+  do: it closes every Waydroid window, the user's app included. Checked on
+  hardware the same day (§7): with Calculator open, the dialog came up
+  inside its window and nothing was left behind, after Cancel and OK alike.
+  With no window open, App info is still used.
+
+## How hardware runs are driven
+
+- **Dialogs** (the RemoveApp runs): run the dev daemon in the background
+  with `RUST_LOG=info,zxplayer=debug` after `systemctl --user stop
+  zx-playerd`, run `zxctl remove` in the background (it blocks until the
+  answer), poll `adb shell dumpsys activity activities` until
+  `topResumedActivity` is `…UninstallerActivity`, then press Cancel or OK
+  with `uiautomator dump` and `input tap` (adb bullet above). To start from
+  `frozen`, wait: Android suspends 60 s after the last input (adb key
+  events count) once no window is open. When done, kill the dev daemon by
+  PID and `systemctl --user start zx-playerd`.
+- **End to end** (`tst_e2e`, 2026-11-30): the dev daemon swapped in as for
+  the dialogs, `tst_e2e` run with `ZX_E2E=1 ZX_E2E_APK=<copy of F-Droid's
+  APK> QT_QPA_PLATFORM=offscreen`, and a script that waited for Ready,
+  connected adb and answered the two uninstall dialogs (Cancel, then OK)
+  with `uiautomator dump` and `input tap`. After Android stopped,
+  `adb kill-server` hung: kill the adb server process if it does.
+- The 2026-11-30 session left the machine as it found it: the idle
+  inhibitor off, the installed daemon running, Android stopped, no adb
+  server, F-Droid installed.
 
 ## Known limits
 
