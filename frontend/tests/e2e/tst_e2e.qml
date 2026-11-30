@@ -80,6 +80,17 @@ TestCase {
         verify(grid.canLaunch);
     }
 
+    // The daemon learns how Android renders shortly after Ready (Gpu), and
+    // the header warns when apps render on the CPU.
+    function test_1b_gpu() {
+        tryVerify(() => {
+            return DaemonClient.gpu !== "";
+        }, 60000, "no Gpu after Ready");
+        console.log("e2e: Gpu is " + DaemonClient.gpu);
+        const onCpu = DaemonClient.gpu === "software" || DaemonClient.gpu === "mixed";
+        compare(find("gpuWarning").visible, onCpu);
+    }
+
     function test_2_launch() {
         const tile = tileOf("com.android.calculator2");
         mouseClick(tile);
