@@ -324,8 +324,9 @@ Small commits, each building and passing its tests from a clean export.
    checked on hardware (below).
 6. **F6:** apps while Android is off. The daemon lists the apps from their
    launcher entries, so listing never thaws Android and works while it is
-   off, and a click on a tile starts Android, then launches the app.
-   Approved, below ("F6: apps while Android is off").
+   off, and a click on a tile starts Android, then launches the app
+   ("F6: apps while Android is off", below). Done (`9b88703`, `83029df`,
+   `3ca141c`, `420ae6d`), not yet on hardware.
 
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,
@@ -350,7 +351,11 @@ running", "Software rendering" and the 15 launcher apps.
 
 Status: **approved (2026-11-30)** as proposed: a new method rather than a
 change to `ListApps`, the daemon's `XDG_DATA_HOME` while there is no
-session, and the entries as the grid's source in every state. Today the
+session, and the entries as the grid's source in every state. Built on
+2026-11-30 (Milestones), and checked with unit tests and with the dev
+daemon on a private bus while Android was off: `zxctl apps --cached` and
+the window, headless, listed the 15 launcher apps. Not yet on hardware:
+the installed daemon predates `ListCachedApps`. Before F6 the
 grid stays empty until Android has booted with the window open, listing a
 frozen Android thaws it, and a tile does nothing while Android is off. With F6 the window shows the
 launcher apps at once, in every state, without waking Android, and a click

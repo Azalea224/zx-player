@@ -62,6 +62,7 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
 | Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop |
 | Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`, `0898e77` (the GPU step in `tst_e2e`). Installed with `./install.fish` and verified 2026-11-30 against the installed daemon: `tst_e2e` 9 of 9 in 34 s, `Gpu` `software` 0.2 s after Ready and `""` again on stop (`zxctl watch`), and the installed `zx-player`, headless in `cage`, with "Software rendering" and the 15 apps (`docs/frontend.md`). Not on hardware: a failed app list, and the app launcher's entry (valid, not looked at) |
+| Frontend F6: apps while Android is off. `ListCachedApps` (daemon: the launcher apps from their entries, without asking Android, capability `cached-list`, `zxctl apps --cached`), the grid listing with it in every state, and a click while Android is off starting it, then opening the app | `261ba22` (design), `9b88703` `83029df` `3ca141c` `420ae6d`. Checked with unit tests, and with the dev daemon on a private bus while Android was off: `zxctl apps --cached` and the window, headless, listed the 15 launcher apps. **Not on hardware yet** (Next, 1) |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -149,10 +150,11 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **F6:** apps while Android is off, approved 2026-11-30 (frontend.md,
-   "F6"): a new `ListCachedApps` reads the launcher entries without asking
-   Android, the grid lists with it in every state, and a click on a tile
-   while Android is off starts it, then launches the app. Being built.
+1. **Installing, and F6 on hardware** (the maintainer's call; heads-up
+   first, since starting Android flashes a window). The installed daemon
+   predates `ListCachedApps`. `./install.fish`, then `tst_e2e`, which now
+   also opens Calculator with Android off, starting it, and the window
+   opened while Android is off should show the apps at once.
 2. **The rest of the maintainer's review:** approving the design as a
    whole, and F1 to F5 themselves, now installed (zx-player should be in
    the app launcher; its entry is valid, but nobody has looked). The
@@ -160,7 +162,7 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
    Resolved questions).
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`
-on 2026-11-30, from `0898e77`. Reinstall after daemon changes that should
+on 2026-11-30, from `0898e77`, before F6. Reinstall after daemon changes that should
 reach the window (the maintainer's call).
 
 **What the frontend must get right** is in `docs/api.md`: raise method
@@ -241,6 +243,11 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   old `.desktop` mtimes make it report Ready early (§6.9).
 - GPU keys stay empty for a session discovered `frozen` until something thaws it
   (by design: no thaw just to read props).
+- **ListCachedApps** (§6.11): with no session it reads the entries under
+  the daemon's `XDG_DATA_HOME`. After a session started outside zx-player
+  with another `XDG_DATA_HOME`, the window lists, while Android is off,
+  the apps of the Android that zx-player would start, not that one's. An
+  entry's name is Android's label as of when the session wrote it.
 - **AppsChanged** (§6.14): changes to apps without a launcher entry made
   outside zx-player go unseen. One change can give two signals, and every boot
   gives one.
@@ -264,9 +271,8 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
   `install.fish`).
 - Not implemented: `Freeze`/`Unfreeze`/`GetProp`/`SetProp` (return
-  `NotSupported`), `InstallApkFd`, the app list from the launcher entries,
-  libgbinder transport, the Redroid backend, and the frontend's F6
-  (`docs/frontend.md`).
+  `NotSupported`), `InstallApkFd`, libgbinder transport and the Redroid
+  backend.
 
 ## Open questions
 

@@ -452,8 +452,8 @@ different `XDG_DATA_HOME`.
     in `daemon/src/waydroid/gpu.rs` and in `docs/api.md` (`GetStatus`, and
     the `Gpu` property for GUIs).
 
-11. **App list from the launcher entries (F6, approved 2026-11-30;
-    frontend.md, "F6").** The launcher entries (§5) outlive the session:
+11. **App list from the launcher entries (F6, approved and built
+    2026-11-30 in `daemon/src/waydroid/entries.rs`; frontend.md, "F6").** The launcher entries (§5) outlive the session:
     its user service only quits its loop on stop
     (`user_manager.py:174-181`), and the next unlock deletes the stale ones
     (`:148-150`). So they are the launcher apps as Waydroid last recorded
