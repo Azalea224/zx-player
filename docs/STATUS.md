@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-11-29. Read this first in a new session, then `CLAUDE.md`,
+Last updated 2026-11-30. Read this first in a new session, then `CLAUDE.md`,
 `docs/api.md` and `docs/waydroid-integration.md` (§6 has the design rules, §7
 the hardware verification log).
 
@@ -43,7 +43,7 @@ the hardware verification log).
 | `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13); the rewrite is detected by inode/mtime change, not by the clock. Returns the package name | `789c964` `d82b171` `69bd756` `7258f25` `40e7cc8`, verified 2026-11-26 to 2026-11-28 (§7) |
 | `zxctl launch <pkg>`, `zxctl install <apk>` (relative paths made absolute) | `dd443a9` |
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
-| `RemoveApp` through Android's own uninstall dialog over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`. The dialog flow verified by hand 2026-11-29 (§7); **the daemon's own run is the next task** |
+| `RemoveApp` through Android's own uninstall dialog over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`. The dialog flow verified by hand 2026-11-29, the daemon's own run 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
@@ -61,12 +61,12 @@ the hardware verification log).
   `waydroid prop get` (or other CLI calls) just to read state while frozen,
   because it thaws the container.
 - A session is often up on this machine (the tests from 2026-11-26 to
-  2026-11-29 left it stopped). Don't `stop`/`Freeze` it or replace the
+  2026-11-30 left it stopped). Don't `stop`/`Freeze` it or replace the
   installed daemon without being asked. Read-only `zxctl status` is fine.
 - Starting a session D-Bus-activates `waydroid-container.service` (root). It
   stays active afterwards. Stopping it needs root.
 - Install tests: F-Droid (`org.fdroid.fdroid`) is installed in Android
-  (reinstalled on 2026-11-29, after the uninstall dialog removed it). Copy
+  (reinstalled on 2026-11-30, after the RemoveApp tests removed it). Copy
   its APK from Android's data instead of downloading it:
   `~/.local/share/waydroid/data/app/*/org.fdroid.fdroid-*/base.apk`.
   Copy it out (to the scratchpad) before a test that removes F-Droid: the
@@ -130,7 +130,7 @@ the hardware verification log).
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
 
-## Next task: RemoveApp on hardware, then the frontend
+## Next task: the frontend
 
 The installed daemon (`~/.cargo/bin/zx-playerd`) predates LaunchApp,
 InstallApk, RemoveApp, AppsChanged, freezing again and the stderr fix.
@@ -140,33 +140,26 @@ Decided on 2026-11-28: InstallApk returns the package name; InstallApk and
 RemoveApp freeze again; the adb key never expires. Decided on 2026-11-29:
 RemoveApp goes through Android's own uninstall dialog over App info and waits
 for the answer, with a new `Cancelled` error, and `remove` is back in
-`Capabilities` (`76ee3f8`, integration doc §6.15). The other option had been
-calling `PackageManager` over binder ourselves (libgbinder, as uid 1000):
-silent, but a bigger project.
+`Capabilities` (`76ee3f8`, integration doc §6.15).
 
-**Next: run the new RemoveApp on hardware.** It opens windows, so get the
-maintainer's OK and give the heads-up first. Stop the installed daemon
-(`systemctl --user stop zx-playerd`) and run the dev build, then try it on
-F-Droid with `zxctl remove` and `zxctl watch`, answering through adb (§7):
-Cancel (`Cancelled` about 5 s after the dialog closed, App info still open),
-OK (`removed`, the entry deleted, one `AppsChanged`, App info and its window
-gone; then reinstall F-Droid from a copy of its APK), both from `frozen` (it
-unfreezes, and freezes again after the OK), once with another app open, and
-an unknown package (`InvalidArgument`). Waiting out the 5-minute `Timeout` is
-optional. Afterwards bring the installed daemon back (or `./install.fish`,
-the maintainer's call).
+RemoveApp ran through the daemon on 2026-11-30 (§7): Ok, `Cancelled`,
+`InvalidArgument`, from awake and from `frozen`, and with Calculator open,
+all as specified. One new finding: with another app open, every RemoveApp
+leaves a stale Settings window (after an OK too), and they keep Android
+awake (Known limits). Whether to do anything about it (e.g. bring the
+launcher up first when only those windows remain) is the maintainer's call.
 
-How the 2026-11-29 manual run was driven, which works for this one too:
-`zxctl remove` blocks until the answer (zbus sets no method timeout), so run
-it in the background, poll `adb shell dumpsys activity activities` until
-`topResumedActivity` is `…UninstallerActivity`, then press Cancel or OK with
-`uiautomator dump` and `input tap` (adb bullet above). To start from `frozen`,
-wait: Android suspends 60 s after the last input (adb key events count) once
-no window is open. Run the dev daemon in the background with
-`RUST_LOG=info,zxplayer=debug`, and when done, kill it by PID and
+How hardware runs with dialogs are driven: run the dev daemon in the
+background with `RUST_LOG=info,zxplayer=debug` after `systemctl --user stop
+zx-playerd`, run `zxctl remove` in the background (it blocks until the
+answer), poll `adb shell dumpsys activity activities` until
+`topResumedActivity` is `…UninstallerActivity`, then press Cancel or OK
+with `uiautomator dump` and `input tap` (adb bullet above). To start from
+`frozen`, wait: Android suspends 60 s after the last input (adb key events
+count) once no window is open. When done, kill the dev daemon by PID and
 `systemctl --user start zx-playerd`.
 
-**Then the frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus
+**The frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus
 API). What it must get right is in `docs/api.md`: raise method timeouts
 (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min, `RemoveApp`
 ≥ 7 min), treat `frozen` as idle (not "off"), re-list on `AppsChanged`, hide
@@ -177,9 +170,11 @@ dialog does) and take `Cancelled` as a normal answer, and warn on
 ## Known limits
 
 - **RemoveApp** (§6.15) needs the user's answer in Android's dialog, shown
-  over the app's App info page. App info stays open after a Cancel, and with
-  another app window open, a Settings window can stay behind showing App
-  info's last frame. `Cancelled` also covers an OK that leaves the package
+  over the app's App info page. App info stays open after a Cancel. With
+  another app window open, a Settings window stays behind showing App info's
+  last frame, after an OK too: one per RemoveApp. `waydroid.open_windows`
+  counts them, so Android stays awake and isn't frozen again until they're
+  closed or the launcher comes on top (§6.15, §7 2026-11-30). `Cancelled` also covers an OK that leaves the package
   installed (system apps). The dialog is seen through the installer's
   `oom_score_adj` in `/proc`, so with `hidepid` a Cancel ends in `Timeout`.
   Installs wait while a dialog is up.
