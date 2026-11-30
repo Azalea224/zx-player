@@ -5,6 +5,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QFileInfo>
 #include <QTimer>
 
 using namespace Qt::StringLiterals;
@@ -120,6 +121,20 @@ void MockDaemon::LaunchApp(const QString &package)
 {
     m_launched << package;
     answer(u"LaunchApp"_s);
+}
+
+QString MockDaemon::InstallApk(const QString &path)
+{
+    m_installed << path;
+    const QString package = QFileInfo(path).completeBaseName();
+    answer(u"InstallApk"_s, { package });
+    return package;
+}
+
+void MockDaemon::RemoveApp(const QString &package)
+{
+    m_removed << package;
+    answer(u"RemoveApp"_s);
 }
 
 void MockDaemon::answer(const QString &method, const QVariantList &args)

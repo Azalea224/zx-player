@@ -25,6 +25,7 @@ qt_add_qml_module(zxplayer_core
     SOURCES
         src/api.h
         src/applistmodel.h src/applistmodel.cpp
+        src/changequeue.h src/changequeue.cpp
         src/daemonclient.h src/daemonclient.cpp
         src/dbusvalue.h src/dbusvalue.cpp
 )

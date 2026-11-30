@@ -51,6 +51,11 @@ public:
     void setApps(const QList<QVariantMap> &apps) { m_apps = apps; }
     /// The packages LaunchApp was called with, in order.
     QStringList launched() const { return m_launched; }
+    /// The paths InstallApk was called with, in order. It answers with the
+    /// file's base name as the package.
+    QStringList installed() const { return m_installed; }
+    /// The packages RemoveApp was called with, in order.
+    QStringList removed() const { return m_removed; }
 
     QString backend() const;
     QString state() const;
@@ -63,6 +68,8 @@ public slots:
     void Stop();
     QList<QVariantMap> ListApps();
     void LaunchApp(const QString &package);
+    QString InstallApk(const QString &path);
+    void RemoveApp(const QString &package);
 
 signals:
     void AppsChanged();
@@ -78,4 +85,6 @@ private:
     QStringList m_calls;
     QList<QVariantMap> m_apps;
     QStringList m_launched;
+    QStringList m_installed;
+    QStringList m_removed;
 };
