@@ -32,7 +32,7 @@ icon file, whose path `ListApps` returns.
 zx-player
  ┌───────────────────────────────────────────────────┐
  │ QML views: Main · StatusHeader · Notice · AppGrid │
- │            AppTile · InstallArea · Banner         │
+ │            AppTile · ChangesPanel · Banner        │
  │        ▲ properties, signals, invokable methods   │
  │ C++:  DaemonClient   (QML singleton)              │
  │       AppListModel   (QAbstractListModel)         │
@@ -68,8 +68,10 @@ One instance, a singleton in QML.
   it itself. If activation fails, the daemon isn't installed.
 * **Errors.** A failed call gives the error's short name (after
   `io.github.Azalea224.ZxPlayer.Error.`) and its message, which is already
-  human-readable. Bus errors (no reply, unknown service, the bus's own
-  timeout) become "the zx-player service didn't answer".
+  human-readable. Bus errors become `NoService`, "the zx-player service
+  isn't available" (no such name, activation failed), or `NoReply`, "the
+  zx-player service didn't answer" (no reply, the bus's own timeout, a lost
+  connection). Anything else is `Failed`.
 
 | Method | Timeout | Why (the daemon's own limits) |
 |---|---|---|
@@ -86,8 +88,9 @@ One instance, a singleton in QML.
 A `QAbstractListModel` of the apps, with roles `packageName`, `name`,
 `iconUrl` (a `file://` URL, or empty), `launchable`, `categories` and `busy`
 (`""` or `opening`; removals show in the change queue). In QML, `package`
-would be a reserved word and `icon` is taken on buttons. Sorted by name with `QCollator`. A filter shows
-launcher apps only (`launchable`), or every package.
+would be a reserved word and `icon` is taken on buttons. Sorted by name
+with `QCollator`. A filter (`showAll`) shows launcher apps only
+(`launchable`), or every package.
 
 * **When it refreshes:** when `Ready` turns true, on `AppsChanged`, when the
   daemon reappears, and on demand. A refresh asked for while one runs runs
@@ -114,7 +117,8 @@ has a kind, a target (an APK path or a package), a label, and a status:
 uninstall dialog, an answer rather than a failure) or `failed` with a
 message. Timeouts get words of their own: the daemon's point to `zxctl`.
 It is a model too: its rows are the changes panel at the bottom of the
-window.
+window, where done and cancelled changes close by themselves after 5 s and
+failures stay until dismissed.
 
 ## Views
 
@@ -168,8 +172,8 @@ the header then says "booting" until `Ready`.
   Android app's window if there is one, otherwise in a new App info window.
   The frontend can't tell which, so it names both.
 * Ok: "Uninstalled", and the tile goes with the next refresh. `Cancelled`:
-  "Kept", closing by itself. `Timeout`: no answer, and the dialog is still
-  open. Anything else: the daemon's message.
+  "Kept". `Timeout`: no answer, and the dialog is still open. Anything
+  else: the daemon's message.
 
 ### Other notices
 
@@ -190,10 +194,13 @@ the header then says "booting" until `Ready`.
 ```
 frontend/
   CMakeLists.txt
-  src/      main.cpp, daemonclient.*, applistmodel.*, changequeue.*
-  qml/      Main.qml, StatusHeader.qml, Notice.qml, AppGrid.qml, AppTile.qml, …
-  data/     io.github.Azalea224.ZxPlayer.desktop, the app icon
-  tests/    tst_daemonclient.cpp, tst_applistmodel.cpp, mockdaemon.*, qml/
+  src/      main.cpp, api.h, daemonclient.*, dbusvalue.*, applistmodel.*, changequeue.*
+  qml/      Main.qml, StatusHeader.qml, Notice.qml, Banner.qml, AppGrid.qml,
+            AppTile.qml, ChangesPanel.qml
+  data/     io.github.Azalea224.ZxPlayer.desktop (the app icon comes with F5)
+  tests/    tst_daemonclient.cpp, tst_applistmodel.cpp, tst_changequeue.cpp,
+            mockdaemon.*, session.conf, fakedaemon.cpp (zx-fake-daemon),
+            tst_qml.cpp with qml/, tst_e2e.cpp with e2e/
 ```
 
 ## Build, test, run (fish)
@@ -237,12 +244,14 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   (properties, `PropertiesChanged`, `AppsChanged`, scripted replies, errors
   and delays) on its own connection to a private session bus. CTest runs
   each test under `dbus-run-session`, so tests never touch the real session
-  bus. `DaemonClient` and `AppListModel` are tested through it, the way the
-  daemon's app operations are tested through `Fake`. The bus has no
+  bus. `DaemonClient`, `AppListModel` and `ChangeQueue` are tested through
+  it, the way the daemon's app operations are tested through `Fake`. The bus has no
   service directories (`tests/session.conf`), so nothing on it can
   D-Bus-activate the real daemon, and the tests refuse to run on a bus
   where the daemon's name is taken or activatable.
 * **QML** with Qt Quick Test, the views fed by plain inputs.
+* **The desktop entry** with `desktop-file-validate`, where it is
+  installed (`desktop_file` in ctest).
 * **End to end, on hardware:** `tst_e2e` creates the real window offscreen
   and drives it with simulated clicks against the real daemon on the session
   bus: Start, launching Calculator, uninstalling an app twice through
@@ -265,9 +274,10 @@ Small commits, each building and passing its tests from a clean export.
 3. **F3:** installs: the queue, the file dialog, drag and drop. Done
    (`ec93aa9`, `73037fe`).
 4. **F4:** uninstalls. Done (`2fc0eb1`).
-5. **F5:** polish: the GPU warning, error texts, the desktop file and icon,
-   and installing the frontend (`install.fish`). Waits for answers to open
-   questions 1 and 8.
+5. **F5:** polish: the GPU warning, error texts, the app icon, and
+   installing the frontend (`install.fish`). Waits for answers to open
+   questions 1 and 8. The desktop entry is done, with `cmake --install`
+   rules for it and the binary (`cb35309`).
 
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,
@@ -288,7 +298,8 @@ the file dialog and drag and drop, which feed the same queue.
    a `Gpu` property with `PropertiesChanged` (an API addition).
 2. **Listing wakes Android.** Every `ListApps` on a frozen container thaws
    it for the CLI call, e.g. each time the frontend starts. The planned
-   cached list from the launcher entries (STATUS.md) would avoid that.
+   cached list from the launcher entries (integration doc §6.11) would
+   avoid that.
 3. **Auto-start.** Should opening the frontend start Android, as BlueStacks
    does? Proposal: no, with a setting later.
 4. **Apps shown.** Proposal: launcher apps by default, every package behind
