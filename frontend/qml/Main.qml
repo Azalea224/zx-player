@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import ZxPlayer.Core
 
@@ -61,13 +62,37 @@ ApplicationWindow {
     })
     // Situations with nothing to show but a notice.
     readonly property bool blocked: situation === "noDaemon" || situation === "unavailable" || situation === "uninitialized"
+    // What the daemon can do (Capabilities): anything else stays hidden.
+    readonly property bool canLaunchApps: DaemonClient.capabilities.indexOf("launch") >= 0
+    readonly property bool canInstall: DaemonClient.capabilities.indexOf("install") >= 0
     // The apps, also while Android is down, dimmed.
     readonly property bool showGrid: !blocked && apps.count > 0
+    // The bar above the apps: their count, the filter, and installing.
+    readonly property bool showToolbar: !blocked && (apps.count > 0 || situation === "ready")
+    // An installed app to show once the list has it.
+    property string revealPackage: ""
     readonly property var content: {
         if (situation === "ready")
             return apps.loaded ? contents.empty : contents.loading;
 
         return contents[situation] ?? contents.loading;
+    }
+
+    // Scroll to the app just installed, once the list has it.
+    function reveal() {
+        if (revealPackage === "")
+            return ;
+
+        const row = apps.rowOf(revealPackage);
+        if (row < 0)
+            return ;
+
+        grid.reveal(row, revealPackage);
+        revealPackage = "";
+    }
+
+    function isApk(url: url) : bool {
+        return url.toString().toLowerCase().endsWith(".apk");
     }
 
     width: 960
@@ -95,6 +120,35 @@ ApplicationWindow {
             timeout: 10000
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 12
+            Layout.topMargin: 4
+            visible: window.showToolbar
+
+            Label {
+                Layout.fillWidth: true
+                text: apps.count === 0 ? "" : apps.count === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(apps.count)
+                opacity: 0.7
+            }
+
+            Switch {
+                visible: apps.count > 0
+                text: qsTr("All packages")
+                checked: apps.showAll
+                onToggled: apps.showAll = checked
+            }
+
+            Button {
+                visible: window.canInstall
+                enabled: window.situation === "ready"
+                text: qsTr("Install APK…")
+                onClicked: fileDialog.open()
+            }
+
+        }
+
         Notice {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -104,45 +158,98 @@ ApplicationWindow {
             command: window.content.command ?? ""
         }
 
-        ColumnLayout {
+        AppGrid {
+            id: grid
+
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.margins: 8
             visible: window.showGrid
-            spacing: 0
+            model: apps
+            canLaunch: window.situation === "ready" && window.canLaunchApps
+            onLaunchRequested: (packageName) => {
+                return apps.launch(packageName);
+            }
+        }
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 12
-                Layout.topMargin: 4
+        ChangesPanel {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.bottomMargin: 8
+            visible: count > 0
+            model: changes
+            nameOf: (packageName) => {
+                return apps.nameOf(packageName);
+            }
+            onDismissRequested: (row) => {
+                return changes.dismiss(row);
+            }
+        }
 
-                Label {
-                    Layout.fillWidth: true
-                    text: apps.count === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(apps.count)
-                    opacity: 0.7
-                }
+    }
 
-                Switch {
-                    text: qsTr("All packages")
-                    checked: apps.showAll
-                    onToggled: apps.showAll = checked
-                }
+    // .apk files dropped anywhere on the window are installed.
+    DropArea {
+        id: dropArea
+
+        anchors.fill: parent
+        enabled: window.canInstall && window.situation === "ready"
+        onEntered: (drag) => {
+            drag.accepted = drag.hasUrls && drag.urls.some((url) => {
+                return window.isApk(url);
+            });
+        }
+        onDropped: (drop) => {
+            for (const url of drop.urls) {
+                if (window.isApk(url))
+                    changes.install(url);
 
             }
+            drop.accept();
+        }
 
-            AppGrid {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.margins: 8
-                model: apps
-                canLaunch: window.situation === "ready"
-                onLaunchRequested: (packageName) => {
-                    return apps.launch(packageName);
-                }
+        Rectangle {
+            anchors.fill: parent
+            visible: dropArea.containsDrag
+            color: Qt.rgba(window.palette.highlight.r, window.palette.highlight.g, window.palette.highlight.b, 0.2)
+            border.width: 2
+            border.color: window.palette.highlight
+
+            Label {
+                anchors.centerIn: parent
+                text: qsTr("Drop to install")
+                font.pointSize: Application.font.pointSize * 1.5
             }
 
         }
 
+    }
+
+    FileDialog {
+        id: fileDialog
+
+        title: qsTr("Install APKs")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("Android packages (*.apk)")]
+        onAccepted: {
+            for (const file of selectedFiles) changes.install(file)
+        }
+    }
+
+    ChangeQueue {
+        id: changes
+
+        client: DaemonClient
+    }
+
+    Connections {
+        function onInstalled(packageName: string) {
+            window.revealPackage = packageName;
+            window.reveal();
+        }
+
+        target: changes
     }
 
     AppListModel {
@@ -154,6 +261,10 @@ ApplicationWindow {
     Connections {
         function onFailed(method: string, packageName: string, error: string, message: string) {
             failure.show(qsTr("Couldn't open %1: %2").arg(apps.nameOf(packageName)).arg(message));
+        }
+
+        function onCountChanged() {
+            window.reveal();
         }
 
         target: apps

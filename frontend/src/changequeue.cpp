@@ -44,8 +44,8 @@ QVariant ChangeQueue::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> ChangeQueue::roleNames() const
 {
     return {
-        { KindRole, "kind" },   { TargetRole, "target" },   { LabelRole, "label" },
-        { StateRole, "state" }, { MessageRole, "message" }, { ResultRole, "result" },
+        { KindRole, "kind" },    { TargetRole, "target" },   { LabelRole, "label" },
+        { StateRole, "status" }, { MessageRole, "message" }, { ResultRole, "result" },
     };
 }
 

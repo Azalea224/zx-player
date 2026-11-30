@@ -11,8 +11,17 @@ GridView {
     // The keyboard moved through the grid since the last click: only then
     // does the current tile show it.
     property bool keyboardNavigating: false
+    // The app being shown for a moment, e.g. just installed.
+    property string flashPackage: ""
 
     signal launchRequested(string packageName)
+
+    // Scroll to an app and show it for a moment.
+    function reveal(row: int, packageName: string) {
+        positionViewAtIndex(row, GridView.Contain);
+        flashPackage = packageName;
+        flashTimer.restart();
+    }
 
     function launchCurrent() {
         const tile = currentItem as AppTile;
@@ -34,6 +43,13 @@ GridView {
     Keys.onReturnPressed: launchCurrent()
     Keys.onEnterPressed: launchCurrent()
 
+    Timer {
+        id: flashTimer
+
+        interval: 3000
+        onTriggered: grid.flashPackage = ""
+    }
+
     ScrollBar.vertical: ScrollBar {
     }
 
@@ -47,6 +63,7 @@ GridView {
         height: view.cellHeight - 8
         enabled: view.canLaunch
         current: GridView.isCurrentItem && view.activeFocus && view.keyboardNavigating
+        flashing: packageName === view.flashPackage
         onClicked: {
             view.keyboardNavigating = false;
             view.currentIndex = index;

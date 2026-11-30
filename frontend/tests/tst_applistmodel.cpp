@@ -87,6 +87,8 @@ private slots:
         QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
         QCOMPARE(model.nameOf(u"org.example.b"_s), u"Bravo"_s);
         QCOMPARE(model.nameOf(u"org.example.gone"_s), u"org.example.gone"_s);
+        QCOMPARE(model.rowOf(u"org.example.b"_s), 1);
+        QCOMPARE(model.rowOf(u"org.example.gone"_s), -1);
     }
 
     void showsLauncherAppsByDefaultAndEveryPackageOnRequest()

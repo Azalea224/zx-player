@@ -150,6 +150,15 @@ QString AppListModel::nameOf(const QString &package) const
     return it != m_all.cend() ? it->name : package;
 }
 
+int AppListModel::rowOf(const QString &package) const
+{
+    for (qsizetype i = 0; i < m_rows.size(); ++i) {
+        if (m_rows.at(i).package == package)
+            return int(i);
+    }
+    return -1;
+}
+
 AppListModel::App AppListModel::fromDict(const QVariantMap &dict)
 {
     App app;

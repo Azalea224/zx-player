@@ -44,6 +44,16 @@ TestCase {
         verify(!grid.itemAtIndex(0).current);
     }
 
+    function test_reveal_shows_the_app_for_a_moment() {
+        const grid = makeGrid();
+        grid.reveal(1, "org.example.b");
+        verify(grid.itemAtIndex(1).flashing);
+        verify(!grid.itemAtIndex(0).flashing);
+        tryVerify(() => {
+            return !grid.itemAtIndex(1).flashing;
+        }, 5000);
+    }
+
     function test_nothing_launches_while_android_is_down() {
         const grid = makeGrid({
             "canLaunch": false

@@ -77,6 +77,8 @@ public:
     Q_INVOKABLE void launch(const QString &package);
     /// The app's name, or the package if it isn't listed.
     Q_INVOKABLE QString nameOf(const QString &package) const;
+    /// The app's row, or -1 if it isn't shown.
+    Q_INVOKABLE int rowOf(const QString &package) const;
 
     /// One app from a dict of ListApps.
     static App fromDict(const QVariantMap &dict);

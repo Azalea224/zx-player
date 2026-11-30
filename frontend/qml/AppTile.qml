@@ -14,6 +14,8 @@ AbstractButton {
     required property string busy
     // The grid's current item, while the grid has the keyboard.
     property bool current: false
+    // Just installed: shown for a moment.
+    property bool flashing: false
     readonly property bool hasIcon: image.status === Image.Ready
 
     text: name
@@ -82,7 +84,7 @@ AbstractButton {
 
     background: Rectangle {
         radius: 8
-        color: tile.down ? tile.palette.mid : tile.hovered ? tile.palette.alternateBase : "transparent"
+        color: tile.down ? tile.palette.mid : tile.flashing ? Qt.rgba(tile.palette.highlight.r, tile.palette.highlight.g, tile.palette.highlight.b, 0.35) : tile.hovered ? tile.palette.alternateBase : "transparent"
         border.width: tile.current ? 2 : 0
         border.color: tile.palette.highlight
     }

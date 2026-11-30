@@ -1,0 +1,108 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Installs and removals as rows (docs/frontend.md, "Install", "Uninstall").
+// The rows are the change queue's. Finished ones close by themselves after
+// a few seconds, failures stay until dismissed.
+ListView {
+    id: panel
+
+    // The app's name for a package, as far as the app list knows it.
+    property var nameOf: (packageName) => {
+        return packageName;
+    }
+    // How long a done or cancelled row stays.
+    property int autoDismissMs: 5000
+
+    signal dismissRequested(int row)
+
+    function appName(packageName: string) : string {
+        return nameOf(packageName);
+    }
+
+    implicitHeight: contentHeight
+    interactive: false
+    spacing: 2
+
+    delegate: Pane {
+        id: row
+
+        required property int index
+        required property string kind
+        required property string label
+        // "waiting", "running", "done", "cancelled" or "failed".
+        required property string status
+        required property string message
+        // The installed package.
+        required property string result
+        readonly property ChangesPanel view: ListView.view as ChangesPanel
+        readonly property bool finished: status !== "waiting" && status !== "running"
+        readonly property string text: {
+            switch (kind + "/" + status) {
+            case "install/waiting":
+                return qsTr("Waiting to install %1").arg(label);
+            case "install/running":
+                return qsTr("Installing %1…").arg(label);
+            case "install/done":
+                return qsTr("Installed %1").arg(view.appName(result));
+            case "install/failed":
+                return qsTr("Couldn't install %1: %2").arg(label).arg(message);
+            case "remove/waiting":
+                return qsTr("Waiting to uninstall %1").arg(label);
+            case "remove/running":
+                return qsTr("Uninstalling %1: answer Android's dialog, in the open Android app's window or a new App info window").arg(label);
+            case "remove/done":
+                return qsTr("Uninstalled %1").arg(label);
+            case "remove/cancelled":
+                return qsTr("Kept %1").arg(label);
+            case "remove/failed":
+                return qsTr("Couldn't uninstall %1: %2").arg(label).arg(message);
+            }
+            return label;
+        }
+
+        width: view.width
+        padding: 6
+
+        Timer {
+            interval: row.view.autoDismissMs
+            running: row.status === "done" || row.status === "cancelled"
+            onTriggered: row.view.dismissRequested(row.index)
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            BusyIndicator {
+                Layout.preferredWidth: 22
+                Layout.preferredHeight: 22
+                running: row.status === "running"
+                visible: running
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: row.text
+                wrapMode: Text.Wrap
+                opacity: row.status === "waiting" ? 0.7 : 1
+            }
+
+            Button {
+                visible: row.finished
+                flat: true
+                text: qsTr("Dismiss")
+                onClicked: row.view.dismissRequested(row.index)
+            }
+
+        }
+
+        background: Rectangle {
+            color: row.status === "failed" ? Qt.rgba(1, 0.3, 0.3, 0.15) : row.palette.alternateBase
+            radius: 4
+        }
+
+    }
+
+}

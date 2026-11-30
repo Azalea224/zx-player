@@ -32,7 +32,8 @@ public:
         TargetRole,
         /// What to call it: the APK's file name, or the app's name.
         LabelRole,
-        /// "waiting", "running", "done", "cancelled" or "failed".
+        /// "waiting", "running", "done", "cancelled" or "failed". `status` in
+        /// QML, where `state` is taken on every Item.
         StateRole,
         /// Why it failed.
         MessageRole,

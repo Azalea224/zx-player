@@ -45,6 +45,7 @@ qt_add_qml_module(zx-player
         qml/Banner.qml
         qml/AppGrid.qml
         qml/AppTile.qml
+        qml/ChangesPanel.qml
 )
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 zxplayer_coreplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
