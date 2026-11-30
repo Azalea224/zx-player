@@ -322,20 +322,16 @@ async fn sleep_again(
         // Suspended on its own, or gone.
         return;
     }
-    let windows = match host.cli(&["prop", "get", OPEN_WINDOWS], env, t.prop).await {
-        Ok(out) => out
-            .data
-            .first()
-            .map(|l| l.trim().to_owned())
-            .unwrap_or_default(),
-        Err(e) => {
-            debug!("reading {OPEN_WINDOWS}: {e}");
+    match window_count(host, env, t).await {
+        Some(0) => {}
+        Some(n) => {
+            debug!("{n} app windows open: leaving Android awake");
             return;
         }
-    };
-    if windows != "0" {
-        debug!("{OPEN_WINDOWS} is {windows:?}: leaving Android awake");
-        return;
+        None => {
+            debug!("the number of app windows is unknown: leaving Android awake");
+            return;
+        }
     }
     if launched() {
         return;
@@ -343,6 +339,25 @@ async fn sleep_again(
     if let Err(e) = host.freeze().await {
         warn!("could not freeze the container again: {e}");
     }
+}
+
+/// The number of app windows (`OPEN_WINDOWS`), or `None` if it can't be read
+/// or isn't a number. Only while `running`: `prop get` thaws a frozen
+/// container (prop.py:6-22).
+async fn window_count(host: &dyn Host, env: &[(String, String)], t: &Timing) -> Option<u32> {
+    let out = match host.cli(&["prop", "get", OPEN_WINDOWS], env, t.prop).await {
+        Ok(out) => out,
+        Err(e) => {
+            debug!("reading {OPEN_WINDOWS}: {e}");
+            return None;
+        }
+    };
+    let value = out.data.first().map(|l| l.trim()).unwrap_or_default();
+    let count = value.parse().ok();
+    if count.is_none() {
+        debug!("{OPEN_WINDOWS} is {value:?}");
+    }
+    count
 }
 
 /// The package name from the APK's manifest, read off the async runtime.
@@ -459,9 +474,10 @@ const DELETE: &str = "android.intent.action.DELETE";
 const BLIND_LIST_EVERY: u32 = 10;
 
 /// `RemoveApp`. Waydroid's `removeApp` fails on Android 12+ images (§3), so
-/// Android's own uninstall dialog asks the user, over the app's App info page:
-/// alone it would sit over the launcher, and Waydroid never shows that
-/// (integration doc §6.15). Returns once the user has answered.
+/// Android's own uninstall dialog asks the user, inside the open app window
+/// or, with none open, over the app's App info page: alone it would sit over
+/// the launcher, and Waydroid never shows that (integration doc §6.15).
+/// Returns once the user has answered.
 pub async fn remove(host: &dyn Host, shared: &Shared, package: &str, t: &Timing) -> Result<()> {
     check_package_name(package)?;
     // One dialog at a time, and installs wait for the answer too.
@@ -506,12 +522,21 @@ async fn remove_on(
     let mut ui_env = env.to_vec();
     ui_env.push((NO_SESSION_WAYLAND.0.into(), NO_SESSION_WAYLAND.1.into()));
     let uri = format!("package:{package}");
-    info!("asking the user to remove {package}");
-    host.cli(&["app", "intent", APP_INFO, &uri], &ui_env, t.launch)
-        .await?;
-    // Settings may start App info once more for its two-pane layout. Over
-    // the dialog, that would close it (it is `noHistory`).
-    sleep(t.settle).await;
+    // The dialog is translucent: Waydroid draws it into the window of the app
+    // beneath it, and gives it none over the launcher (§6.15). With an app
+    // window open, it appears in that one. Otherwise App info gives it a
+    // window, but not over an open app: once App info closed, its window
+    // would stay behind, showing its last frame.
+    if window_count(host, env, t).await.is_some_and(|n| n > 0) {
+        info!("asking the user to remove {package}, in the open app window");
+    } else {
+        info!("asking the user to remove {package}, over its App info page");
+        host.cli(&["app", "intent", APP_INFO, &uri], &ui_env, t.launch)
+            .await?;
+        // Settings may start App info once more for its two-pane layout. Over
+        // the dialog, that would close it (it is `noHistory`).
+        sleep(t.settle).await;
+    }
     host.cli(&["app", "intent", DELETE, &uri], &ui_env, t.launch)
         .await?;
     removal.answer().await
@@ -784,6 +809,8 @@ mod tests {
         pub signal_requests: AtomicUsize,
         /// What `prop get waydroid.open_windows` prints (`None`: the call fails).
         pub open_windows: Mutex<Option<String>>,
+        /// The package whose App info page is open.
+        pub app_info: Mutex<Option<String>>,
         /// `ContainerManager.Freeze` fails.
         pub freeze_fails: AtomicBool,
     }
@@ -830,8 +857,18 @@ mod tests {
                 entry_clock_lag: Duration::ZERO,
                 signal_requests: AtomicUsize::new(0),
                 open_windows: Mutex::new(Some("0".into())),
+                app_info: Mutex::new(None),
                 freeze_fails: AtomicBool::new(false),
             }
+        }
+
+        /// The number of app windows, if `open_windows` holds one.
+        pub fn windows(&self) -> Option<u32> {
+            self.open_windows.lock().unwrap().as_deref()?.parse().ok()
+        }
+
+        pub fn set_windows(&self, n: u32) {
+            *self.open_windows.lock().unwrap() = Some(n.to_string());
         }
 
         pub fn state(&self) -> State {
@@ -854,10 +891,20 @@ mod tests {
                 .any(|a| a.package == package)
         }
 
-        /// Android's side of a removal: the package and its launcher entry go.
+        /// Android's side of a removal: the package and its launcher entry go,
+        /// and its App info page closes itself. App info's window closes only
+        /// if it was the only one: then the launcher comes up beneath, and
+        /// Waydroid closes every window. Otherwise it stays behind (§6.15).
         fn drop_app(&self, package: &str) {
             self.apps.lock().unwrap().retain(|a| a.package != package);
             let _ = std::fs::remove_file(self.desktop_path(package));
+            let mut app_info = self.app_info.lock().unwrap();
+            if app_info.as_deref() == Some(package) {
+                *app_info = None;
+                if self.windows() == Some(1) {
+                    self.set_windows(0);
+                }
+            }
         }
 
         /// The scripted user answers the dialog once their time came, and
@@ -966,7 +1013,15 @@ mod tests {
                     Ok(CliOutput::default())
                 }
                 ["app", "install", path] => self.install(path).await,
-                ["app", "intent", APP_INFO, _] => Ok(CliOutput::default()),
+                ["app", "intent", APP_INFO, uri] => {
+                    // In a window of its own (§6.15).
+                    let package = uri.strip_prefix("package:").expect("a package URI");
+                    *self.app_info.lock().unwrap() = Some(package.to_owned());
+                    if let Some(n) = self.windows() {
+                        self.set_windows(n + 1);
+                    }
+                    Ok(CliOutput::default())
+                }
                 ["app", "intent", DELETE, uri] => {
                     let package = uri.strip_prefix("package:").expect("a package URI");
                     *self.asked.lock().unwrap() = Some((package.to_owned(), Instant::now()));
@@ -1495,19 +1550,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn remove_opens_app_info_then_the_dialog_over_it() {
+    async fn with_no_window_open_the_dialog_shows_over_app_info() {
         let fake = Fake::new(State::Frozen, true);
         installed(&fake, true);
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         let calls = fake.calls();
         assert_eq!(calls[0], Call::Unfreeze);
         assert_eq!(calls[1].args().unwrap(), ["app", "list"]);
+        assert_eq!(calls[2].args().unwrap(), ["prop", "get", OPEN_WINDOWS]);
         let uri = format!("package:{PKG}");
-        assert_eq!(calls[2].args().unwrap(), ["app", "intent", APP_INFO, &uri]);
-        assert_eq!(calls[3].args().unwrap(), ["app", "intent", DELETE, &uri]);
+        assert_eq!(calls[3].args().unwrap(), ["app", "intent", APP_INFO, &uri]);
+        assert_eq!(calls[4].args().unwrap(), ["app", "intent", DELETE, &uri]);
         // Like `app launch`, with the session's paths and unable to become a session.
         let xdg = fake.xdg.path().display().to_string();
-        for call in &calls[2..4] {
+        for call in &calls[3..5] {
             let Call::Cli(_, env) = call else {
                 unreachable!()
             };
@@ -1521,6 +1577,72 @@ mod tests {
             );
         }
         assert!(!fake.cli_calls().iter().any(|a| a[1] == "remove"));
+        // App info closed itself, and the launcher beneath took its window.
+        assert_eq!(fake.windows(), Some(0));
+    }
+
+    fn intents(fake: &Fake) -> Vec<Vec<String>> {
+        fake.cli_calls()
+            .into_iter()
+            .filter(|a| a[1] == "intent")
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn with_an_app_window_open_the_dialog_shows_in_it() {
+        // Over App info, it would leave App info's window behind (§6.15).
+        let t = Timing {
+            settle: Duration::from_secs(10),
+            ..TIMING
+        };
+        let uri = format!("package:{PKG}");
+        for user in [
+            User::Confirms(Duration::from_millis(5)),
+            User::Cancels(Duration::from_millis(5)),
+        ] {
+            let fake = Fake::new(State::Running, true);
+            installed(&fake, true);
+            fake.set_windows(1);
+            *fake.user.lock().unwrap() = user;
+            let started = Instant::now();
+            let res = remove(&fake, &shared(), PKG, &t).await;
+            match user {
+                User::Confirms(_) => res.unwrap(),
+                _ => assert!(matches!(res, Err(Error::Cancelled(_))), "{res:?}"),
+            }
+            assert_eq!(
+                intents(&fake),
+                [["app", "intent", DELETE, &uri]],
+                "{user:?}"
+            );
+            assert!(
+                started.elapsed() < t.settle,
+                "{user:?}: waited for App info"
+            );
+            // Just the app's own window, as before.
+            assert_eq!(fake.windows(), Some(1), "{user:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unknown_window_count_opens_app_info() {
+        // App info might leave its window behind. The dialog alone over the
+        // launcher would get none at all.
+        let uri = format!("package:{PKG}");
+        for windows in [None, Some(""), Some("-1"), Some("many")] {
+            let fake = Fake::new(State::Running, true);
+            installed(&fake, true);
+            *fake.open_windows.lock().unwrap() = windows.map(String::from);
+            remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
+            assert_eq!(
+                intents(&fake),
+                [
+                    ["app", "intent", APP_INFO, &uri],
+                    ["app", "intent", DELETE, &uri]
+                ],
+                "{windows:?}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1745,7 +1867,8 @@ mod tests {
         install(&fake, &shared(), &apk, &TIMING).await.unwrap();
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
         assert!(!fake.froze());
-        assert_eq!(prop_gets(&fake), 0);
+        // Only RemoveApp's look before the dialog.
+        assert_eq!(prop_gets(&fake), 1);
         assert_eq!(fake.state(), State::Running);
     }
 
@@ -1763,26 +1886,30 @@ mod tests {
         let fake = Fake::new(State::Frozen, true);
         remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
         assert_eq!(fake.state(), State::Frozen);
-        // No dialog came up, so no window either.
-        let fake = Fake::new(State::Frozen, true);
-        installed(&fake, true);
-        *fake.dialog_view.lock().unwrap() = DialogView::NeverShows;
-        *fake.user.lock().unwrap() = User::Ignores;
-        remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
-        assert_eq!(fake.state(), State::Frozen);
     }
 
     #[tokio::test]
-    async fn app_info_left_open_after_a_cancel_keeps_android_awake() {
-        let fake = Fake::new(State::Frozen, true);
-        installed(&fake, true);
-        *fake.user.lock().unwrap() = User::Cancels(Duration::from_millis(5));
-        *fake.open_windows.lock().unwrap() = Some("1".into());
-        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
-        assert!(matches!(err, Error::Cancelled(_)), "{err:?}");
-        assert_eq!(prop_gets(&fake), 1);
-        assert!(!fake.froze());
-        assert_eq!(fake.state(), State::Running);
+    async fn app_info_left_open_keeps_android_awake() {
+        // After a Cancel, or when no dialog came up over it.
+        for (user, view) in [
+            (User::Cancels(Duration::from_millis(5)), DialogView::Shows),
+            (User::Ignores, DialogView::NeverShows),
+        ] {
+            let fake = Fake::new(State::Frozen, true);
+            installed(&fake, true);
+            *fake.user.lock().unwrap() = user;
+            *fake.dialog_view.lock().unwrap() = view;
+            let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+            assert!(
+                matches!(err, Error::Cancelled(_) | Error::Failed(_)),
+                "{err:?}"
+            );
+            assert_eq!(fake.windows(), Some(1), "{user:?}");
+            // One look before the dialog, one after.
+            assert_eq!(prop_gets(&fake), 2, "{user:?}");
+            assert!(!fake.froze(), "{user:?}");
+            assert_eq!(fake.state(), State::Running, "{user:?}");
+        }
     }
 
     #[tokio::test]
