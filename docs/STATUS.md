@@ -18,8 +18,9 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   `daemon/src/service.rs`.
 - `install.fish [--uninstall]`: user install (cargo install into `~/.cargo`,
   user unit, D-Bus activation file).
-- `frontend/`: the Qt 6 app `zx-player`, built on the **proposed, not yet
-  approved** design in `docs/frontend.md`. F1 to F4 are done:
+- `frontend/`: the Qt 6 app `zx-player`, built on the design in
+  `docs/frontend.md` (proposed; its open questions answered 2026-11-30).
+  F1 to F4 are done:
   `src/daemonclient.*` (the D-Bus client: properties, AppsChanged,
   asynchronous calls with per-method timeouts), `src/applistmodel.*` (the
   app list), `src/changequeue.*` (installs and removals, one at a time),
@@ -144,16 +145,18 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **The maintainer's review** of the frontend's design (`docs/frontend.md`,
-   proposed 2026-11-30) and of F1 to F4, and answers to the design's open
-   questions: a `Gpu` property, the cached app list, auto-start, which apps
-   to show, the look, launching while Android is off, the minimum Qt
-   version, packaging. F1 was built on the proposal so that there is
-   something to look at, and is easy to change.
-2. **F5** (the GPU warning, error texts, the app icon, installing the
-   frontend) waits for the answers on the `Gpu` property and packaging. The
+1. **F5** (`docs/frontend.md`): the daemon's `Gpu` property (api.md) and
+   the GPU warning, error texts, the app icon, `install.fish` installing
+   the frontend into `~/.local`, and CMake's minimum Qt raised to 6.8. The
    desktop entry and `cmake --install` rules are done (`cb35309`).
-3. **The installed daemon** (`~/.cargo/bin/zx-playerd`, from 2026-11-25)
+2. **F6:** apps while Android is off. The daemon lists them from their
+   launcher entries while Android is frozen or off (an API change, to be
+   designed first: integration doc §6.11), and a click on a tile starts
+   Android, then launches the app.
+3. **The rest of the maintainer's review:** approving the design as a
+   whole, and F1 to F4 themselves. The design's open questions were
+   answered on 2026-11-30 (frontend.md, Resolved questions).
+4. **The installed daemon** (`~/.cargo/bin/zx-playerd`, from 2026-11-25)
    predates LaunchApp, InstallApk, RemoveApp, AppsChanged, freezing again
    and the stderr fix, and the installed `zxctl` predates `launch`,
    `install`, `remove` and `watch`. The window needs a newer daemon for
@@ -184,6 +187,11 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   hardware the same day (§7): with Calculator open, the dialog came up
   inside its window and nothing was left behind, after Cancel and OK alike.
   With no window open, App info is still used.
+- 2026-11-30: the frontend's open questions (frontend.md, Resolved
+  questions), all as proposed except the look (Fusion with the desktop's
+  colors, not Material) and the minimum Qt (6.8, not 6.5). The API gets a
+  `Gpu` property (F5), and the list from the launcher entries comes with
+  launching while Android is off (F6).
 
 ## How hardware runs are driven
 
@@ -250,9 +258,9 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
   `install.fish`).
 - Not implemented: `Freeze`/`Unfreeze`/`GetProp`/`SetProp` (return
-  `NotSupported`), `InstallApkFd`, the cached `.desktop` app list, libgbinder
-  transport, the Redroid backend, and the frontend's F5
-  (`docs/frontend.md`).
+  `NotSupported`), `InstallApkFd`, the `Gpu` property (F5), the app list
+  from the launcher entries (F6), libgbinder transport, the Redroid
+  backend, and the rest of the frontend's F5 and F6 (`docs/frontend.md`).
 
 ## Open questions
 
