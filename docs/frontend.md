@@ -83,9 +83,10 @@ One instance, a singleton in QML.
 
 ### AppListModel
 
-A `QAbstractListModel` of the apps, with roles `package`, `name`, `icon` (a
-`file://` URL, or empty), `launchable`, `categories` and `busy` (`""`,
-`opening`, `removing`). Sorted by name with `QCollator`. A filter shows
+A `QAbstractListModel` of the apps, with roles `packageName`, `name`,
+`iconUrl` (a `file://` URL, or empty), `launchable`, `categories` and `busy`
+(`""`, `opening`, `removing`). In QML, `package` would be a reserved word
+and `icon` is taken on buttons. Sorted by name with `QCollator`. A filter shows
 launcher apps only (`launchable`), or every package.
 
 * **When it refreshes:** when `Ready` turns true, on `AppsChanged`, when the
@@ -98,7 +99,8 @@ launcher apps only (`launchable`), or every package.
 * **Never needlessly:** `ListApps` on a frozen container thaws Android
   (api.md), so `running ↔ frozen` changes don't refresh the list.
 * **Icons:** an update can change an icon while its path stays, and `Image`
-  caches by URL. How to get past that cache is settled in F2.
+  caches by URL. So the URL carries the file's modification time as a query
+  (`?v=`), which changes when the file does.
 * While Android isn't up (`stopped`, `starting`, …), the last list stays,
   dimmed. `ListApps` would only answer `NotRunning`.
 
@@ -204,16 +206,21 @@ QT_QPA_PLATFORM=offscreen ./build/zx-player   # no window, e.g. for a smoke test
 env WLR_BACKENDS=headless WLR_RENDERER=pixman cage -- sh -c 'QT_QUICK_BACKEND=software ./build/zx-player & sleep 4; grim shot.png; kill $!'
 # The same without a daemon: on the tests' private bus.
 dbus-run-session --config-file=tests/session.conf -- ./build/zx-player
+# Without Waydroid: a stand-in daemon on that bus, with Android running and
+# one app per PNG in the directory given.
+dbus-run-session --config-file=tests/session.conf -- sh -c './build/tests/zx-fake-daemon ~/.local/share/waydroid/data/icons & sleep 1; ./build/zx-player'
 ```
 
 Verify each commit from a clean export (`git archive`) with a build
 directory of its own, as for the daemon (CLAUDE.md).
 
-Format with `clang-format -i` and `qmlformat -i`. Two quirks of `qmlformat`
-(Qt 6.12): it moves comments out of JS arrays, and an object literal
+Format with `clang-format -i` and `qmlformat -i`. Three quirks of
+`qmlformat` (Qt 6.12): it moves comments out of JS arrays, an object literal
 returned from an `if` without braces takes it two passes to settle, in an
-odd indentation. Avoid both, e.g. with a table of objects looked up by key
-(`Main.qml`).
+odd indentation, and `pragma ComponentBehavior: Bound` makes it fail
+without a word. Avoid all three: e.g. a table of objects looked up by key
+(`Main.qml`), and a delegate that reaches its view through the attached
+`GridView.view` instead of an outer id (`AppGrid.qml`).
 
 ## Tests
 
@@ -236,11 +243,19 @@ Small commits, each building and passing its tests from a clean export.
 1. **F1:** the CMake skeleton, `DaemonClient` with its tests, and a window
    with the header, the notices and Start/Stop. Done (`0912af6`,
    `8349674`).
-2. **F2:** `AppListModel` and the grid, with launching.
+2. **F2:** `AppListModel` and the grid, with launching. Done (`391b5a3`,
+   `e659401`), with `zx-fake-daemon` (`bc886ac`).
 3. **F3:** installs: the queue, the file dialog, drag and drop.
 4. **F4:** uninstalls.
 5. **F5:** polish: the GPU warning, error texts, the desktop file and icon,
    and installing the frontend (`install.fish`).
+
+Checked against the installed daemon on 2026-11-30, the frontend headless in
+`cage` while `zxctl` started and stopped Android: "booting" with a spinner,
+then the 15 launcher apps with their names and icons, then "Android is off"
+over the same list, dimmed. Not yet tried on hardware: the window's own
+Start and Stop buttons, and launching, which needs a daemon with LaunchApp
+(the installed one predates it).
 
 ## Open questions
 
