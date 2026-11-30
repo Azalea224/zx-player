@@ -55,12 +55,9 @@ QVariant AppListModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> AppListModel::roleNames() const
 {
     return {
-        { PackageRole, "package" },
-        { NameRole, "name" },
-        { IconRole, "icon" },
-        { LaunchableRole, "launchable" },
-        { CategoriesRole, "categories" },
-        { BusyRole, "busy" },
+        { PackageRole, "packageName" },   { NameRole, "name" },
+        { IconRole, "iconUrl" },          { LaunchableRole, "launchable" },
+        { CategoriesRole, "categories" }, { BusyRole, "busy" },
     };
 }
 

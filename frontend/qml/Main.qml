@@ -48,14 +48,27 @@ ApplicationWindow {
             "title": qsTr("Android is booting"),
             "body": qsTr("Your apps show up once it has finished.")
         },
-        "ready": {
-            "title": qsTr("Android is ready")
-        },
         "stopping": {
             "title": qsTr("Stopping Android")
+        },
+        "loading": {
+            "title": qsTr("Loading your apps…")
+        },
+        "empty": {
+            "title": qsTr("No apps yet"),
+            "body": qsTr("Apps installed in Android show up here.")
         }
     })
-    readonly property var content: contents[situation] ?? contents.ready
+    // Situations with nothing to show but a notice.
+    readonly property bool blocked: situation === "noDaemon" || situation === "unavailable" || situation === "uninitialized"
+    // The apps, also while Android is down, dimmed.
+    readonly property bool showGrid: !blocked && apps.count > 0
+    readonly property var content: {
+        if (situation === "ready")
+            return apps.loaded ? contents.empty : contents.loading;
+
+        return contents[situation] ?? contents.loading;
+    }
 
     width: 960
     height: 640
@@ -74,7 +87,7 @@ ApplicationWindow {
             text: DaemonClient.available ? DaemonClient.lastError : ""
         }
 
-        // Start or Stop failing here.
+        // A call asked for here failing: Start, Stop, opening an app.
         Banner {
             id: failure
 
@@ -85,11 +98,65 @@ ApplicationWindow {
         Notice {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: !window.showGrid
             title: window.content.title
             body: window.content.body ?? ""
             command: window.content.command ?? ""
         }
 
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: window.showGrid
+            spacing: 0
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 12
+                Layout.topMargin: 4
+
+                Label {
+                    Layout.fillWidth: true
+                    text: apps.count === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(apps.count)
+                    opacity: 0.7
+                }
+
+                Switch {
+                    text: qsTr("All packages")
+                    checked: apps.showAll
+                    onToggled: apps.showAll = checked
+                }
+
+            }
+
+            AppGrid {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.margins: 8
+                model: apps
+                canLaunch: window.situation === "ready"
+                onLaunchRequested: (packageName) => {
+                    return apps.launch(packageName);
+                }
+            }
+
+        }
+
+    }
+
+    AppListModel {
+        id: apps
+
+        client: DaemonClient
+    }
+
+    Connections {
+        function onFailed(method: string, packageName: string, error: string, message: string) {
+            failure.show(qsTr("Couldn't open %1: %2").arg(apps.nameOf(packageName)).arg(message));
+        }
+
+        target: apps
     }
 
     Connections {

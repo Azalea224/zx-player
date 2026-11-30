@@ -1,0 +1,100 @@
+import "../../qml"
+import QtQuick
+import QtTest
+
+TestCase {
+    id: testCase
+
+    function makeGrid(props) {
+        const grid = props ? createTemporaryObject(gridComponent, testCase, props) : createTemporaryObject(gridComponent, testCase);
+        verify(grid);
+        tryCompare(grid, "count", 2);
+        launchSpy.target = grid;
+        launchSpy.clear();
+        return grid;
+    }
+
+    function test_a_click_asks_to_launch_that_app() {
+        const grid = makeGrid();
+        const tile = grid.itemAtIndex(1);
+        verify(tile);
+        mouseClick(tile);
+        compare(launchSpy.count, 1);
+        compare(launchSpy.signalArguments[0][0], "org.example.b");
+        compare(grid.currentIndex, 1);
+    }
+
+    function test_enter_launches_the_current_app() {
+        const grid = makeGrid();
+        grid.forceActiveFocus();
+        grid.currentIndex = 0;
+        keyClick(Qt.Key_Return);
+        compare(launchSpy.count, 1);
+        compare(launchSpy.signalArguments[0][0], "org.example.a");
+    }
+
+    function test_the_current_tile_shows_only_after_a_key() {
+        const grid = makeGrid();
+        grid.forceActiveFocus();
+        verify(!grid.itemAtIndex(0).current);
+        keyClick(Qt.Key_Right);
+        compare(grid.currentIndex, 1);
+        verify(grid.itemAtIndex(1).current);
+        mouseClick(grid.itemAtIndex(0));
+        verify(!grid.itemAtIndex(0).current);
+    }
+
+    function test_nothing_launches_while_android_is_down() {
+        const grid = makeGrid({
+            "canLaunch": false
+        });
+        mouseClick(grid.itemAtIndex(0));
+        grid.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(launchSpy.count, 0);
+    }
+
+    name: "AppGrid"
+    when: windowShown
+    // TestCase is invisible by default, and clicks only reach visible items.
+    visible: true
+    width: 600
+    height: 400
+
+    ListModel {
+        id: apps
+
+        ListElement {
+            packageName: "org.example.a"
+            name: "alpha"
+            iconUrl: ""
+            busy: ""
+        }
+
+        ListElement {
+            packageName: "org.example.b"
+            name: "bravo"
+            iconUrl: ""
+            busy: ""
+        }
+
+    }
+
+    Component {
+        id: gridComponent
+
+        AppGrid {
+            width: 600
+            height: 400
+            model: apps
+        }
+
+    }
+
+    SignalSpy {
+        id: launchSpy
+
+        signalName: "launchRequested"
+    }
+
+}

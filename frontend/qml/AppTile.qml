@@ -1,0 +1,90 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// One app in the grid: its icon and name (docs/frontend.md, "App grid").
+// The properties are the model's roles.
+AbstractButton {
+    id: tile
+
+    required property string packageName
+    required property string name
+    required property url iconUrl
+    // What is being done to the app: "", "opening" or "removing".
+    required property string busy
+    // The grid's current item, while the grid has the keyboard.
+    property bool current: false
+    readonly property bool hasIcon: image.status === Image.Ready
+
+    text: name
+    hoverEnabled: true
+    focusPolicy: Qt.NoFocus
+    padding: 8
+    implicitWidth: 120
+    implicitHeight: 128
+    opacity: enabled ? 1 : 0.5
+
+    contentItem: ColumnLayout {
+        spacing: 6
+
+        Item {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: 64
+            Layout.preferredHeight: 64
+
+            Image {
+                id: image
+
+                anchors.fill: parent
+                source: tile.iconUrl
+                sourceSize: Qt.size(128, 128)
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                visible: tile.hasIcon
+            }
+
+            // Without an icon: the name's first letter.
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                visible: !tile.hasIcon
+                color: tile.palette.button
+
+                Label {
+                    anchors.centerIn: parent
+                    text: tile.name.charAt(0).toUpperCase()
+                    font.pointSize: Application.font.pointSize * 2
+                }
+
+            }
+
+            BusyIndicator {
+                objectName: "spinner"
+                anchors.centerIn: parent
+                running: tile.busy !== ""
+                visible: running
+            }
+
+        }
+
+        Label {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            text: tile.name
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignTop
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+        }
+
+    }
+
+    background: Rectangle {
+        radius: 8
+        color: tile.down ? tile.palette.mid : tile.hovered ? tile.palette.alternateBase : "transparent"
+        border.width: tile.current ? 2 : 0
+        border.color: tile.palette.highlight
+    }
+
+}
