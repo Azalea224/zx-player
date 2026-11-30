@@ -196,9 +196,9 @@ Ready, connected adb and answered the two uninstall dialogs (Cancel, then
 OK) with `uiautomator dump` and `input tap`. After Android stopped,
 `adb kill-server` hung: kill the adb server process if it does.
 
-**The idle inhibitor is on** since 2026-11-30, at the maintainer's request
-until they're back at the PC: `qs -c caelestia ipc call idleInhibitor
-disable` turns it off.
+At the end of the 2026-11-30 session everything was as before it: the
+idle inhibitor off, the installed daemon running, Android stopped, no adb
+server, F-Droid installed.
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
