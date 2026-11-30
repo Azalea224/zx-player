@@ -3,13 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // A message in the middle of the window, for the states that leave no app
-// list to show. `command`, if any, can be selected and copied.
+// list to show. `command`, if any, can be selected and copied. `action`, if
+// any, is a button's text.
 Item {
     id: notice
 
     property string title
     property string body
     property string command
+    property string action
+
+    signal actionRequested()
 
     ColumnLayout {
         anchors.centerIn: parent
@@ -44,6 +48,14 @@ Item {
             horizontalAlignment: TextInput.AlignHCenter
             // If it is still cut off, show its start.
             onTextChanged: cursorPosition = 0
+        }
+
+        Button {
+            objectName: "action"
+            Layout.alignment: Qt.AlignHCenter
+            visible: text !== ""
+            text: notice.action
+            onClicked: notice.actionRequested()
         }
 
     }

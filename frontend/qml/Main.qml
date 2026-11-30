@@ -55,6 +55,11 @@ ApplicationWindow {
         "loading": {
             "title": qsTr("Loading your apps…")
         },
+        "listFailed": {
+            "title": qsTr("Couldn't list your apps"),
+            "body": apps.listError,
+            "action": qsTr("Try again")
+        },
         "empty": {
             "title": qsTr("No apps yet"),
             "body": qsTr("Apps installed in Android show up here.")
@@ -73,10 +78,13 @@ ApplicationWindow {
     // An installed app to show once the list has it.
     property string revealPackage: ""
     readonly property var content: {
-        if (situation === "ready")
-            return apps.loaded ? contents.empty : contents.loading;
+        if (situation !== "ready")
+            return contents[situation] ?? contents.loading;
 
-        return contents[situation] ?? contents.loading;
+        if (apps.loaded)
+            return contents.empty;
+
+        return apps.listError !== "" && !apps.loading ? contents.listFailed : contents.loading;
     }
 
     // Scroll to the app just installed, once the list has it.
@@ -158,6 +166,9 @@ ApplicationWindow {
             title: window.content.title
             body: window.content.body ?? ""
             command: window.content.command ?? ""
+            action: window.content.action ?? ""
+            // The one notice with an action: listing failed.
+            onActionRequested: apps.refresh()
         }
 
         AppGrid {
@@ -270,6 +281,13 @@ ApplicationWindow {
 
     Connections {
         function onFailed(method: string, packageName: string, error: string, message: string) {
+            if (method === "ListApps") {
+                // Before the first list, the main area says it (listFailed).
+                if (apps.loaded)
+                    failure.show(qsTr("Couldn't refresh the app list: %1").arg(message));
+
+                return ;
+            }
             failure.show(qsTr("Couldn't open %1: %2").arg(apps.nameOf(packageName)).arg(message));
         }
 

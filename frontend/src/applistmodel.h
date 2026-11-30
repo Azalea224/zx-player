@@ -30,6 +30,10 @@ class AppListModel : public QAbstractListModel
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     /// The apps have been listed at least once.
     Q_PROPERTY(bool loaded READ loaded NOTIFY loadedChanged)
+    /// Why the last ListApps failed, in the daemon's words. Empty once one
+    /// succeeds. NotRunning, when Android went down meanwhile, isn't a
+    /// failure: the list just stays.
+    Q_PROPERTY(QString listError READ listError NOTIFY listErrorChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
@@ -70,6 +74,7 @@ public:
     void setShowAll(bool showAll);
     bool loading() const { return m_listing; }
     bool loaded() const { return m_loaded; }
+    QString listError() const { return m_listError; }
     int count() const { return int(m_rows.size()); }
 
     /// List the apps again.
@@ -89,8 +94,10 @@ signals:
     void showAllChanged();
     void loadingChanged();
     void loadedChanged();
+    void listErrorChanged();
     void countChanged();
-    /// A call for one app failed. `error` is `DaemonClient::Failure::name`.
+    /// A call failed: LaunchApp for `package`, or ListApps, with no package.
+    /// `error` is `DaemonClient::Failure::name`.
     void failed(const QString &method, const QString &package, const QString &error,
                 const QString &message);
 
@@ -107,6 +114,7 @@ private:
     bool before(const App &a, const App &b) const;
     void setBusy(const QString &package, const QString &busy);
     void setListing(bool listing);
+    void setListError(const QString &error);
 
     QPointer<DaemonClient> m_client;
     /// As listed.
@@ -121,4 +129,5 @@ private:
     bool m_listing = false;
     bool m_listAgain = false;
     bool m_loaded = false;
+    QString m_listError;
 };

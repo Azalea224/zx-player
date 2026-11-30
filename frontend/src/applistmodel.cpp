@@ -111,6 +111,7 @@ void AppListModel::refresh()
                 apps.reserve(dicts.size());
                 for (const QVariantMap &dict : dicts)
                     apps << fromDict(dict);
+                self->setListError({ });
                 self->onListed(apps);
                 self->listDone();
             },
@@ -118,7 +119,11 @@ void AppListModel::refresh()
                 if (!self)
                     return;
                 // NotRunning when Android went down meanwhile: the list stays.
-                qCWarning(lc) << "listing the apps:" << failure.message;
+                if (failure.name != "NotRunning"_L1) {
+                    qCWarning(lc) << "listing the apps:" << failure.message;
+                    self->setListError(failure.message);
+                    emit self->failed(u"ListApps"_s, QString(), failure.name, failure.message);
+                }
                 self->listDone();
             });
 }
@@ -287,4 +292,12 @@ void AppListModel::setListing(bool listing)
         return;
     m_listing = listing;
     emit loadingChanged();
+}
+
+void AppListModel::setListError(const QString &error)
+{
+    if (m_listError == error)
+        return;
+    m_listError = error;
+    emit listErrorChanged();
 }

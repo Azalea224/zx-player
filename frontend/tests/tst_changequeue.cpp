@@ -141,14 +141,19 @@ private slots:
         QCOMPARE(installed.count(), 0);
     }
 
-    void timeoutsGetWordsForPeopleNotZxctl()
+    void timeoutsKeepTheDaemonsReason()
     {
+        // A Timeout before Android was ready: nothing was installed or
+        // asked, so no words of ours about Android finishing it.
+        const QString notReady = u"Android was not ready after 60s; it may still be booting, so "
+                                 "try again in a moment"_s;
+        const QString noAnswer = u"no answer in Android's uninstall dialog for org.example.b "
+                                 "within 300s; it is still open"_s;
         MockDaemon daemon;
         daemon.script(u"InstallApk"_s,
-                      { .error = api::errorPrefix() + u"Timeout"_s,
-                        .message = u"…; check `zxctl apps`"_s });
+                      { .error = api::errorPrefix() + u"Timeout"_s, .message = notReady });
         daemon.script(u"RemoveApp"_s,
-                      { .error = api::errorPrefix() + u"Timeout"_s, .message = u"no answer"_s });
+                      { .error = api::errorPrefix() + u"Timeout"_s, .message = noAnswer });
         QVERIFY(daemon.up());
         DaemonClient client;
         ChangeQueue queue;
@@ -158,9 +163,8 @@ private slots:
         queue.remove(u"org.example.b"_s, u"Bravo"_s);
         QTRY_COMPARE(state(queue, 1), u"failed"_s);
         QCOMPARE(state(queue, 0), u"failed"_s);
-        QVERIFY(role(queue, 0, ChangeQueue::MessageRole).contains(u"may still install"_s));
-        QVERIFY(!role(queue, 0, ChangeQueue::MessageRole).contains(u"zxctl"_s));
-        QVERIFY(role(queue, 1, ChangeQueue::MessageRole).contains(u"still open"_s));
+        QCOMPARE(role(queue, 0, ChangeQueue::MessageRole), notReady);
+        QCOMPARE(role(queue, 1, ChangeQueue::MessageRole), noAnswer);
     }
 
     void aCancelIsAnAnswerNotAFailure()

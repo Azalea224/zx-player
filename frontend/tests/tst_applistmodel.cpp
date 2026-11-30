@@ -281,6 +281,50 @@ private slots:
         QCOMPARE(busy(model, 0), QString());
     }
 
+    void aFailedListingSaysWhy()
+    {
+        const QString why = u"`waydroid app list` timed out after 15s"_s;
+        MockDaemon daemon;
+        daemon.script(u"ListApps"_s, { .error = api::errorPrefix() + u"Failed"_s, .message = why });
+        daemon.set(kRunning);
+        daemon.setApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        QSignalSpy failed(&model, &AppListModel::failed);
+        model.setClient(&client);
+        QTRY_COMPARE(model.listError(), why);
+        QVERIFY(!model.loading());
+        QVERIFY(!model.loaded());
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0), (QVariantList { u"ListApps"_s, QString(), u"Failed"_s, why }));
+
+        // Trying again, this time with success.
+        daemon.script(u"ListApps"_s, { });
+        model.refresh();
+        QTRY_VERIFY(model.loaded());
+        QCOMPARE(model.listError(), QString());
+        QCOMPARE(model.count(), 1);
+    }
+
+    void androidGoingDownWhileListingIsNoFailure()
+    {
+        MockDaemon daemon;
+        daemon.script(u"ListApps"_s,
+                      { .error = api::errorPrefix() + u"NotRunning"_s,
+                        .message = u"Waydroid session is stopped"_s });
+        daemon.set(kRunning);
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        QSignalSpy failed(&model, &AppListModel::failed);
+        model.setClient(&client);
+        QTRY_COMPARE(daemon.callsOf(u"ListApps"_s), 1);
+        QTRY_VERIFY(!model.loading());
+        QCOMPARE(model.listError(), QString());
+        QCOMPARE(failed.count(), 0);
+    }
+
     void iconUrlsChangeWithTheirFile()
     {
         QTemporaryDir dir;

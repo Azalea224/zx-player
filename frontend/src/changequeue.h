@@ -87,7 +87,6 @@ private:
     void finish(quint64 id, const QString &state, const QString &message = { },
                 const QString &result = { });
     int rowOf(quint64 id) const;
-    static QString messageFor(const QString &kind, const DaemonClient::Failure &failure);
 
     QPointer<DaemonClient> m_client;
     QList<Change> m_changes;

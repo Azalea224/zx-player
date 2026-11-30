@@ -112,6 +112,11 @@ with `QCollator`. A filter (`showAll`) shows launcher apps only
   (`?v=`), which changes when the file does.
 * While Android isn't up (`stopped`, `starting`, …), the last list stays,
   dimmed. `ListApps` would only answer `NotRunning` (until F6).
+* **Failures:** a failed `ListApps` leaves the list as it was, and its
+  reason is `listError`. Before the first list, the main area says
+  "Couldn't list your apps" with the reason and a Try again button; after
+  it, a banner says it. `NotRunning` (Android went down meanwhile) isn't a
+  failure.
 
 ### ChangeQueue
 
@@ -121,7 +126,9 @@ into its timeout, and the UI couldn't tell waiting from running. Each entry
 has a kind, a target (an APK path or a package), a label, and a status:
 `waiting`, `running`, then `done`, `cancelled` (a Cancel in Android's
 uninstall dialog, an answer rather than a failure) or `failed` with a
-message. Timeouts get words of their own: the daemon's point to `zxctl`.
+message, the daemon's. It says what happened, which the error's name alone
+doesn't: one `Timeout` means that Android may still finish the change,
+another that Android wasn't ready and the change never began.
 It is a model too: its rows are the changes panel at the bottom of the
 window, where done and cancelled changes close by themselves after 5 s and
 failures stay until dismissed.
@@ -168,8 +175,8 @@ the header then says "booting" until `Ready`.
   files are dropped on the window. Several at once are queued.
 * Each install is a row while it waits or runs, then a short result: the
   new app's tile is highlighted (the call returns its package name), or the
-  daemon's message (`Failed`, `InvalidArgument`). `Timeout` says that
-  Android may still finish, and `AppsChanged` shows it if it does.
+  daemon's message. After a `Timeout` it may say that Android may still
+  finish, and `AppsChanged` then shows the app if it does.
 * Hidden without `install` in `Capabilities`.
 
 ### Uninstall
@@ -179,8 +186,8 @@ the header then says "booting" until `Ready`.
   Android app's window if there is one, otherwise in a new App info window.
   The frontend can't tell which, so it names both.
 * Ok: "Uninstalled", and the tile goes with the next refresh. `Cancelled`:
-  "Kept". `Timeout`: no answer, and the dialog is still open. Anything
-  else: the daemon's message.
+  "Kept". Anything else: the daemon's message, e.g. for a `Timeout` that
+  nobody answered and the dialog is still open.
 
 ### Other notices
 

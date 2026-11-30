@@ -149,7 +149,10 @@ void ChangeQueue::next()
                 if (change.kind == "remove"_L1 && failure.name == "Cancelled"_L1)
                     self->finish(change.id, u"cancelled"_s);
                 else
-                    self->finish(change.id, u"failed"_s, messageFor(change.kind, failure));
+                    // In the daemon's words, which say what happened: one
+                    // Timeout may mean that Android may still finish the
+                    // change, another that it never began (api.md).
+                    self->finish(change.id, u"failed"_s, failure.message);
                 self->next();
             });
 }
@@ -174,16 +177,4 @@ int ChangeQueue::rowOf(quint64 id) const
             return int(i);
     }
     return -1;
-}
-
-QString ChangeQueue::messageFor(const QString &kind, const DaemonClient::Failure &failure)
-{
-    // The daemon's own Timeout texts speak to zxctl's users (api.md).
-    if (failure.name == "Timeout"_L1) {
-        return kind == "install"_L1
-                ? tr("Android didn't finish in time. It may still install the app, which then "
-                     "shows up in the list.")
-                : tr("Nobody answered Android's uninstall dialog in time. It is still open.");
-    }
-    return failure.message;
 }
