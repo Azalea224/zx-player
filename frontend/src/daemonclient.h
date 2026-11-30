@@ -31,6 +31,9 @@ class DaemonClient : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(QStringList capabilities READ capabilities NOTIFY capabilitiesChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    /// How Android renders: `hardware`, `software`, `mixed`, `unknown`, or
+    /// empty until known, and with a daemon older than the `Gpu` property.
+    Q_PROPERTY(QString gpu READ gpu NOTIFY gpuChanged)
     /// A Start or Stop asked for here has no answer yet.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
@@ -58,6 +61,7 @@ public:
     bool ready() const { return m_ready; }
     QStringList capabilities() const { return m_capabilities; }
     QString lastError() const { return m_lastError; }
+    QString gpu() const { return m_gpu; }
     bool busy() const { return m_busy > 0; }
 
     Q_INVOKABLE void start();
@@ -83,6 +87,7 @@ signals:
     void readyChanged();
     void capabilitiesChanged();
     void lastErrorChanged();
+    void gpuChanged();
     void busyChanged();
     /// The installed apps may have changed (`AppsChanged`).
     void appsChanged();
@@ -119,6 +124,7 @@ private:
     bool m_ready = false;
     QStringList m_capabilities;
     QString m_lastError;
+    QString m_gpu;
     /// Start and Stop calls without an answer yet.
     int m_busy = 0;
     /// A GetAll is running, and another one was asked for meanwhile.

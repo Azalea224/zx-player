@@ -121,6 +121,71 @@ TestCase {
         compare(header.working, data.working);
     }
 
+    // docs/frontend.md, "Other notices".
+    function test_gpu_warning_data() {
+        return [{
+            "tag": "software",
+            "props": {
+                "daemonState": "running",
+                "ready": true,
+                "gpu": "software"
+            },
+            "text": "Software rendering"
+        }, {
+            "tag": "mixed",
+            "props": {
+                "daemonState": "frozen",
+                "ready": true,
+                "gpu": "mixed"
+            },
+            "text": "Vulkan on the CPU"
+        }, {
+            "tag": "hardware",
+            "props": {
+                "daemonState": "running",
+                "ready": true,
+                "gpu": "hardware"
+            },
+            "text": ""
+        }, {
+            "tag": "unknown",
+            "props": {
+                "daemonState": "running",
+                "ready": true,
+                "gpu": "unknown"
+            },
+            "text": ""
+        }, {
+            "tag": "not known yet",
+            "props": {
+                "daemonState": "running",
+                "ready": false,
+                "gpu": ""
+            },
+            "text": ""
+        }, {
+            "tag": "no daemon",
+            "props": {
+                "available": false,
+                "daemonState": "running",
+                "ready": true,
+                "gpu": "software"
+            },
+            "text": ""
+        }];
+    }
+
+    function test_gpu_warning(data) {
+        const header = makeHeader(data.props);
+        const warning = findChild(header, "gpuWarning");
+        verify(warning);
+        compare(header.gpuWarning, data.text);
+        compare(warning.visible, data.text !== "");
+        if (data.text !== "")
+            verify(header.gpuDetail !== "");
+
+    }
+
     function test_button_asks_for_start_or_stop() {
         const header = makeHeader({
             "daemonState": "stopped"
@@ -160,6 +225,7 @@ TestCase {
             daemonState: "stopped"
             ready: false
             busy: false
+            gpu: ""
         }
 
     }

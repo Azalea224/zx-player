@@ -61,9 +61,9 @@ One instance, a singleton in QML.
   `ListApps`, `LaunchApp`, `InstallApk` and `RemoveApp`.
 * **Properties.** `GetAll` once the daemon is there, then
   `org.freedesktop.DBus.Properties.PropertiesChanged` keeps `state`,
-  `ready`, `capabilities`, `lastError` and `backend` current, and `gpu` from
-  F5. QtDBus doesn't do that by itself. An invalidated property is fetched
-  again with `Get`.
+  `ready`, `capabilities`, `lastError`, `backend` and `gpu` current. QtDBus
+  doesn't do that by itself. An invalidated property is fetched again with
+  `Get`.
 * **The daemon coming and going.** A `QDBusServiceWatcher` follows the bus
   name. When the daemon appears (first start, restart, `./install.fish`),
   the client fetches everything again and the app list refreshes. While it
@@ -184,9 +184,11 @@ the header then says "booting" until `Ready`.
 
 ### Other notices
 
-* GPU (F5): a `Gpu` of `software` or `mixed` gets a warning that apps
-  render on the CPU (api.md). The daemon gets a `Gpu` property for it; today
-  `gpu` is only in `GetStatus`.
+* GPU: with a `Gpu` of `software` or `mixed` (api.md), the header says
+  "Software rendering" or "Vulkan on the CPU", and its tooltip that apps
+  render on the CPU and may be slow. A word in the header rather than a
+  banner, which would come back with every boot on a machine without a
+  GPU that Waydroid supports. A daemon older than `Gpu` shows nothing.
 * Errors from calls are banners that close themselves, except the ones that
   need the user (the daemon gone, Waydroid not set up).
 

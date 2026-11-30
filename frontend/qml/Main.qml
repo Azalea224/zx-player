@@ -293,6 +293,7 @@ ApplicationWindow {
         daemonState: DaemonClient.state
         ready: DaemonClient.ready
         busy: DaemonClient.busy
+        gpu: DaemonClient.gpu
         onStartRequested: DaemonClient.start()
         onStopRequested: DaemonClient.stop()
     }

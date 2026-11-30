@@ -38,6 +38,7 @@ private slots:
         QCOMPARE(client.ready(), false);
         QCOMPARE(client.capabilities(), (QStringList { u"launch"_s, u"install"_s, u"remove"_s }));
         QCOMPARE(client.lastError(), QString());
+        QCOMPARE(client.gpu(), QString());
     }
 
     void followsPropertiesChanged()
@@ -59,6 +60,22 @@ private slots:
 
         daemon.set({ { u"Capabilities"_s, QStringList { u"launch"_s } } });
         QTRY_COMPARE(client.capabilities(), QStringList { u"launch"_s });
+    }
+
+    void followsTheGpu()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy gpu(&client, &DaemonClient::gpuChanged);
+
+        // Known shortly after Ready, and gone with the session.
+        daemon.set({ { u"Gpu"_s, u"software"_s } });
+        QTRY_COMPARE(client.gpu(), u"software"_s);
+        daemon.set({ { u"Gpu"_s, QString() } });
+        QTRY_COMPARE(client.gpu(), QString());
+        QCOMPARE(gpu.count(), 2);
     }
 
     void readsInvalidatedPropertiesAgain()

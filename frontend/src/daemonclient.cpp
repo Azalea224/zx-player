@@ -198,6 +198,8 @@ void DaemonClient::apply(const QString &name, const QVariant &raw)
         update(m_capabilities, dbusvalue::toStringList(value), &DaemonClient::capabilitiesChanged);
     else if (name == "LastError"_L1)
         update(m_lastError, value.toString(), &DaemonClient::lastErrorChanged);
+    else if (name == "Gpu"_L1)
+        update(m_gpu, value.toString(), &DaemonClient::gpuChanged);
 }
 
 void DaemonClient::act(const QString &method)

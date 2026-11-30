@@ -10,9 +10,10 @@
 using namespace Qt::StringLiterals;
 
 // A stand-in zx-playerd for looking at the frontend without Waydroid
-// (docs/frontend.md): Android running and ready, and one launcher app per PNG
-// in the directory given, named after it (e.g. <waydroid_data>/icons). Only
-// on a private bus (tests/session.conf), never where the real daemon is.
+// (docs/frontend.md): Android running and ready, rendering in software as on
+// the development machine, and one launcher app per PNG in the directory
+// given, named after it (e.g. <waydroid_data>/icons). Only on a private bus
+// (tests/session.conf), never where the real daemon is.
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -41,7 +42,7 @@ int main(int argc, char *argv[])
         }
     }
     MockDaemon daemon;
-    daemon.set({ { u"State"_s, u"running"_s }, { u"Ready"_s, true } });
+    daemon.set({ { u"State"_s, u"running"_s }, { u"Ready"_s, true }, { u"Gpu"_s, u"software"_s } });
     daemon.setApps(apps);
     if (!daemon.up()) {
         qCritical("zx-fake-daemon: could not take the bus name");

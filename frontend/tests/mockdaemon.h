@@ -19,6 +19,7 @@ class MockDaemon : public QObject, protected QDBusContext
     Q_PROPERTY(bool Ready READ ready)
     Q_PROPERTY(QStringList Capabilities READ capabilities)
     Q_PROPERTY(QString LastError READ lastError)
+    Q_PROPERTY(QString Gpu READ gpu)
 
 public:
     /// How a method answers: after a delay, maybe with an error.
@@ -62,6 +63,7 @@ public:
     bool ready() const;
     QStringList capabilities() const;
     QString lastError() const;
+    QString gpu() const;
 
 public slots:
     void Start();

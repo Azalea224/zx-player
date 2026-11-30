@@ -12,6 +12,31 @@ ToolBar {
     required property string daemonState
     required property bool ready
     required property bool busy
+    // How Android renders, the daemon's Gpu (docs/api.md).
+    required property string gpu
+    // A word in the header when apps render on the CPU, the details in its
+    // tooltip. Empty on the GPU, and while it isn't known.
+    readonly property string gpuWarning: {
+        if (!available)
+            return "";
+
+        switch (gpu) {
+        case "software":
+            return qsTr("Software rendering");
+        case "mixed":
+            return qsTr("Vulkan on the CPU");
+        }
+        return "";
+    }
+    readonly property string gpuDetail: {
+        switch (gpu) {
+        case "software":
+            return qsTr("Android draws apps on the CPU, because Waydroid didn't find a GPU it supports. Apps and games may be slow.");
+        case "mixed":
+            return qsTr("Android draws apps on the GPU, but Vulkan runs on the CPU. Apps and games that use Vulkan may be slow.");
+        }
+        return "";
+    }
     readonly property string headline: {
         if (!available)
             return qsTr("zx-player service not available");
@@ -59,6 +84,30 @@ ToolBar {
             Layout.preferredHeight: 28
             running: header.working
             visible: running
+        }
+
+        Label {
+            objectName: "gpuWarning"
+            visible: header.gpuWarning !== ""
+            text: header.gpuWarning
+            leftPadding: 8
+            rightPadding: 8
+            topPadding: 2
+            bottomPadding: 2
+            ToolTip.text: header.gpuDetail
+            ToolTip.visible: gpuHover.hovered
+            ToolTip.delay: 500
+            Accessible.description: header.gpuDetail
+
+            HoverHandler {
+                id: gpuHover
+            }
+
+            background: Rectangle {
+                radius: height / 2
+                color: Qt.rgba(header.palette.highlight.r, header.palette.highlight.g, header.palette.highlight.b, 0.25)
+            }
+
         }
 
         Button {

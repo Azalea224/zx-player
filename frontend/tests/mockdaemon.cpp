@@ -22,6 +22,7 @@ MockDaemon::MockDaemon(QObject *parent)
         { u"Ready"_s, false },
         { u"Capabilities"_s, QStringList { u"launch"_s, u"install"_s, u"remove"_s } },
         { u"LastError"_s, QString() },
+        { u"Gpu"_s, QString() },
     }
 {
     // ListApps answers aa{sv}.
@@ -99,6 +100,11 @@ QStringList MockDaemon::capabilities() const
 QString MockDaemon::lastError() const
 {
     return m_props.value(u"LastError"_s).toString();
+}
+
+QString MockDaemon::gpu() const
+{
+    return m_props.value(u"Gpu"_s).toString();
 }
 
 void MockDaemon::Start()
