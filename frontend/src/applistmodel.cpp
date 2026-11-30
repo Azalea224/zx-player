@@ -1,0 +1,284 @@
+#include "applistmodel.h"
+
+#include "dbusvalue.h"
+
+#include <QDBusArgument>
+#include <QDateTime>
+#include <QFileInfo>
+#include <QLoggingCategory>
+#include <QUrlQuery>
+
+#include <algorithm>
+#include <utility>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+Q_LOGGING_CATEGORY(lc, "zxplayer.apps")
+}
+
+AppListModel::AppListModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+    m_collator.setNumericMode(true);
+    m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+}
+
+int AppListModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : count();
+}
+
+QVariant AppListModel::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
+        return { };
+    const App &app = m_rows.at(index.row());
+    switch (role) {
+    case PackageRole:
+        return app.package;
+    case Qt::DisplayRole:
+    case NameRole:
+        return app.name;
+    case IconRole:
+        return app.icon;
+    case LaunchableRole:
+        return app.launchable;
+    case CategoriesRole:
+        return app.categories;
+    case BusyRole:
+        return m_busy.value(app.package);
+    }
+    return { };
+}
+
+QHash<int, QByteArray> AppListModel::roleNames() const
+{
+    return {
+        { PackageRole, "package" },
+        { NameRole, "name" },
+        { IconRole, "icon" },
+        { LaunchableRole, "launchable" },
+        { CategoriesRole, "categories" },
+        { BusyRole, "busy" },
+    };
+}
+
+void AppListModel::setClient(DaemonClient *client)
+{
+    if (m_client == client)
+        return;
+    if (m_client)
+        m_client->disconnect(this);
+    m_client = client;
+    m_couldList = false;
+    if (m_client) {
+        connect(m_client, &DaemonClient::availableChanged, this, &AppListModel::onClientState);
+        connect(m_client, &DaemonClient::stateChanged, this, &AppListModel::onClientState);
+        connect(m_client, &DaemonClient::readyChanged, this, &AppListModel::onClientState);
+        connect(m_client, &DaemonClient::appsChanged, this, [this] {
+            if (canList())
+                refresh();
+        });
+        onClientState();
+    }
+    emit clientChanged();
+}
+
+void AppListModel::setShowAll(bool showAll)
+{
+    if (m_showAll == showAll)
+        return;
+    m_showAll = showAll;
+    show();
+    emit showAllChanged();
+}
+
+void AppListModel::refresh()
+{
+    if (!m_client)
+        return;
+    if (m_listing) {
+        m_listAgain = true;
+        return;
+    }
+    setListing(true);
+    const QPointer<AppListModel> self(this);
+    m_client->call(
+            u"ListApps"_s, { },
+            [self](const QDBusMessage &reply) {
+                if (!self)
+                    return;
+                const auto dicts = qdbus_cast<QList<QVariantMap>>(reply.arguments().value(0));
+                QList<App> apps;
+                apps.reserve(dicts.size());
+                for (const QVariantMap &dict : dicts)
+                    apps << fromDict(dict);
+                self->onListed(apps);
+                self->listDone();
+            },
+            [self](const DaemonClient::Failure &failure) {
+                if (!self)
+                    return;
+                // NotRunning when Android went down meanwhile: the list stays.
+                qCWarning(lc) << "listing the apps:" << failure.message;
+                self->listDone();
+            });
+}
+
+void AppListModel::launch(const QString &package)
+{
+    if (!m_client || !m_busy.value(package).isEmpty())
+        return;
+    setBusy(package, u"opening"_s);
+    const QPointer<AppListModel> self(this);
+    m_client->call(
+            u"LaunchApp"_s, { package },
+            [self, package](const QDBusMessage &) {
+                if (self)
+                    self->setBusy(package, { });
+            },
+            [self, package](const DaemonClient::Failure &failure) {
+                if (!self)
+                    return;
+                self->setBusy(package, { });
+                emit self->failed(u"LaunchApp"_s, package, failure.name, failure.message);
+            });
+}
+
+QString AppListModel::nameOf(const QString &package) const
+{
+    const auto it = std::find_if(m_all.cbegin(), m_all.cend(),
+                                 [&](const App &app) { return app.package == package; });
+    return it != m_all.cend() ? it->name : package;
+}
+
+AppListModel::App AppListModel::fromDict(const QVariantMap &dict)
+{
+    App app;
+    app.package = dbusvalue::unwrap(dict.value(u"package"_s)).toString();
+    app.name = dbusvalue::unwrap(dict.value(u"name"_s)).toString();
+    if (app.name.isEmpty())
+        app.name = app.package;
+    app.launchable = dbusvalue::unwrap(dict.value(u"launchable"_s)).toBool();
+    app.categories = dbusvalue::toStringList(dict.value(u"categories"_s));
+    const QString icon = dbusvalue::unwrap(dict.value(u"icon"_s)).toString();
+    if (!icon.isEmpty()) {
+        app.icon = QUrl::fromLocalFile(icon);
+        const QFileInfo file(icon);
+        if (file.exists()) {
+            QUrlQuery query;
+            query.addQueryItem(u"v"_s, QString::number(file.lastModified().toMSecsSinceEpoch()));
+            app.icon.setQuery(query);
+        }
+    }
+    return app;
+}
+
+bool AppListModel::canList() const
+{
+    if (!m_client || !m_client->available())
+        return false;
+    const QString state = m_client->state();
+    return state == "frozen"_L1 || (state == "running"_L1 && m_client->ready());
+}
+
+void AppListModel::onClientState()
+{
+    // Only when it becomes possible: running ↔ frozen alone lists nothing.
+    const bool can = canList();
+    if (can && !m_couldList)
+        refresh();
+    m_couldList = can;
+}
+
+void AppListModel::onListed(const QList<App> &apps)
+{
+    m_all = apps;
+    show();
+    if (!std::exchange(m_loaded, true))
+        emit loadedChanged();
+}
+
+void AppListModel::listDone()
+{
+    if (std::exchange(m_listAgain, false)) {
+        m_listing = false;
+        refresh();
+        return;
+    }
+    setListing(false);
+}
+
+void AppListModel::show()
+{
+    QList<App> next;
+    for (const App &app : std::as_const(m_all)) {
+        if (m_showAll || app.launchable)
+            next << app;
+    }
+    std::sort(next.begin(), next.end(),
+              [this](const App &a, const App &b) { return before(a, b); });
+    apply(next);
+}
+
+void AppListModel::apply(const QList<App> &next)
+{
+    const qsizetype oldCount = m_rows.size();
+    // Both lists are sorted by before(): walk them together.
+    qsizetype i = 0;
+    qsizetype j = 0;
+    while (i < m_rows.size() || j < next.size()) {
+        if (j == next.size() || (i < m_rows.size() && before(m_rows.at(i), next.at(j)))) {
+            beginRemoveRows({ }, int(i), int(i));
+            m_rows.removeAt(i);
+            endRemoveRows();
+        } else if (i == m_rows.size() || before(next.at(j), m_rows.at(i))) {
+            beginInsertRows({ }, int(i), int(i));
+            m_rows.insert(i, next.at(j));
+            endInsertRows();
+            ++i;
+            ++j;
+        } else {
+            // The same app, under the same name.
+            if (m_rows.at(i) != next.at(j)) {
+                m_rows[i] = next.at(j);
+                emit dataChanged(index(int(i)), index(int(i)));
+            }
+            ++i;
+            ++j;
+        }
+    }
+    if (m_rows.size() != oldCount)
+        emit countChanged();
+}
+
+bool AppListModel::before(const App &a, const App &b) const
+{
+    const int byName = m_collator.compare(a.name, b.name);
+    return byName != 0 ? byName < 0 : a.package < b.package;
+}
+
+void AppListModel::setBusy(const QString &package, const QString &busy)
+{
+    if (m_busy.value(package) == busy)
+        return;
+    if (busy.isEmpty())
+        m_busy.remove(package);
+    else
+        m_busy.insert(package, busy);
+    for (qsizetype i = 0; i < m_rows.size(); ++i) {
+        if (m_rows.at(i).package == package) {
+            emit dataChanged(index(int(i)), index(int(i)), { BusyRole });
+            break;
+        }
+    }
+}
+
+void AppListModel::setListing(bool listing)
+{
+    if (m_listing == listing)
+        return;
+    m_listing = listing;
+    emit loadingChanged();
+}

@@ -1,12 +1,12 @@
 #include "daemonclient.h"
 
 #include "api.h"
+#include "dbusvalue.h"
 
 #include <QDBusArgument>
 #include <QDBusError>
 #include <QDBusPendingCallWatcher>
 #include <QDBusServiceWatcher>
-#include <QDBusVariant>
 #include <QHash>
 #include <QLoggingCategory>
 
@@ -20,21 +20,6 @@ namespace {
 Q_LOGGING_CATEGORY(lc, "zxplayer.client")
 
 const QString kProperties = u"org.freedesktop.DBus.Properties"_s;
-
-/// A property's value as QtDBus hands it over, maybe still in its variant.
-QVariant unwrap(const QVariant &value)
-{
-    if (value.metaType() == QMetaType::fromType<QDBusVariant>())
-        return unwrap(value.value<QDBusVariant>().variant());
-    return value;
-}
-
-QStringList toStringList(const QVariant &value)
-{
-    if (value.metaType() == QMetaType::fromType<QDBusArgument>())
-        return qdbus_cast<QStringList>(value);
-    return value.toStringList();
-}
 
 } // namespace
 
@@ -202,7 +187,7 @@ void DaemonClient::fetch(const QString &property)
 
 void DaemonClient::apply(const QString &name, const QVariant &raw)
 {
-    const QVariant value = unwrap(raw);
+    const QVariant value = dbusvalue::unwrap(raw);
     if (name == "Backend"_L1)
         update(m_backend, value.toString(), &DaemonClient::backendChanged);
     else if (name == "State"_L1)
@@ -210,7 +195,7 @@ void DaemonClient::apply(const QString &name, const QVariant &raw)
     else if (name == "Ready"_L1)
         update(m_ready, value.toBool(), &DaemonClient::readyChanged);
     else if (name == "Capabilities"_L1)
-        update(m_capabilities, toStringList(value), &DaemonClient::capabilitiesChanged);
+        update(m_capabilities, dbusvalue::toStringList(value), &DaemonClient::capabilitiesChanged);
     else if (name == "LastError"_L1)
         update(m_lastError, value.toString(), &DaemonClient::lastErrorChanged);
 }

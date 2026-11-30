@@ -12,6 +12,7 @@ function(zx_add_test name)
 endfunction()
 
 zx_add_test(tst_daemonclient tst_daemonclient.cpp mockdaemon.h mockdaemon.cpp)
+zx_add_test(tst_applistmodel tst_applistmodel.cpp mockdaemon.h mockdaemon.cpp)
 
 # The views, with plain inputs instead of the daemon (qml/tst_*.qml).
 find_package(Qt6 REQUIRED COMPONENTS QuickTest)

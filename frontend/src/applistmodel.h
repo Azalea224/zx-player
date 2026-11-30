@@ -1,0 +1,121 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QCollator>
+#include <QHash>
+#include <QList>
+#include <QPointer>
+#include <QStringList>
+#include <QUrl>
+#include <QtQml/qqmlregistration.h>
+
+#include "daemonclient.h"
+
+/// The installed apps, from ListApps (docs/frontend.md, "AppListModel").
+///
+/// It lists them when Android can answer: once `Ready` turns true, on
+/// `AppsChanged`, and when the daemon comes back. Never on `running ↔ frozen`
+/// alone: ListApps thaws a frozen Android. The rows are sorted by name and
+/// updated in place, never reset. While Android is down they stay as they
+/// were.
+class AppListModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    Q_PROPERTY(DaemonClient *client READ client WRITE setClient NOTIFY clientChanged)
+    /// Also show packages without a launcher entry.
+    Q_PROPERTY(bool showAll READ showAll WRITE setShowAll NOTIFY showAllChanged)
+    /// A ListApps call is running.
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    /// The apps have been listed at least once.
+    Q_PROPERTY(bool loaded READ loaded NOTIFY loadedChanged)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+
+public:
+    enum Role {
+        PackageRole = Qt::UserRole + 1,
+        NameRole,
+        IconRole,
+        LaunchableRole,
+        CategoriesRole,
+        /// What is being done to the app: "", "opening" or "removing".
+        BusyRole,
+    };
+    Q_ENUM(Role)
+
+    struct App
+    {
+        QString package;
+        QString name;
+        /// The icon file, with a query that changes when the file does, so
+        /// that `Image`'s cache doesn't keep an old icon.
+        QUrl icon;
+        bool launchable = false;
+        QStringList categories;
+
+        bool operator==(const App &) const = default;
+    };
+
+    explicit AppListModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = { }) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    DaemonClient *client() const { return m_client; }
+    void setClient(DaemonClient *client);
+    bool showAll() const { return m_showAll; }
+    void setShowAll(bool showAll);
+    bool loading() const { return m_listing; }
+    bool loaded() const { return m_loaded; }
+    int count() const { return int(m_rows.size()); }
+
+    /// List the apps again.
+    Q_INVOKABLE void refresh();
+    /// LaunchApp. The app is "opening" until the daemon answered.
+    Q_INVOKABLE void launch(const QString &package);
+    /// The app's name, or the package if it isn't listed.
+    Q_INVOKABLE QString nameOf(const QString &package) const;
+
+    /// One app from a dict of ListApps.
+    static App fromDict(const QVariantMap &dict);
+
+signals:
+    void clientChanged();
+    void showAllChanged();
+    void loadingChanged();
+    void loadedChanged();
+    void countChanged();
+    /// A call for one app failed. `error` is `DaemonClient::Failure::name`.
+    void failed(const QString &method, const QString &package, const QString &error,
+                const QString &message);
+
+private:
+    /// Android can answer ListApps.
+    bool canList() const;
+    void onClientState();
+    void onListed(const QList<App> &apps);
+    void listDone();
+    /// The rows for `m_all`, filtered and sorted.
+    void show();
+    /// Turn the rows into `next` with inserts, removals and changes.
+    void apply(const QList<App> &next);
+    bool before(const App &a, const App &b) const;
+    void setBusy(const QString &package, const QString &busy);
+    void setListing(bool listing);
+
+    QPointer<DaemonClient> m_client;
+    /// As listed.
+    QList<App> m_all;
+    /// As shown.
+    QList<App> m_rows;
+    /// Package to what is being done to it.
+    QHash<QString, QString> m_busy;
+    QCollator m_collator;
+    bool m_showAll = false;
+    bool m_couldList = false;
+    bool m_listing = false;
+    bool m_listAgain = false;
+    bool m_loaded = false;
+};

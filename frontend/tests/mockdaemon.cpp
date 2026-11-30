@@ -4,6 +4,7 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QTimer>
 
 using namespace Qt::StringLiterals;
@@ -22,6 +23,8 @@ MockDaemon::MockDaemon(QObject *parent)
         { u"LastError"_s, QString() },
     }
 {
+    // ListApps answers aa{sv}.
+    qDBusRegisterMetaType<QList<QVariantMap>>();
 }
 
 MockDaemon::~MockDaemon()
@@ -107,16 +110,28 @@ void MockDaemon::Stop()
     answer(u"Stop"_s);
 }
 
-void MockDaemon::answer(const QString &method)
+QList<QVariantMap> MockDaemon::ListApps()
+{
+    answer(u"ListApps"_s, { QVariant::fromValue(m_apps) });
+    return m_apps;
+}
+
+void MockDaemon::LaunchApp(const QString &package)
+{
+    m_launched << package;
+    answer(u"LaunchApp"_s);
+}
+
+void MockDaemon::answer(const QString &method, const QVariantList &args)
 {
     m_calls << method;
     const Reply reply = m_replies.value(method);
     if (reply.delayMs == 0 && reply.error.isEmpty())
         return;
     setDelayedReply(true);
-    const auto send = [call = message(), connection = m_connection, reply] {
+    const auto send = [call = message(), connection = m_connection, reply, args] {
         QDBusConnection(connection)
-                .send(reply.error.isEmpty() ? call.createReply()
+                .send(reply.error.isEmpty() ? call.createReply(args)
                                             : call.createErrorReply(reply.error, reply.message));
     };
     if (reply.delayMs == 0)

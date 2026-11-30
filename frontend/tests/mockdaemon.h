@@ -2,8 +2,10 @@
 
 #include <QDBusContext>
 #include <QHash>
+#include <QList>
 #include <QObject>
 #include <QStringList>
+#include <QVariantList>
 #include <QVariantMap>
 
 /// A scripted zx-playerd for tests: it serves Manager1 (docs/api.md) on a
@@ -43,6 +45,12 @@ public:
     void script(const QString &method, const Reply &reply);
     /// The methods called so far, in order.
     QStringList calls() const { return m_calls; }
+    /// How many times a method was called.
+    qsizetype callsOf(const QString &method) const { return m_calls.count(method); }
+    /// What ListApps answers: one dict per app (docs/api.md).
+    void setApps(const QList<QVariantMap> &apps) { m_apps = apps; }
+    /// The packages LaunchApp was called with, in order.
+    QStringList launched() const { return m_launched; }
 
     QString backend() const;
     QString state() const;
@@ -53,16 +61,21 @@ public:
 public slots:
     void Start();
     void Stop();
+    QList<QVariantMap> ListApps();
+    void LaunchApp(const QString &package);
 
 signals:
     void AppsChanged();
 
 private:
-    void answer(const QString &method);
+    /// Answer the call, as scripted, with `args` unless with an error.
+    void answer(const QString &method, const QVariantList &args = { });
 
     /// The name of our connection, empty while down.
     QString m_connection;
     QVariantMap m_props;
     QHash<QString, Reply> m_replies;
     QStringList m_calls;
+    QList<QVariantMap> m_apps;
+    QStringList m_launched;
 };

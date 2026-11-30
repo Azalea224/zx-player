@@ -24,7 +24,9 @@ qt_add_qml_module(zxplayer_core
     VERSION 1.0
     SOURCES
         src/api.h
+        src/applistmodel.h src/applistmodel.cpp
         src/daemonclient.h src/daemonclient.cpp
+        src/dbusvalue.h src/dbusvalue.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
 target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Qml)
