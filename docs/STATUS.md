@@ -21,18 +21,19 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   into `~/.cargo`, user unit, D-Bus activation file) and the frontend
   (`cmake --install` into `~/.local`, data files into `$XDG_DATA_HOME`).
 - `frontend/`: the Qt 6 app `zx-player`, built on the design in
-  `docs/frontend.md` (proposed; its open questions answered 2026-11-30).
-  F1 to F5 are done:
+  `docs/frontend.md` (proposed; its open questions answered and F6
+  approved 2026-11-30). F1 to F6 are done, and installed:
   `src/daemonclient.*` (the D-Bus client: properties, AppsChanged,
   asynchronous calls with per-method timeouts), `src/applistmodel.*` (the
-  app list), `src/changequeue.*` (installs and removals, one at a time),
-  `qml/` (the window: status header with the GPU warning, notices, banners,
-  Start/Stop, the app grid with launching and a tile menu to uninstall,
-  installing from a file dialog or by drag and drop, the changes panel),
-  `data/` (the desktop entry's template and the icon), and `tests/` (Qt
-  Test against a mock daemon on a private bus, Qt
-  Quick Test for the views, `zx-fake-daemon` to run the frontend without
-  Waydroid, and `tst_e2e`, the window end to end on hardware, by hand).
+  app list, from the launcher entries or `ListApps`, and launching, also
+  while Android is off), `src/changequeue.*` (installs and removals, one at
+  a time), `qml/` (the window: status header with the GPU warning, notices,
+  banners, Start/Stop, the app grid with launching and a tile menu to
+  uninstall, installing from a file dialog or by drag and drop, the changes
+  panel), `data/` (the desktop entry's template and the icon), and `tests/`
+  (Qt Test against a mock daemon on a private bus, Qt Quick Test for the
+  views, `zx-fake-daemon` to run the frontend without Waydroid, and
+  `tst_e2e`, the window end to end on hardware, by hand).
 - Build/test commands: the daemon's in `CLAUDE.md`, the frontend's in
   `docs/frontend.md`. Unit tests use fakes, except that the
   AppsChanged watcher's use real inotify on temp dirs and the CLI runner's run
@@ -147,6 +148,16 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 - Android's `/data` is `~/.local/share/waydroid/data`, and Android's system
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
+- **Qt theming:** the `qtengine` platform theme (`~/.config/qtengine/`)
+  gives Qt apps Caelestia's colors, dark. Qt Quick apps get the Fusion
+  style with that palette, which is how the window looks (frontend.md,
+  Stack). To see what a Qt app gets, a QML probe run with
+  `QT_QPA_PLATFORM=offscreen` needs `QT_FORCE_STDERR_LOGGING=1`, or its
+  output goes to the journal.
+- The systemd user manager's `PATH` lacks `~/.local/bin` (the shell's has
+  it), hence the full path in the installed desktop entry.
+- Qt 6.12, and no podman, docker or distrobox: an older Qt (the 6.8
+  minimum) can't be tried here without installing one of them.
 
 ## Next
 
@@ -168,7 +179,7 @@ timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
 `AppsChanged`, hide features missing from `Capabilities`, don't ask before
 `RemoveApp` (Android's dialog does, maybe in the open app's window: point the
 user to it) and take `Cancelled` as a normal answer, and warn on
-`gpu=software`. F1 to F5 cover all of it.
+`gpu=software`. F1 to F6 cover all of it.
 
 ## Decisions since the API's approval
 
@@ -195,6 +206,26 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   (`ListApps` unchanged), the daemon's `XDG_DATA_HOME` while there is no
   session (the one exception to session paths from `GetSession`, now in
   CLAUDE.md), and the entries as the grid's source in every state.
+
+## How changes are checked off hardware
+
+- **Each commit, before committing:** stage it, then build and test the
+  staged tree from a clean export (CLAUDE.md): `git archive $(git
+  write-tree)` into a fresh directory, the daemon with a `CARGO_TARGET_DIR`
+  of its own (`CARGO_NET_OFFLINE=true` works: every crate is cached), the
+  frontend in a build directory of its own (ctest, `all_qmllint`,
+  `clang-format`, `qmlformat`, as in frontend.md). `Nothing to do for
+  target zxplayer_core_qmllint` is normal lint output.
+- **The dev daemon without touching the installed one:** run it on the
+  tests' private bus, `dbus-run-session
+  --config-file=frontend/tests/session.conf`. It reads Waydroid's state on
+  the system bus as usual, without starting anything, so e.g. `zxctl apps
+  --cached` with Android off, or the window against it, headless in `cage`
+  (frontend.md), work there.
+- **install.fish without touching the machine:** a throwaway `HOME`, stub
+  `systemctl` and `busctl` first on `PATH` that only log, `RUSTUP_HOME` and
+  `CARGO_HOME` pointing at the real ones, `CARGO_NET_OFFLINE=true`, and
+  `TMPDIR` in the scratchpad; then `--uninstall` the same way.
 
 ## How hardware runs are driven
 
@@ -266,7 +297,13 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 - `ip_address` comes from the dnsmasq lease file and may be stale after the
   container stops.
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
-  `install.fish`).
+  `install.fish`). The frontend's desktop entry gets the binary's full path
+  from `CMAKE_INSTALL_PREFIX` as configured, so `cmake --install --prefix`
+  somewhere else leaves it pointing at the old place.
+- `tst_e2e` stops Android 0.2 s after its launch-while-off step, so it
+  doesn't see whether that app's window shows. (The earlier launch in the
+  same run leaves Calculator on top in Android, under both uninstall
+  dialogs.)
 - Not implemented: `Freeze`/`Unfreeze`/`GetProp`/`SetProp` (return
   `NotSupported`), `InstallApkFd`, libgbinder transport and the Redroid
   backend.
