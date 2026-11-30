@@ -175,10 +175,13 @@ Waydroid implementation:
   `waydroid prop get waydroid.open_windows` prints `0` (§6.5).
 * **remove_app**: validate the name, wait for the change queue (held until
   the answer), prepare as above, and list once (the package must be there).
-  Then `waydroid app intent android.settings.APPLICATION_DETAILS_SETTINGS
-  package:<pkg>` and, 1.5 s later, `waydroid app intent
-  android.intent.action.DELETE package:<pkg>`, both run like `app launch`
-  (the session's `XDG_DATA_HOME`, the `WAYLAND_DISPLAY` guard, 20 s timeout).
+  Then it reads `waydroid prop get waydroid.open_windows`. With an app
+  window open, it runs only `waydroid app intent android.intent.action.DELETE
+  package:<pkg>`, and the dialog shows inside that window. Otherwise (none
+  open, or the count unknown) it first runs `waydroid app intent
+  android.settings.APPLICATION_DETAILS_SETTINGS package:<pkg>` and, 1.5 s
+  later, the `DELETE` intent. Both intents run like `app launch` (the
+  session's `XDG_DATA_HOME`, the `WAYLAND_DISPLAY` guard, 20 s timeout).
   `waydroid app remove` is broken on Android 12+ images (integration doc §3)
   and no longer used. Every 0.5 s it looks at the package installer's process
   in `/proc` (`daemon/src/waydroid/procs.rs`: its `oom_score_adj` is `0`
