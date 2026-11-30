@@ -13,8 +13,21 @@ GridView {
     property bool keyboardNavigating: false
     // The app being shown for a moment, e.g. just installed.
     property string flashPackage: ""
+    // Apps can be uninstalled: tiles have a menu.
+    property bool canRemove: false
 
     signal launchRequested(string packageName)
+    signal removeRequested(string packageName, string name)
+
+    // A tile's menu, under `at` (the tile, or its "⋮" button).
+    function openMenu(at: Item, packageName: string, name: string) {
+        if (!canRemove)
+            return ;
+
+        tileMenu.packageName = packageName;
+        tileMenu.name = name;
+        tileMenu.popup(at, 0, at.height);
+    }
 
     // Scroll to an app and show it for a moment.
     function reveal(row: int, packageName: string) {
@@ -40,8 +53,30 @@ GridView {
         keyboardNavigating = true;
         event.accepted = false;
     }
+    Keys.onMenuPressed: {
+        const tile = currentItem as AppTile;
+        if (tile)
+            openMenu(tile, tile.packageName, tile.name);
+
+    }
     Keys.onReturnPressed: launchCurrent()
     Keys.onEnterPressed: launchCurrent()
+
+    Menu {
+        id: tileMenu
+
+        property string packageName
+        property string name
+
+        objectName: "tileMenu"
+
+        MenuItem {
+            objectName: "uninstall"
+            text: qsTr("Uninstall %1").arg(tileMenu.name)
+            onTriggered: grid.removeRequested(tileMenu.packageName, tileMenu.name)
+        }
+
+    }
 
     Timer {
         id: flashTimer
@@ -64,6 +99,10 @@ GridView {
         enabled: view.canLaunch
         current: GridView.isCurrentItem && view.activeFocus && view.keyboardNavigating
         flashing: packageName === view.flashPackage
+        hasMenu: view.canRemove
+        onMenuRequested: (at) => {
+            view.openMenu(at, packageName, name);
+        }
         onClicked: {
             view.keyboardNavigating = false;
             view.currentIndex = index;

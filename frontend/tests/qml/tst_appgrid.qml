@@ -54,6 +54,46 @@ TestCase {
         }, 5000);
     }
 
+    function test_uninstall_is_asked_for_from_a_tile_menu() {
+        const grid = makeGrid({
+            "canRemove": true
+        });
+        removeSpy.target = grid;
+        removeSpy.clear();
+        const menu = findChild(grid, "tileMenu");
+        verify(menu);
+        grid.openMenu(grid.itemAtIndex(1), "org.example.b", "bravo");
+        tryCompare(menu, "opened", true);
+        const uninstall = menu.itemAt(0);
+        compare(uninstall.text, "Uninstall bravo");
+        uninstall.triggered();
+        compare(removeSpy.count, 1);
+        compare(removeSpy.signalArguments[0][0], "org.example.b");
+        compare(removeSpy.signalArguments[0][1], "bravo");
+        menu.close();
+    }
+
+    function test_the_menu_key_opens_the_current_tiles_menu() {
+        const grid = makeGrid({
+            "canRemove": true
+        });
+        const menu = findChild(grid, "tileMenu");
+        grid.forceActiveFocus();
+        grid.currentIndex = 0;
+        keyClick(Qt.Key_Menu);
+        tryCompare(menu, "opened", true);
+        compare(menu.itemAt(0).text, "Uninstall alpha");
+        menu.close();
+    }
+
+    function test_no_menu_without_removal() {
+        const grid = makeGrid();
+        const menu = findChild(grid, "tileMenu");
+        grid.openMenu(grid.itemAtIndex(0), "org.example.a", "alpha");
+        wait(50);
+        verify(!menu.opened);
+    }
+
     function test_nothing_launches_while_android_is_down() {
         const grid = makeGrid({
             "canLaunch": false
@@ -99,6 +139,12 @@ TestCase {
             model: apps
         }
 
+    }
+
+    SignalSpy {
+        id: removeSpy
+
+        signalName: "removeRequested"
     }
 
     SignalSpy {

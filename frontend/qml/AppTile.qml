@@ -16,7 +16,11 @@ AbstractButton {
     property bool current: false
     // Just installed: shown for a moment.
     property bool flashing: false
+    // The tile has a menu: a right click or its "⋮" button opens it.
+    property bool hasMenu: false
     readonly property bool hasIcon: image.status === Image.Ready
+
+    signal menuRequested(Item at)
 
     text: name
     hoverEnabled: true
@@ -25,6 +29,22 @@ AbstractButton {
     implicitWidth: 120
     implicitHeight: 128
     opacity: enabled ? 1 : 0.5
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        enabled: tile.hasMenu
+        onTapped: tile.menuRequested(tile)
+    }
+
+    ToolButton {
+        objectName: "more"
+        anchors.top: parent.top
+        anchors.right: parent.right
+        visible: tile.hasMenu && (tile.hovered || tile.current)
+        text: "⋮"
+        Accessible.name: qsTr("More for %1").arg(tile.name)
+        onClicked: tile.menuRequested(this)
+    }
 
     contentItem: ColumnLayout {
         spacing: 6

@@ -28,6 +28,27 @@ TestCase {
         verify(!spinner.running);
     }
 
+    function test_a_menu_only_where_there_is_one() {
+        const tile = makeTile();
+        menuSpy.target = tile;
+        menuSpy.clear();
+        const more = findChild(tile, "more");
+        verify(more);
+        mouseMove(tile, 10, 10);
+        verify(!more.visible);
+        mouseClick(tile, 10, 10, Qt.RightButton);
+        compare(menuSpy.count, 0);
+        tile.hasMenu = true;
+        mouseMove(tile, 12, 12);
+        verify(more.visible);
+        mouseClick(more);
+        compare(menuSpy.count, 1);
+        compare(menuSpy.signalArguments[0][0], more);
+        mouseClick(tile, 10, 10, Qt.RightButton);
+        compare(menuSpy.count, 2);
+        compare(menuSpy.signalArguments[1][0], tile);
+    }
+
     function test_a_click_asks_only_while_enabled() {
         const tile = makeTile();
         clickSpy.target = tile;
@@ -62,6 +83,12 @@ TestCase {
         id: clickSpy
 
         signalName: "clicked"
+    }
+
+    SignalSpy {
+        id: menuSpy
+
+        signalName: "menuRequested"
     }
 
 }

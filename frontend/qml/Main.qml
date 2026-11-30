@@ -65,6 +65,7 @@ ApplicationWindow {
     // What the daemon can do (Capabilities): anything else stays hidden.
     readonly property bool canLaunchApps: DaemonClient.capabilities.indexOf("launch") >= 0
     readonly property bool canInstall: DaemonClient.capabilities.indexOf("install") >= 0
+    readonly property bool canRemove: DaemonClient.capabilities.indexOf("remove") >= 0
     // The apps, also while Android is down, dimmed.
     readonly property bool showGrid: !blocked && apps.count > 0
     // The bar above the apps: their count, the filter, and installing.
@@ -167,6 +168,11 @@ ApplicationWindow {
             visible: window.showGrid
             model: apps
             canLaunch: window.situation === "ready" && window.canLaunchApps
+            // Android's own dialog asks: no confirmation here (api.md).
+            canRemove: window.situation === "ready" && window.canRemove
+            onRemoveRequested: (packageName, name) => {
+                changes.remove(packageName, name);
+            }
             onLaunchRequested: (packageName) => {
                 return apps.launch(packageName);
             }
