@@ -300,11 +300,15 @@ Small commits, each building and passing its tests from a clean export.
 3. **F3:** installs: the queue, the file dialog, drag and drop. Done
    (`ec93aa9`, `73037fe`).
 4. **F4:** uninstalls. Done (`2fc0eb1`).
-5. **F5:** polish: the daemon's `Gpu` property and the GPU warning, error
-   texts, the app icon, `install.fish` installing the frontend into
-   `~/.local` (and `--uninstall` removing it), and CMake's minimum Qt raised
-   from 6.5 to 6.8. The desktop entry is done, with `cmake --install` rules
-   for it and the binary (`cb35309`).
+5. **F5:** polish: the daemon's `Gpu` property (`47d3883`) and the GPU
+   warning (`267d52e`), error texts (`3534936`, `8b221a8`), the app icon
+   (`2725c52`), `install.fish` installing the frontend into `~/.local`
+   (`8ef02ba`), and Qt 6.8 as the minimum (`3ceba71`), after the desktop
+   entry and `cmake --install` rules (`cb35309`). Done, but not yet on
+   hardware: the `Gpu` property was read on a private bus (empty, with
+   Android off), the window looked at headless with `zx-fake-daemon`, and
+   `install.fish` run with a throwaway `HOME` and stub `systemctl` and
+   `busctl`.
 6. **F6:** apps while Android is off. The daemon lists the apps from their
    launcher entries while Android is frozen or off, so listing never thaws
    it (integration doc §6.11: an API change, to be designed first), and a

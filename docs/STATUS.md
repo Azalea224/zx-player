@@ -21,14 +21,15 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   (`cmake --install` into `~/.local`, data files into `$XDG_DATA_HOME`).
 - `frontend/`: the Qt 6 app `zx-player`, built on the design in
   `docs/frontend.md` (proposed; its open questions answered 2026-11-30).
-  F1 to F4 are done:
+  F1 to F5 are done:
   `src/daemonclient.*` (the D-Bus client: properties, AppsChanged,
   asynchronous calls with per-method timeouts), `src/applistmodel.*` (the
   app list), `src/changequeue.*` (installs and removals, one at a time),
-  `qml/` (the window: status header, notices, banners, Start/Stop, the app
-  grid with launching and a tile menu to uninstall, installing from a file
-  dialog or by drag and drop, the changes panel), `data/` (the desktop
-  entry), and `tests/` (Qt Test against a mock daemon on a private bus, Qt
+  `qml/` (the window: status header with the GPU warning, notices, banners,
+  Start/Stop, the app grid with launching and a tile menu to uninstall,
+  installing from a file dialog or by drag and drop, the changes panel),
+  `data/` (the desktop entry's template and the icon), and `tests/` (Qt
+  Test against a mock daemon on a private bus, Qt
   Quick Test for the views, `zx-fake-daemon` to run the frontend without
   Waydroid, and `tst_e2e`, the window end to end on hardware, by hand).
 - Build/test commands: the daemon's in `CLAUDE.md`, the frontend's in
@@ -59,6 +60,7 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
 | Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop. **The installed daemon predates launching, installing and uninstalling** |
+| Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`. **Not on hardware yet** (Next, 1): unit and QML tests, the `Gpu` property read on a private bus, the window headless with `zx-fake-daemon`, `install.fish` with a throwaway `HOME` and stub `systemctl`/`busctl` |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -146,23 +148,24 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **F5** (`docs/frontend.md`): the daemon's `Gpu` property (api.md) and
-   the GPU warning, error texts, the app icon, `install.fish` installing
-   the frontend into `~/.local`, and CMake's minimum Qt raised to 6.8. The
-   desktop entry and `cmake --install` rules are done (`cb35309`).
+1. **Installing, and F5 on hardware** (the maintainer's call). The
+   installed daemon (`~/.cargo/bin/zx-playerd`, from 2026-11-25) predates
+   LaunchApp, InstallApk, RemoveApp, AppsChanged, freezing again, the
+   stderr fix and the `Gpu` property, the installed `zxctl` predates
+   `launch`, `install`, `remove` and `watch`, and the frontend isn't
+   installed. `./install.fish` installs all of it (it restarts the daemon;
+   a running session survives). Then, with a heads-up first (starting
+   Android flashes a window): start Android from the window, and see
+   "Software rendering" in its header shortly after Ready (`zxctl watch`
+   prints `gpu="software"`), zx-player with its icon in the app launcher,
+   and `tst_e2e` pass again.
 2. **F6:** apps while Android is off. The daemon lists them from their
    launcher entries while Android is frozen or off (an API change, to be
    designed first: integration doc §6.11), and a click on a tile starts
    Android, then launches the app.
 3. **The rest of the maintainer's review:** approving the design as a
-   whole, and F1 to F4 themselves. The design's open questions were
+   whole, and F1 to F5 themselves. The design's open questions were
    answered on 2026-11-30 (frontend.md, Resolved questions).
-4. **The installed daemon** (`~/.cargo/bin/zx-playerd`, from 2026-11-25)
-   predates LaunchApp, InstallApk, RemoveApp, AppsChanged, freezing again
-   and the stderr fix, and the installed `zxctl` predates `launch`,
-   `install`, `remove` and `watch`. The window needs a newer daemon for
-   more than Start/Stop and the list. `./install.fish` updates both (the
-   maintainer's call).
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
@@ -170,7 +173,7 @@ timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
 `AppsChanged`, hide features missing from `Capabilities`, don't ask before
 `RemoveApp` (Android's dialog does, maybe in the open app's window: point the
 user to it) and take `Cancelled` as a normal answer, and warn on
-`gpu=software`. F1 to F4 cover all of it but the GPU warning (F5).
+`gpu=software`. F1 to F5 cover all of it.
 
 ## Decisions since the API's approval
 
@@ -259,9 +262,9 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 - The user unit hardcodes `ExecStart=%h/.cargo/bin/zx-playerd` (matches
   `install.fish`).
 - Not implemented: `Freeze`/`Unfreeze`/`GetProp`/`SetProp` (return
-  `NotSupported`), `InstallApkFd`, the `Gpu` property (F5), the app list
-  from the launcher entries (F6), libgbinder transport, the Redroid
-  backend, and the rest of the frontend's F5 and F6 (`docs/frontend.md`).
+  `NotSupported`), `InstallApkFd`, the app list from the launcher entries,
+  libgbinder transport, the Redroid backend, and the frontend's F6
+  (`docs/frontend.md`).
 
 ## Open questions
 
