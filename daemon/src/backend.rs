@@ -103,7 +103,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub trait Backend: Send + Sync {
     fn id(&self) -> &'static str;
 
-    /// Optional features (`freeze`, `install`, `props`, `launch`, ...).
+    /// Optional features (`freeze`, `install`, `props`, `launch`,
+    /// `cached-list`, ...).
     fn capabilities(&self) -> Vec<String> {
         Vec::new()
     }
@@ -130,6 +131,11 @@ pub trait Backend: Send + Sync {
     async fn stop(&self) -> Result<()>;
     async fn list_apps(&self) -> Result<Vec<AppInfo>>;
 
+    /// The launcher apps as last recorded, without asking Android, so in
+    /// every state, also while Android is off (capability `cached-list`).
+    async fn list_cached_apps(&self) -> Result<Vec<AppInfo>> {
+        Err(Error::NotSupported)
+    }
     async fn freeze(&self) -> Result<()> {
         Err(Error::NotSupported)
     }

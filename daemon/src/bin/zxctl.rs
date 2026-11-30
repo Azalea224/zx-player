@@ -3,7 +3,7 @@
 //!     zxctl status
 //!     zxctl start [--timeout <s>]   # waits for Ready (default 60 s)
 //!     zxctl stop
-//!     zxctl apps [--json]
+//!     zxctl apps [--json] [--cached]  # --cached: from the launcher entries, never waking Android
 //!     zxctl launch <package>
 //!     zxctl install <apk>           # relative paths are made absolute here
 //!     zxctl remove <package>        # waits for the answer in Android's uninstall dialog
@@ -23,7 +23,8 @@ use zbus::Connection;
 
 use zxplayer::api::ManagerProxy;
 
-const USAGE: &str = "usage: zxctl status | start [--timeout <s>] | stop | apps [--json] \
+const USAGE: &str =
+    "usage: zxctl status | start [--timeout <s>] | stop | apps [--json] [--cached] \
                      | launch <package> | install <apk> | remove <package> | watch";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -33,17 +34,21 @@ struct Args {
     /// The package or APK path of `launch` / `install` / `remove`.
     operand: Option<String>,
     json: bool,
+    /// `apps` from ListCachedApps.
+    cached: bool,
     timeout: Duration,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut words = Vec::new();
     let mut json = false;
+    let mut cached = false;
     let mut timeout = DEFAULT_START_TIMEOUT;
     let mut it = raw.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--json" => json = true,
+            "--cached" => cached = true,
             "--timeout" => {
                 let v = it.next().ok_or("--timeout needs a value in seconds")?;
                 let secs: u64 = v
@@ -67,6 +72,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             cmd,
             operand,
             json,
+            cached,
             timeout,
         }),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
@@ -247,9 +253,12 @@ async fn run(args: &Args) -> Result<(), Failure> {
             println!("stopped");
         }
         "apps" => {
-            let apps: Vec<App> = proxy
-                .list_apps()
-                .await?
+            let dicts = if args.cached {
+                proxy.list_cached_apps().await?
+            } else {
+                proxy.list_apps().await?
+            };
+            let apps: Vec<App> = dicts
                 .iter()
                 .map(|m| App {
                     package: get_str(m, "package"),
@@ -354,6 +363,9 @@ mod tests {
         assert!(args(&["start", "--bogus"]).is_err());
         assert!(args(&["frobnicate"]).is_err());
         assert!(args(&["apps", "--json"]).unwrap().json);
+        let a = args(&["apps", "--cached"]).unwrap();
+        assert!(a.cached && !a.json);
+        assert!(!args(&["apps"]).unwrap().cached);
     }
 
     #[test]

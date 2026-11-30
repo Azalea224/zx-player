@@ -27,7 +27,7 @@ them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install` and `remove`. |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove` and `cached-list`. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 | `Gpu` | `s` | How Android renders: `GetStatus`'s `gpu`, i.e. `hardware`, `software`, `mixed` or `unknown`, and `""` until known (it is fetched once per session, shortly after the session is first `running` and `Ready`). GUIs should warn on `software` and `mixed`: apps render on the CPU. |
 
@@ -75,6 +75,7 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | `Stop` | `() → ()` | ✅ | Idempotent. Stops the session, ours or adopted, which also stops the container. Returns once `State == stopped`. |
 | `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |
 | `ListApps` | `() → aa{sv}` | ✅ | One dict per app. Keys: `package` s, `name` s, `categories` as, `launchable` b, `icon` s (absolute path from the session's `waydroid_data`, empty if missing). Requires `running` or `frozen` (a frozen container is unfrozen for the duration by the CLI and re-frozen). Otherwise `NotRunning`. **If `running && !Ready`, it waits for `Ready` (up to 60 s, then `Timeout`)** instead of listing. Before boot completes, Android returns a partial list (seen on hardware: 1 app vs 15). If the state leaves `running` while waiting, the normal rules apply. Clients should raise their method timeout above 60 s. |
+| `ListCachedApps` | `() → aa{sv}` | ✅ | The launcher apps as the backend last recorded them, **without asking Android**: it never wakes a frozen Android, and it answers in every state, also while Android is off. The keys of `ListApps`, with `categories` `["android.intent.category.LAUNCHER"]` and `launchable` true. For every package, launcher or not, use `ListApps`. Capability `cached-list`. **Waydroid:** the session's launcher entries, `<xdg_data_home>/applications/waydroid.<package>.desktop`, which outlive the session and which `AppsChanged` follows while a session exists. With no session, the entries under the daemon's own `XDG_DATA_HOME` (by default `~/.local/share`), the one the session it would start gets: the apps of the Android that `Start` would boot. No entries yet, no apps. Details: integration doc §6.11. |
 | `LaunchApp` | `(s package) → ()` | ✅ | Requires `running`/`frozen` with a live session process, otherwise `NotRunning`. **Never spawns a session.** **Unfreezes first** if frozen, and doesn't freeze again. If `running && !Ready`, waits for `Ready` like `ListApps` (60 s, then `Timeout`). `InvalidArgument` if `package` isn't a valid package name or isn't installed. Returns once Android has been asked to start the app. The window appears shortly after. |
 | `InstallApk` | `(s path) → s package` | ✅ | `path` must be an **absolute** path to a regular file the daemon can read, and an APK whose manifest declares a valid package name. Otherwise `InvalidArgument`, before anything is queued. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. If it had to unfreeze, it **freezes again** when done, whatever the result, unless an app window is open or a `LaunchApp` overlapped it (Android wouldn't suspend again by itself, integration doc §6.5). Serialized internally: concurrent calls queue, in arrival order, together with `RemoveApp` calls. Waydroid ignores Android's install result, so the call **confirms** it (up to 30 s): a new package must appear in the app list, and an updated launcher app must get its launcher entry rewritten. `Failed` without that evidence (e.g. incompatible APK, update signed with another key). A reinstall of a package without a launcher entry can't be confirmed and counts as success. `Timeout` if `waydroid app install` takes over 3 min (Android may still finish). Returns the package name from the APK's manifest, the name `ListApps` and `LaunchApp` use. Long-running, so clients should raise their method timeout (≥ 5 min, more when several installs queue). Details: integration doc §6.13. |
 | `InstallApkFd` | `(h fd) → ()` | later | For sandboxed clients. |
@@ -129,6 +130,8 @@ pub trait Backend: Send + Sync {
     async fn stop(&self) -> Result<()>;
     async fn list_apps(&self) -> Result<Vec<AppInfo>>;
 
+    async fn list_cached_apps(&self) -> Result<Vec<AppInfo>> { Err(Error::NotSupported) }
+
     // default impls return Error::NotSupported
     async fn freeze(&self) -> Result<()>                     { Err(Error::NotSupported) }
     async fn unfreeze(&self) -> Result<()>                   { Err(Error::NotSupported) }
@@ -158,6 +161,14 @@ Waydroid implementation:
   `StopUnit`. Then wait for the name and unit to go.
 * **list_apps**: `waydroid app list`, own process group, 15 s timeout, parsed.
   Icon roots come from the `GetSession` dict.
+* **list_cached_apps** (`daemon/src/waydroid/entries.rs`): no CLI and no
+  D-Bus call, only the files. Every `waydroid.<package>.desktop` under
+  `<xdg_data_home>/applications` with a valid package name (so not GLib's
+  temporary files), `Name` from its `[Desktop Entry]` group, `NoDisplay`
+  entries included, `Hidden=true` ones left out. Icons as for `list_apps`.
+  The paths from the `GetSession` dict while a session exists, otherwise
+  Waydroid's defaults for the daemon's `XDG_DATA_HOME` and `HOME`
+  (`<xdg_data_home>/waydroid/data` for the icons). Off the async runtime.
 * **ready**: a single poller runs `waydroid prop get sys.boot_completed` (3 s
   timeout, process group killed on timeout) every 2 s, only while `running &&
   !ready`. Inotify on `<xdg_data_home>/applications` while not ready triggers an
@@ -207,9 +218,10 @@ hand-written from their published signatures. No Waydroid code is copied.
 
 ## Manual-test CLI (`zxctl`)
 
-`zxctl status | start [--timeout <s>] | stop | apps [--json] | launch <package>
-| install <apk> | remove <package> | watch`. It is a thin zbus client of the
-interface above, with no backend logic. `start` returns once Android is
+`zxctl status | start [--timeout <s>] | stop | apps [--json] [--cached] |
+launch <package> | install <apk> | remove <package> | watch`. It is a thin
+zbus client of the interface above, with no backend logic. `apps --cached`
+lists with `ListCachedApps` instead of `ListApps`. `start` returns once Android is
 **Ready**, not merely `running`. Its default `--timeout` is 60 s. On timeout it
 exits 1 with "Android may still be booting". `install` makes a relative path
 absolute before sending it, because the daemon runs in another directory, and

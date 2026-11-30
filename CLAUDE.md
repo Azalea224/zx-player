@@ -66,7 +66,7 @@ cd daemon
 cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --check
 
 ./target/debug/zx-playerd &                 # RUST_LOG=debug for more
-./target/debug/zxctl status                 # also: start [--timeout <s>] | stop | apps [--json]
+./target/debug/zxctl status                 # also: start [--timeout <s>] | stop | apps [--json] [--cached]
                                             #       | launch <pkg> | install <apk> | remove <pkg>
                                             #       | watch (property changes + AppsChanged)
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer

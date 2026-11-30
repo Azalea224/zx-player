@@ -12,7 +12,8 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   InstallApk and RemoveApp behind a small `Host` trait, unit-tested with a
   fake), `apps_changed.rs` (AppsChanged: inotify on the launcher entries,
   debounced), `apk.rs` (reads an APK's package name: zip + binary XML),
-  `readiness.rs` (Ready inference + poller), `gpu.rs`, `cli.rs` (safe
+  `entries.rs` (ListCachedApps: the launcher entries, never asking
+  Android), `readiness.rs` (Ready inference + poller), `gpu.rs`, `cli.rs` (safe
   `waydroid` CLI runner + parsers), `procs.rs` (sees Android's uninstall
   dialog in `/proc`), `proxies.rs`. The D-Bus interface is in
   `daemon/src/service.rs`.

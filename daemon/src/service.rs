@@ -129,6 +129,11 @@ impl Manager {
         Ok(apps.into_iter().map(app_dict).collect())
     }
 
+    async fn list_cached_apps(&self) -> Result<Vec<HashMap<String, OwnedValue>>, ApiError> {
+        let apps = self.backend.list_cached_apps().await?;
+        Ok(apps.into_iter().map(app_dict).collect())
+    }
+
     async fn launch_app(&self, package: String) -> Result<(), ApiError> {
         Ok(self.backend.launch_app(&package).await?)
     }

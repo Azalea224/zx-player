@@ -8,6 +8,7 @@ mod apk;
 mod apps;
 mod apps_changed;
 mod cli;
+mod entries;
 mod gpu;
 mod procs;
 mod proxies;
@@ -232,7 +233,12 @@ impl Backend for WaydroidBackend {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["launch".into(), "install".into(), "remove".into()]
+        vec![
+            "launch".into(),
+            "install".into(),
+            "remove".into(),
+            "cached-list".into(),
+        ]
     }
 
     async fn status(&self) -> Result<Status> {
@@ -309,6 +315,26 @@ impl Backend for WaydroidBackend {
             }
         }
         Ok(apps)
+    }
+
+    /// From the launcher entries, never from Android (integration doc §6.11).
+    async fn list_cached_apps(&self) -> Result<Vec<AppInfo>> {
+        let st = self.inner.tx.borrow().clone();
+        let xdg = std::env::var("XDG_DATA_HOME").ok();
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let paths = entries::Paths::of(&st, xdg.as_deref(), home.as_deref()).ok_or_else(|| {
+            Error::Failed("neither a session nor HOME names the launcher entries' directory".into())
+        })?;
+        let dir = paths.xdg_data_home.join("applications");
+        tokio::task::spawn_blocking(move || entries::read(&paths))
+            .await
+            .map_err(|e| Error::Failed(format!("reading the launcher entries: {e}")))?
+            .map_err(|e| {
+                Error::Failed(format!(
+                    "reading the launcher entries in {}: {e}",
+                    dir.display()
+                ))
+            })
     }
 
     async fn launch_app(&self, package: &str) -> Result<()> {
