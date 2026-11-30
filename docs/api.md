@@ -16,7 +16,11 @@ Status: **approved with changes (2026-11-25)**. The design rationale is in
 The frontend talks **only** to this interface. It never sees Waydroid names or
 paths, except icon file paths, which are plain files.
 
-## Properties (read-only, all emit `PropertiesChanged`)
+## Properties (read-only)
+
+`State`, `Ready` and `LastError` emit `PropertiesChanged`. `Backend` and
+`Capabilities` never change while the daemon runs (introspection annotates
+them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 
 | Name | Type | Meaning |
 |---|---|---|
@@ -61,7 +65,7 @@ must treat every state as possibly externally entered.
 
 The **Done** column marks what the daemon implements. Every other method exists
 in the interface and returns `io.github.Azalea224.ZxPlayer.Error.NotSupported` until
-it is implemented.
+it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 
 | Method | Signature | Done | Semantics |
 |---|---|---|---|
