@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(GNUInstallDirs)
+
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.5)
 # Qt 6.8's behavior for QML files in subdirectories (qml/), where known.
@@ -49,6 +51,12 @@ qt_add_qml_module(zx-player
 )
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 zxplayer_coreplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
+
+# Where any packaging installs it (`cmake --install`). The desktop file is
+# named after the Wayland app id (src/main.cpp).
+install(TARGETS zx-player RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES data/io.github.Azalea224.ZxPlayer.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
 option(BUILD_TESTING "Build the tests" ON)
 if(BUILD_TESTING)

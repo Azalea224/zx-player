@@ -20,6 +20,12 @@ zx_add_test(tst_changequeue tst_changequeue.cpp mockdaemon.h mockdaemon.cpp)
 qt_add_executable(zx-fake-daemon fakedaemon.cpp mockdaemon.h mockdaemon.cpp)
 target_link_libraries(zx-fake-daemon PRIVATE zxplayer_core)
 
+find_program(DESKTOP_FILE_VALIDATE desktop-file-validate)
+if(DESKTOP_FILE_VALIDATE)
+    add_test(NAME desktop_file
+        COMMAND ${DESKTOP_FILE_VALIDATE} ${PROJECT_SOURCE_DIR}/data/io.github.Azalea224.ZxPlayer.desktop)
+endif()
+
 # The window end to end against the real daemon and Android (e2e/). It boots
 # Android and changes its apps, so it runs by hand only, with ZX_E2E=1
 # (docs/frontend.md). Not part of ctest.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=zx-player
+GenericName=Android App Manager
+Comment=Run, install and remove Android apps through Waydroid
+Exec=zx-player
+Icon=io.github.Azalea224.ZxPlayer
+Terminal=false
+Categories=Utility;
+Keywords=Android;Waydroid;APK;apps;
+StartupNotify=true
