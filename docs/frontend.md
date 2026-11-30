@@ -355,12 +355,13 @@ session, and the entries as the grid's source in every state. Built on
 2026-11-30 (Milestones), and checked with unit tests and with the dev
 daemon on a private bus while Android was off: `zxctl apps --cached` and
 the window, headless, listed the 15 launcher apps. Not yet on hardware:
-the installed daemon predates `ListCachedApps`. Before F6 the
-grid stays empty until Android has booted with the window open, listing a
-frozen Android thaws it, and a tile does nothing while Android is off. With F6 the window shows the
-launcher apps at once, in every state, without waking Android, and a click
-on a tile starts Android first when it is off (decided 2026-11-30,
-Resolved questions).
+the installed daemon predates `ListCachedApps`.
+
+Before F6 the grid stayed empty until Android had booted with the window
+open, listing a frozen Android thawed it, and a tile did nothing while
+Android was off. With F6 the window shows the launcher apps at once, in
+every state, without waking Android, and a click on a tile starts Android
+first when it is off (decided 2026-11-30, Resolved questions).
 
 ### The daemon: `ListCachedApps`
 
