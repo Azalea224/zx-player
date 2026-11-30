@@ -280,9 +280,10 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   ctest).
 * **End to end, on hardware:** `tst_e2e` creates the real window offscreen
   and drives it with simulated clicks against the real daemon on the session
-  bus: Start, launching Calculator, uninstalling an app twice through
-  Android's dialog (Cancel, then OK), installing it again from its APK, and
-  Stop. It needs a daemon with LaunchApp, InstallApk and RemoveApp, someone
+  bus: Start, the GPU warning once the daemon knows the GPU, launching
+  Calculator, uninstalling an app twice through Android's dialog (Cancel,
+  then OK), installing it again from its APK, and Stop. It needs a daemon
+  with LaunchApp, InstallApk, RemoveApp and the `Gpu` property, someone
   or adb to answer the two dialogs, and runs only by hand, with `ZX_E2E=1`
   and `ZX_E2E_APK` (`ZX_E2E_PACKAGE` if the app isn't F-Droid). Not part of
   ctest.
@@ -304,11 +305,8 @@ Small commits, each building and passing its tests from a clean export.
    warning (`267d52e`), error texts (`3534936`, `8b221a8`), the app icon
    (`2725c52`), `install.fish` installing the frontend into `~/.local`
    (`8ef02ba`), and Qt 6.8 as the minimum (`3ceba71`), after the desktop
-   entry and `cmake --install` rules (`cb35309`). Done, but not yet on
-   hardware: the `Gpu` property was read on a private bus (empty, with
-   Android off), the window looked at headless with `zx-fake-daemon`, and
-   `install.fish` run with a throwaway `HOME` and stub `systemctl` and
-   `busctl`.
+   entry and `cmake --install` rules (`cb35309`). Done, installed and
+   checked on hardware (below).
 6. **F6:** apps while Android is off. The daemon lists the apps from their
    launcher entries while Android is frozen or off, so listing never thaws
    it (integration doc §6.11: an API change, to be designed first), and a
@@ -325,6 +323,13 @@ it, Uninstall from F-Droid's tile menu was answered Cancel ("cancelled",
 the dialog inside Calculator's window) and then OK (the tile gone), F-Droid
 came back from its APK and was shown, and Stop. Not covered on hardware:
 the file dialog and drag and drop, which feed the same queue.
+
+After F5, on 2026-11-30, `./install.fish` installed the daemon and the
+frontend for real, and `tst_e2e` passed against the installed daemon, 9 of
+9 in 34 s: `Gpu` was `software` 0.2 s after Ready (`zxctl watch`), the
+header's warning showed, and `Gpu` went back to `""` on Stop. The installed
+`zx-player`, headless in `cage` while Android ran, showed "Android is
+running", "Software rendering" and the 15 launcher apps.
 
 ## Resolved questions
 

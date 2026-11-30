@@ -681,6 +681,7 @@ finished. Fix: `ListApps` waits for `Ready` while `running && !ready`
 | First `running && Ready` | ✅ Fetched once: `gpu=software`, `gpu_egl=angle`, `gpu_vulkan=pastel` (one `GPU:` journal line) |
 | Freeze → thaw in the same session | ✅ Values kept, no second fetch |
 | `stop` then `start` | ✅ Cleared while stopped, fetched again for the new session |
+| The `Gpu` property (2026-11-30, the installed daemon, `zxctl watch`) | ✅ `software` 0.2 s after `Ready`, `""` again with `stopping` |
 
 ### LaunchApp and InstallApk (2026-11-26, same machine)
 

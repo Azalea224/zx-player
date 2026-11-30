@@ -59,8 +59,8 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
 | `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
-| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop. **The installed daemon predates launching, installing and uninstalling** |
-| Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`. **Not on hardware yet** (Next, 1): unit and QML tests, the `Gpu` property read on a private bus, the window headless with `zx-fake-daemon`, `install.fish` with a throwaway `HOME` and stub `systemctl`/`busctl` |
+| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop |
+| Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`, `0898e77` (the GPU step in `tst_e2e`). Installed with `./install.fish` and verified 2026-11-30 against the installed daemon: `tst_e2e` 9 of 9 in 34 s, `Gpu` `software` 0.2 s after Ready and `""` again on stop (`zxctl watch`), and the installed `zx-player`, headless in `cage`, with "Software rendering" and the 15 apps (`docs/frontend.md`). Not on hardware: a failed app list, and the app launcher's entry (valid, not looked at) |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -148,24 +148,19 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **Installing, and F5 on hardware** (the maintainer's call). The
-   installed daemon (`~/.cargo/bin/zx-playerd`, from 2026-11-25) predates
-   LaunchApp, InstallApk, RemoveApp, AppsChanged, freezing again, the
-   stderr fix and the `Gpu` property, the installed `zxctl` predates
-   `launch`, `install`, `remove` and `watch`, and the frontend isn't
-   installed. `./install.fish` installs all of it (it restarts the daemon;
-   a running session survives). Then, with a heads-up first (starting
-   Android flashes a window): start Android from the window, and see
-   "Software rendering" in its header shortly after Ready (`zxctl watch`
-   prints `gpu="software"`), zx-player with its icon in the app launcher,
-   and `tst_e2e` pass again.
-2. **F6:** apps while Android is off. The daemon lists them from their
+1. **F6:** apps while Android is off. The daemon lists them from their
    launcher entries while Android is frozen or off (an API change, to be
    designed first: integration doc §6.11), and a click on a tile starts
    Android, then launches the app.
-3. **The rest of the maintainer's review:** approving the design as a
-   whole, and F1 to F5 themselves. The design's open questions were
-   answered on 2026-11-30 (frontend.md, Resolved questions).
+2. **The rest of the maintainer's review:** approving the design as a
+   whole, and F1 to F5 themselves, now installed (zx-player should be in
+   the app launcher; its entry is valid, but nobody has looked). The
+   design's open questions were answered on 2026-11-30 (frontend.md,
+   Resolved questions).
+
+The daemon, `zxctl` and the frontend were installed with `./install.fish`
+on 2026-11-30, from `0898e77`. Reinstall after daemon changes that should
+reach the window (the maintainer's call).
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
@@ -208,15 +203,17 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   `frozen`, wait: Android suspends 60 s after the last input (adb key
   events count) once no window is open. When done, kill the dev daemon by
   PID and `systemctl --user start zx-playerd`.
-- **End to end** (`tst_e2e`, 2026-11-30): the dev daemon swapped in as for
-  the dialogs, `tst_e2e` run with `ZX_E2E=1 ZX_E2E_APK=<copy of F-Droid's
-  APK> QT_QPA_PLATFORM=offscreen`, and a script that waited for Ready,
-  connected adb and answered the two uninstall dialogs (Cancel, then OK)
-  with `uiautomator dump` and `input tap`. After Android stopped,
-  `adb kill-server` hung: kill the adb server process if it does.
-- The 2026-11-30 session left the machine as it found it: the idle
-  inhibitor off, the installed daemon running, Android stopped, no adb
-  server, F-Droid installed.
+- **End to end** (`tst_e2e`, twice on 2026-11-30): against the installed
+  daemon when it is current, otherwise the dev daemon swapped in as for
+  the dialogs. `tst_e2e` run with `ZX_E2E=1 ZX_E2E_APK=<copy of F-Droid's
+  APK> QT_QPA_PLATFORM=offscreen`, `zxctl watch` logging in the background,
+  and a script that waited for Ready (`zxctl status`), connected adb and
+  answered the two uninstall dialogs (Cancel, then OK) with `uiautomator
+  dump` and `input tap`. Both times, after Android stopped, `adb
+  kill-server` hung: kill the adb server process by PID.
+- The 2026-11-30 session left the machine as it found it, apart from the
+  install: the idle inhibitor off, the new daemon running, the frontend
+  installed, Android stopped, no adb server, F-Droid installed.
 
 ## Known limits
 
