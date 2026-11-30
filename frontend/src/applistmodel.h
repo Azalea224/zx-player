@@ -39,7 +39,8 @@ public:
         IconRole,
         LaunchableRole,
         CategoriesRole,
-        /// What is being done to the app: "", "opening" or "removing".
+        /// What is being done to the app: "" or "opening". Removals show in
+        /// the change queue instead.
         BusyRole,
     };
     Q_ENUM(Role)

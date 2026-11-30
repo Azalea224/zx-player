@@ -85,8 +85,8 @@ One instance, a singleton in QML.
 
 A `QAbstractListModel` of the apps, with roles `packageName`, `name`,
 `iconUrl` (a `file://` URL, or empty), `launchable`, `categories` and `busy`
-(`""`, `opening`, `removing`). In QML, `package` would be a reserved word
-and `icon` is taken on buttons. Sorted by name with `QCollator`. A filter shows
+(`""` or `opening`; removals show in the change queue). In QML, `package`
+would be a reserved word and `icon` is taken on buttons. Sorted by name with `QCollator`. A filter shows
 launcher apps only (`launchable`), or every package.
 
 * **When it refreshes:** when `Ready` turns true, on `AppsChanged`, when the
@@ -109,9 +109,12 @@ launcher apps only (`launchable`), or every package.
 Installs and removals, one at a time, in the order asked. The daemon queues
 them too (api.md), but then a call's time in the daemon's queue would eat
 into its timeout, and the UI couldn't tell waiting from running. Each entry
-has a kind, a target (an APK path or a package) and a state (`waiting`,
-`running`, or done with a result). It is a model too, for the rows that
-show installs in progress.
+has a kind, a target (an APK path or a package), a label, and a status:
+`waiting`, `running`, then `done`, `cancelled` (a Cancel in Android's
+uninstall dialog, an answer rather than a failure) or `failed` with a
+message. Timeouts get words of their own: the daemon's point to `zxctl`.
+It is a model too: its rows are the changes panel at the bottom of the
+window.
 
 ## Views
 
@@ -142,8 +145,10 @@ the header then says "booting" until `Ready`.
   like the mouse.
 * Click or Enter: `LaunchApp`. The tile shows a spinner until the call
   returns. The app's window appears shortly after, from Waydroid.
-* A tile's menu (right click, or its "⋮" button) has Uninstall, when
-  `remove` is in `Capabilities`.
+* A tile's menu (right click, its "⋮" button on hover, or the Menu key) has
+  Uninstall, when Android is up and `remove` is in `Capabilities`.
+* An app just installed is scrolled to and shown for a moment once the list
+  has it.
 * While Android isn't up, a click does nothing (open questions).
 
 ### Install
@@ -159,12 +164,12 @@ the header then says "booting" until `Ready`.
 ### Uninstall
 
 * No confirmation of our own: Android's dialog asks (api.md).
-* While the call runs, a banner says to answer Android's dialog: in the open
+* While the call runs, its row says to answer Android's dialog: in the open
   Android app's window if there is one, otherwise in a new App info window.
   The frontend can't tell which, so it names both.
-* Ok: nothing to say, the tile goes with the next refresh. `Cancelled`: the
-  tile goes back to normal, silently. `Timeout`: no answer, and the dialog
-  is still open. Anything else: the daemon's message.
+* Ok: "Uninstalled", and the tile goes with the next refresh. `Cancelled`:
+  "Kept", closing by itself. `Timeout`: no answer, and the dialog is still
+  open. Anything else: the daemon's message.
 
 ### Other notices
 
@@ -245,10 +250,12 @@ Small commits, each building and passing its tests from a clean export.
    `8349674`).
 2. **F2:** `AppListModel` and the grid, with launching. Done (`391b5a3`,
    `e659401`), with `zx-fake-daemon` (`bc886ac`).
-3. **F3:** installs: the queue, the file dialog, drag and drop.
-4. **F4:** uninstalls.
+3. **F3:** installs: the queue, the file dialog, drag and drop. Done
+   (`ec93aa9`, `73037fe`).
+4. **F4:** uninstalls. Done (`2fc0eb1`).
 5. **F5:** polish: the GPU warning, error texts, the desktop file and icon,
-   and installing the frontend (`install.fish`).
+   and installing the frontend (`install.fish`). Waits for answers to open
+   questions 1 and 8.
 
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,

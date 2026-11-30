@@ -10,7 +10,7 @@ AbstractButton {
     required property string packageName
     required property string name
     required property url iconUrl
-    // What is being done to the app: "", "opening" or "removing".
+    // What is being done to the app: "" or "opening".
     required property string busy
     // The grid's current item, while the grid has the keyboard.
     property bool current: false
