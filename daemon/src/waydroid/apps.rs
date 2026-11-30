@@ -291,7 +291,7 @@ async fn install_on(
         .await
         .map_err(|e| match e {
             Error::Timeout(msg) => Error::Timeout(format!(
-                "{msg}; Android may still be installing {package} (check `zxctl apps`)"
+                "{msg}; Android may still finish installing {package}"
             )),
             e => e,
         })?;
@@ -448,7 +448,7 @@ async fn confirm_install(
             } else if now.state == State::Frozen {
                 format!(
                     "could not confirm the install of {package}: Android suspended before it \
-                     showed up in the app list (check `zxctl apps`)"
+                     showed up in the app list. It may be installed all the same"
                 )
             } else {
                 format!(
@@ -686,7 +686,7 @@ impl Removal<'_> {
                 } else {
                     Error::Failed(format!(
                         "could not confirm the removal of {package}: Android suspended before it \
-                         left the app list (check `zxctl apps`)"
+                         left the app list. It may be gone all the same"
                     ))
                 });
             }
@@ -728,6 +728,8 @@ mod tests {
         Rejects,
         /// The CLI itself reports an error.
         CliFails,
+        /// The CLI call times out.
+        CliTimesOut,
     }
 
     /// What the user does in Android's uninstall dialog.
@@ -1068,6 +1070,11 @@ mod tests {
                 }
                 Android::Rejects => {}
                 Android::CliFails => return Err(Error::Failed("Failed with code: -1".into())),
+                Android::CliTimesOut => {
+                    return Err(Error::Timeout(
+                        "`waydroid app install` timed out after 180s".into(),
+                    ))
+                }
             }
             self.changed(start);
             Ok(CliOutput::default())
@@ -1434,6 +1441,21 @@ mod tests {
             fake.cli_calls().len(),
             2,
             "no confirmation after a CLI error"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_install_that_times_out_may_still_finish() {
+        let dir = tempfile::tempdir().unwrap();
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let fake = Fake::new(State::Running, true);
+        *fake.android.lock().unwrap() = Android::CliTimesOut;
+        let err = install(&fake, &shared(), &apk, &TIMING).await.unwrap_err();
+        // Any client may show it: no advice for one of them (zxctl).
+        assert!(
+            matches!(&err, Error::Timeout(m)
+                if m.ends_with(&format!("Android may still finish installing {PKG}"))),
+            "{err:?}"
         );
     }
 
