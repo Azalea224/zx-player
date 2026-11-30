@@ -9,12 +9,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(GNUInstallDirs)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2)
-qt_standard_project_setup(REQUIRES 6.5)
-# Qt 6.8's behavior for QML files in subdirectories (qml/), where known.
-if(QT_KNOWN_POLICY_QTP0004)
-    qt_policy(SET QTP0004 NEW)
-endif()
+# Qt 6.8, the LTS, is the minimum (docs/frontend.md). REQUIRES also turns on
+# its behavior for QML files in subdirectories (qml/), policy QTP0004.
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2)
+qt_standard_project_setup(REQUIRES 6.8)
 # One root for the QML modules, at their URI paths, for qmllint and friends.
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
