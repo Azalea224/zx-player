@@ -620,7 +620,10 @@ different `XDG_DATA_HOME`.
       the dialog appears in that window wherever it is, e.g. on another
       workspace, out of the user's sight. Removing the very app the dialog
       shows over, while another app is open beneath it, leaves the removed
-      app's window behind (by the rules above, not tested). `Cancelled` also
+      app's window behind, showing its last frame. With a translucent
+      activity of that app on top (its notification prompt), a second
+      window named after the package installer stays too (both seen on
+      2026-11-30, §7). `Cancelled` also
       covers an OK that leaves the package installed: Android can't remove a
       system app, and for an updated one it only removes the updates. Closing
       the window the dialog is in while it is up (or just before) would leave
@@ -829,3 +832,39 @@ stopped, the installed daemon restarted and the idle inhibitor turned off.
   (§6.15). `waydroid.open_windows` counts them, but here Calculator kept
   Android awake anyway, and HOME closed them. Hence `ca43d9a`: with an app
   window open, the dialog shows inside it, without App info.
+
+### The dialog in the open app window (2026-11-30, same machine)
+
+The dev build of `ca43d9a` in place of the installed daemon, driven as in
+the run before: `zxctl remove` in the background, `zxctl watch`, adb to
+press the dialog's buttons and to read `waydroid.open_windows` and the top
+activity, `hyprctl clients` for the Wayland windows, `grim` on a window
+while the dialog was up. F-Droid again, reinstalled with `zxctl install`
+after each removal. The dialog's time is from the call, the result's from
+the tap.
+
+| Check | Result |
+|---|---|
+| No window open, Cancel | ✅ Logged "over its App info page". Dialog up after 2.1 s, over App info in its own window. `Cancelled` 5.8 s after the tap, App info still open (`open_windows` `1`) |
+| App info left open by that Cancel, OK | ✅ Logged "in the open app window": no second window, dialog up after 0.5 s, over that App info. `removed` 0.34 s after the tap. App info closed itself, and with the launcher on top every window closed (`open_windows` `0`). One `AppsChanged` |
+| Calculator open, Cancel | ✅ Dialog up after 0.5 s, **inside Calculator's window**, no other window. `Cancelled` 5.8 s after the tap, Calculator on top again, `open_windows` still `1` |
+| Calculator open, OK | ✅ `removed` 0.35 s after the tap. Only Calculator's window left, `open_windows` `1` (`2` in the run before) |
+| F-Droid opened over Calculator, its notification prompt up, then F-Droid removed with OK | `removed` 0.34 s after the tap, Calculator live again. F-Droid's window **stayed**, showing its last frame, and a new `waydroid.com.android.packageinstaller` window stayed too, showing the prompt's last frame: `open_windows` `3`, while Android had only Calculator's task left |
+| The same with the prompt answered first | `removed`. Only F-Droid's window stayed behind (`open_windows` `2`) |
+| HOME after each | Closed every window |
+
+No warnings or errors in the daemon's log, and one `AppsChanged` per removal
+and per reinstall. Afterwards the session was stopped, the installed daemon
+restarted and the idle inhibitor turned off.
+
+**Findings:**
+* `ca43d9a` works: with an app window open, the dialog shows inside it and
+  leaves no window behind. With none open, App info is still used, and a
+  retry after a Cancel shows the dialog over the App info left open.
+* Without App info, the dialog comes up 1.5 s sooner.
+* Removing the very app the dialog shows over, with another app beneath,
+  leaves the removed app's window behind, as for any app that ends under
+  another (§6.15). With a translucent activity of that app on top, a
+  window named after the package installer stayed too. Presumably the
+  installer's task was the bottom-most one for a moment while Android tore
+  the app down (not checked).
