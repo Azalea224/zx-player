@@ -20,6 +20,15 @@ zx_add_test(tst_changequeue tst_changequeue.cpp mockdaemon.h mockdaemon.cpp)
 qt_add_executable(zx-fake-daemon fakedaemon.cpp mockdaemon.h mockdaemon.cpp)
 target_link_libraries(zx-fake-daemon PRIVATE zxplayer_core)
 
+# The window end to end against the real daemon and Android (e2e/). It boots
+# Android and changes its apps, so it runs by hand only, with ZX_E2E=1
+# (docs/frontend.md). Not part of ctest.
+find_package(Qt6 REQUIRED COMPONENTS QuickTest)
+qt_add_executable(tst_e2e tst_e2e.cpp)
+target_link_libraries(tst_e2e PRIVATE zxplayer_coreplugin Qt6::QuickTest Qt6::Quick
+                                      Qt6::QuickControls2)
+target_compile_definitions(tst_e2e PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/e2e")
+
 # The views, with plain inputs instead of the daemon (qml/tst_*.qml).
 find_package(Qt6 REQUIRED COMPONENTS QuickTest)
 qt_add_executable(tst_qml tst_qml.cpp)

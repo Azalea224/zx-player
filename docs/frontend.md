@@ -214,6 +214,10 @@ dbus-run-session --config-file=tests/session.conf -- ./build/zx-player
 # Without Waydroid: a stand-in daemon on that bus, with Android running and
 # one app per PNG in the directory given.
 dbus-run-session --config-file=tests/session.conf -- sh -c './build/tests/zx-fake-daemon ~/.local/share/waydroid/data/icons & sleep 1; ./build/zx-player'
+# End to end on hardware, against the real daemon (see Tests). It boots
+# Android, opens Calculator, and uninstalls and reinstalls F-Droid: answer
+# its two uninstall dialogs, Cancel then OK.
+env ZX_E2E=1 ZX_E2E_APK=/path/to/F-Droid.apk QT_QPA_PLATFORM=offscreen ./build/tests/tst_e2e
 ```
 
 Verify each commit from a clean export (`git archive`) with a build
@@ -238,7 +242,15 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   service directories (`tests/session.conf`), so nothing on it can
   D-Bus-activate the real daemon, and the tests refuse to run on a bus
   where the daemon's name is taken or activatable.
-* **QML** with Qt Quick Test, the views fed by a fake client.
+* **QML** with Qt Quick Test, the views fed by plain inputs.
+* **End to end, on hardware:** `tst_e2e` creates the real window offscreen
+  and drives it with simulated clicks against the real daemon on the session
+  bus: Start, launching Calculator, uninstalling an app twice through
+  Android's dialog (Cancel, then OK), installing it again from its APK, and
+  Stop. It needs a daemon with LaunchApp, InstallApk and RemoveApp, someone
+  or adb to answer the two dialogs, and runs only by hand, with `ZX_E2E=1`
+  and `ZX_E2E_APK` (`ZX_E2E_PACKAGE` if the app isn't F-Droid). Not part of
+  ctest.
 * **By hand** against the real daemon, as for the daemon (STATUS.md).
 
 ## Milestones
@@ -260,9 +272,14 @@ Small commits, each building and passing its tests from a clean export.
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,
 then the 15 launcher apps with their names and icons, then "Android is off"
-over the same list, dimmed. Not yet tried on hardware: the window's own
-Start and Stop buttons, and launching, which needs a daemon with LaunchApp
-(the installed one predates it).
+over the same list, dimmed.
+
+On 2026-11-30 `tst_e2e` passed on hardware against the dev daemon, 8 of 8
+in 31 s: the window's Start booted Android, the Calculator tile launched
+it, Uninstall from F-Droid's tile menu was answered Cancel ("cancelled",
+the dialog inside Calculator's window) and then OK (the tile gone), F-Droid
+came back from its APK and was shown, and Stop. Not covered on hardware:
+the file dialog and drag and drop, which feed the same queue.
 
 ## Open questions
 

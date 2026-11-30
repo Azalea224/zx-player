@@ -117,6 +117,7 @@ ApplicationWindow {
         Banner {
             id: failure
 
+            objectName: "failure"
             Layout.fillWidth: true
             timeout: 10000
         }
@@ -162,6 +163,7 @@ ApplicationWindow {
         AppGrid {
             id: grid
 
+            objectName: "grid"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: 8
@@ -246,6 +248,7 @@ ApplicationWindow {
     ChangeQueue {
         id: changes
 
+        objectName: "changes"
         client: DaemonClient
     }
 
@@ -261,6 +264,7 @@ ApplicationWindow {
     AppListModel {
         id: apps
 
+        objectName: "apps"
         client: DaemonClient
     }
 

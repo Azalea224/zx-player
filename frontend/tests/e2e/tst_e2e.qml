@@ -1,0 +1,134 @@
+import "../../qml"
+import QtQuick
+import QtTest
+import ZxPlayer.Core
+
+// The window end to end against the real daemon (docs/frontend.md), with
+// simulated input on the real window: Start, launching Calculator,
+// uninstalling an app twice through Android's dialog, installing it again
+// from its APK, and Stop. Someone, or adb, must answer the two uninstall
+// dialogs: Cancel the first, OK the second. Run by tst_e2e (ZX_E2E=1).
+TestCase {
+    id: testCase
+
+    property var window: null
+    property var apps: null
+    property var changes: null
+    property var grid: null
+
+    function find(name) {
+        const object = findChild(window, name);
+        verify(object, "no " + name);
+        return object;
+    }
+
+    // The app's tile, scrolled into view.
+    function tileOf(packageName) {
+        const row = apps.rowOf(packageName);
+        verify(row >= 0, packageName + " is not listed");
+        grid.positionViewAtIndex(row, GridView.Contain);
+        tryVerify(() => {
+            return grid.itemAtIndex(row) !== null;
+        });
+        return grid.itemAtIndex(row);
+    }
+
+    function lastStatus() {
+        return changes.data(changes.index(changes.count - 1, 0), ChangeQueue.StateRole);
+    }
+
+    // Through the tile's menu, waiting up to Android's answer time and more.
+    function uninstall(packageName) {
+        const tile = tileOf(packageName);
+        mouseClick(tile, tile.width / 2, tile.height / 2, Qt.RightButton);
+        const menu = find("tileMenu");
+        tryCompare(menu, "opened", true);
+        mouseClick(menu.itemAt(0));
+        tryCompare(changes, "active", true);
+        console.log("e2e: waiting for an answer in Android's uninstall dialog for " + packageName);
+        tryCompare(changes, "active", false, 400000);
+        return lastStatus();
+    }
+
+    function initTestCase() {
+        window = mainComponent.createObject(testCase);
+        verify(window);
+        apps = find("apps");
+        changes = find("changes");
+        grid = find("grid");
+        tryCompare(DaemonClient, "available", true, 10000);
+    }
+
+    function cleanupTestCase() {
+        if (window)
+            window.destroy();
+
+    }
+
+    function test_1_start() {
+        if (DaemonClient.state !== "stopped")
+            skip("Android is " + DaemonClient.state + " already");
+
+        const button = find("action");
+        compare(button.text, "Start Android");
+        mouseClick(button);
+        tryCompare(DaemonClient, "state", "running", 120000);
+        tryCompare(DaemonClient, "ready", true, 120000);
+        tryCompare(apps, "loaded", true, 60000);
+        verify(apps.count > 0);
+        verify(grid.visible);
+        verify(grid.canLaunch);
+    }
+
+    function test_2_launch() {
+        const tile = tileOf("com.android.calculator2");
+        mouseClick(tile);
+        compare(tile.busy, "opening");
+        tryCompare(tile, "busy", "", 120000);
+        verify(!find("failure").shown, "launching failed: " + find("failure").text);
+    }
+
+    function test_3_uninstall_cancelled() {
+        compare(uninstall(e2ePackage), "cancelled");
+        verify(apps.rowOf(e2ePackage) >= 0);
+    }
+
+    function test_4_uninstall() {
+        compare(uninstall(e2ePackage), "done");
+        tryVerify(() => {
+            return apps.rowOf(e2ePackage) < 0;
+        }, 30000, "the tile is still there");
+    }
+
+    function test_5_install() {
+        verify(changes.install(Qt.resolvedUrl("file://" + e2eApk)));
+        tryCompare(changes, "active", false, 600000);
+        compare(lastStatus(), "done");
+        tryVerify(() => {
+            return apps.rowOf(e2ePackage) >= 0;
+        }, 30000, "no tile for the installed app");
+        // Scrolled to and shown for a moment.
+        tryCompare(grid, "flashPackage", e2ePackage, 5000);
+    }
+
+    function test_6_stop() {
+        const button = find("action");
+        compare(button.text, "Stop Android");
+        mouseClick(button);
+        tryCompare(DaemonClient, "state", "stopped", 120000);
+        verify(!grid.canLaunch);
+        // The list stays, dimmed.
+        verify(apps.count > 0);
+    }
+
+    name: "EndToEnd"
+
+    Component {
+        id: mainComponent
+
+        Main {
+        }
+
+    }
+
+}
