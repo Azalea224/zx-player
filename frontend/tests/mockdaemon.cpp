@@ -123,6 +123,12 @@ QList<QVariantMap> MockDaemon::ListApps()
     return m_apps;
 }
 
+QList<QVariantMap> MockDaemon::ListCachedApps()
+{
+    answer(u"ListCachedApps"_s, { QVariant::fromValue(m_cachedApps) });
+    return m_cachedApps;
+}
+
 void MockDaemon::LaunchApp(const QString &package)
 {
     m_launched << package;

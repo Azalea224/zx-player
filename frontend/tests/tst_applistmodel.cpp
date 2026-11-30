@@ -48,6 +48,11 @@ void setModified(const QString &path, qint64 secs)
 
 const QVariantMap kRunning = { { u"State"_s, u"running"_s }, { u"Ready"_s, true } };
 
+/// A daemon with ListCachedApps (docs/frontend.md, "F6").
+const QVariantMap kCachedList = {
+    { u"Capabilities"_s, QStringList { u"launch"_s, u"install"_s, u"remove"_s, u"cached-list"_s } },
+};
+
 } // namespace
 
 class TestAppListModel : public QObject
@@ -279,6 +284,97 @@ private slots:
                  (QVariantList { u"LaunchApp"_s, u"org.example.a"_s, u"NotRunning"_s,
                                  u"Waydroid session is stopped"_s }));
         QCOMPARE(busy(model, 0), QString());
+    }
+
+    void listsTheLauncherEntriesInEveryState()
+    {
+        MockDaemon daemon;
+        daemon.set(kCachedList);
+        daemon.setCachedApps(
+                { app(u"org.example.b"_s, u"bravo"_s), app(u"org.example.a"_s, u"alpha"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        // Android is off, and the apps are there all the same.
+        QTRY_VERIFY(model.loaded());
+        QCOMPARE(names(model), (QStringList { u"alpha"_s, u"bravo"_s }));
+        QCOMPARE(daemon.callsOf(u"ListCachedApps"_s), 1);
+
+        // Android's state alone changes nothing: no listing, so no thaw.
+        const QList<QVariantMap> states = {
+            { { u"State"_s, u"starting"_s } },
+            { { u"State"_s, u"running"_s } },
+            kRunning,
+            { { u"State"_s, u"frozen"_s } },
+            { { u"State"_s, u"stopped"_s }, { u"Ready"_s, false } },
+        };
+        for (const QVariantMap &state : states) {
+            daemon.set(state);
+            QTRY_COMPARE(client.state(), state.value(u"State"_s).toString());
+            QVERIFY(!model.loading());
+        }
+        QCOMPARE(daemon.callsOf(u"ListCachedApps"_s), 1);
+        QCOMPARE(daemon.callsOf(u"ListApps"_s), 0);
+
+        // The entries changed.
+        daemon.setCachedApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        daemon.emitAppsChanged();
+        QTRY_COMPARE(model.count(), 1);
+        QCOMPARE(daemon.callsOf(u"ListCachedApps"_s), 2);
+    }
+
+    void everyPackageComesFromAndroid()
+    {
+        MockDaemon daemon;
+        daemon.set(kCachedList);
+        daemon.set(kRunning);
+        daemon.setCachedApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        daemon.setApps({ app(u"org.example.a"_s, u"alpha"_s),
+                         app(u"org.example.lib"_s, u"lib"_s, false) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+
+        model.setShowAll(true);
+        QTRY_COMPARE(model.count(), 2);
+        QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
+
+        // Back to the launcher apps, from their entries.
+        model.setShowAll(false);
+        QCOMPARE(model.count(), 1);
+        QTRY_COMPARE(daemon.callsOf(u"ListCachedApps"_s), 2);
+        QTRY_VERIFY(!model.loading());
+
+        // With Android off, every package can't be listed: the list stays.
+        daemon.set({ { u"State"_s, u"stopped"_s }, { u"Ready"_s, false } });
+        QTRY_COMPARE(client.state(), u"stopped"_s);
+        model.setShowAll(true);
+        QVERIFY(!model.loading());
+        QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
+        QCOMPARE(model.count(), 1);
+    }
+
+    void aDaemonWithCachedListIsListedFromIt()
+    {
+        // An older daemon first, replaced by one with ListCachedApps.
+        MockDaemon daemon;
+        daemon.set(kRunning);
+        daemon.setApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        daemon.setCachedApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+        QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
+        QCOMPARE(daemon.callsOf(u"ListCachedApps"_s), 0);
+
+        daemon.set(kCachedList);
+        QTRY_COMPARE(daemon.callsOf(u"ListCachedApps"_s), 1);
+        QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
     }
 
     void aFailedListingSaysWhy()

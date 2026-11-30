@@ -42,8 +42,13 @@ int main(int argc, char *argv[])
         }
     }
     MockDaemon daemon;
-    daemon.set({ { u"State"_s, u"running"_s }, { u"Ready"_s, true }, { u"Gpu"_s, u"software"_s } });
+    daemon.set({ { u"State"_s, u"running"_s },
+                 { u"Ready"_s, true },
+                 { u"Gpu"_s, u"software"_s },
+                 { u"Capabilities"_s,
+                   QStringList { u"launch"_s, u"install"_s, u"remove"_s, u"cached-list"_s } } });
     daemon.setApps(apps);
+    daemon.setCachedApps(apps);
     if (!daemon.up()) {
         qCritical("zx-fake-daemon: could not take the bus name");
         return 1;

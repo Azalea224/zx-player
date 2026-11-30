@@ -96,23 +96,31 @@ would be a reserved word and `icon` is taken on buttons. Sorted by name
 with `QCollator`. A filter (`showAll`) shows launcher apps only
 (`launchable`), or every package.
 
-* **When it refreshes:** when `Ready` turns true, on `AppsChanged`, when the
-  daemon reappears, and on demand. A refresh asked for while one runs runs
-  once more afterwards, never once per signal (`AppsChanged` can come twice
-  for one change, api.md).
+* **Where from:** with `cached-list` in `Capabilities`, the launcher apps
+  come from `ListCachedApps` in every state with apps (off, starting,
+  booting, frozen, running), and never wake Android ("F6"). Every package
+  ("All packages") comes from `ListApps`, which needs Android up and wakes
+  a frozen one for a moment. With an older daemon, everything comes from
+  `ListApps` once Android can answer.
+* **When it refreshes:** when the way to list changes (the daemon appears,
+  the switch, `Ready` for `ListApps`), on `AppsChanged`, and on demand. A
+  refresh asked for while one runs runs once more afterwards, never once
+  per signal (`AppsChanged` can come twice for one change, api.md).
 * **How:** the new list is compared with the old one by package name, and
   rows are inserted, removed or changed, never reset. The grid keeps its
   scroll position and focus.
-* **Never needlessly:** `ListApps` on a frozen container thaws Android
-  (api.md), so `running ↔ frozen` changes don't refresh the list. Opening
+* **Never needlessly:** `running ↔ frozen` changes don't refresh the list:
+  `ListApps` on a frozen container thaws Android (api.md), and the launcher
+  entries don't change with Android's state. With an older daemon, opening
   the window while Android is frozen still lists once, which thaws it
-  briefly, until F6 lists from the launcher entries.
+  briefly.
 * **Icons:** an update can change an icon while its path stays, and `Image`
   caches by URL. So the URL carries the file's modification time as a query
   (`?v=`), which changes when the file does.
-* While Android isn't up (`stopped`, `starting`, …), the last list stays,
-  dimmed. `ListApps` would only answer `NotRunning` (until F6).
-* **Failures:** a failed `ListApps` leaves the list as it was, and its
+* While nothing can list (an older daemon, or "All packages", with
+  Android not up), the last list stays. `ListApps` would only answer
+  `NotRunning`. The switch can only be turned on while Android is up.
+* **Failures:** a failed listing leaves the list as it was, and its
   reason is `listError`. Before the first list, the main area says
   "Couldn't list your apps" with the reason and a Try again button; after
   it, a banner says it. `NotRunning` (Android went down meanwhile) isn't a
@@ -145,7 +153,7 @@ them.
 | (no daemon) | | "zx-player service not available" | how to install it (`./install.fish`) | |
 | `unavailable` | | "Waydroid is not installed" | notice | |
 | `uninitialized` | | "Waydroid is not set up" | notice: `sudo waydroid init` | |
-| `stopped` | | "Android is off" | the last list, dimmed, or a prompt to start | Start |
+| `stopped` | | "Android is off" | the apps from their launcher entries (with an older daemon the last list), dimmed, or a prompt to start | Start |
 | `starting` | | "Starting Android…" | dimmed | (busy) |
 | `running` | false | "Android is booting…" | dimmed | Stop |
 | `running` | true | "Android is running" | grid | Stop |

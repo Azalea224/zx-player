@@ -143,8 +143,11 @@ ApplicationWindow {
                 opacity: 0.7
             }
 
+            // Every package comes from Android: on only while it is up, but
+            // it can always go off again.
             Switch {
                 visible: apps.count > 0
+                enabled: apps.showAll || window.situation === "ready"
                 text: qsTr("All packages")
                 checked: apps.showAll
                 onToggled: apps.showAll = checked
@@ -281,7 +284,7 @@ ApplicationWindow {
 
     Connections {
         function onFailed(method: string, packageName: string, error: string, message: string) {
-            if (method === "ListApps") {
+            if (method === "ListApps" || method === "ListCachedApps") {
                 // Before the first list, the main area says it (listFailed).
                 if (apps.loaded)
                     failure.show(qsTr("Couldn't refresh the app list: %1").arg(message));

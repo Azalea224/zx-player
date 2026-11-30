@@ -50,6 +50,9 @@ public:
     qsizetype callsOf(const QString &method) const { return m_calls.count(method); }
     /// What ListApps answers: one dict per app (docs/api.md).
     void setApps(const QList<QVariantMap> &apps) { m_apps = apps; }
+    /// What ListCachedApps answers. Only daemons with `cached-list` in
+    /// their Capabilities are asked.
+    void setCachedApps(const QList<QVariantMap> &apps) { m_cachedApps = apps; }
     /// The packages LaunchApp was called with, in order.
     QStringList launched() const { return m_launched; }
     /// The paths InstallApk was called with, in order. It answers with the
@@ -69,6 +72,7 @@ public slots:
     void Start();
     void Stop();
     QList<QVariantMap> ListApps();
+    QList<QVariantMap> ListCachedApps();
     void LaunchApp(const QString &package);
     QString InstallApk(const QString &path);
     void RemoveApp(const QString &package);
@@ -86,6 +90,7 @@ private:
     QHash<QString, Reply> m_replies;
     QStringList m_calls;
     QList<QVariantMap> m_apps;
+    QList<QVariantMap> m_cachedApps;
     QStringList m_launched;
     QStringList m_installed;
     QStringList m_removed;

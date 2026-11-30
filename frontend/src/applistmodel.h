@@ -11,13 +11,16 @@
 
 #include "daemonclient.h"
 
-/// The installed apps, from ListApps (docs/frontend.md, "AppListModel").
+/// The installed apps (docs/frontend.md, "AppListModel").
 ///
-/// It lists them when Android can answer: once `Ready` turns true, on
-/// `AppsChanged`, and when the daemon comes back. Never on `running ↔ frozen`
-/// alone: ListApps thaws a frozen Android. The rows are sorted by name and
-/// updated in place, never reset. While Android is down they stay as they
-/// were.
+/// The launcher apps come from ListCachedApps when the daemon has it
+/// (`cached-list`): in every state with apps, never waking Android ("F6").
+/// Every package, and every app with an older daemon, comes from ListApps
+/// once Android can answer. It lists when the way to list changes (the
+/// daemon comes back, `Ready` for ListApps, the switch), on `AppsChanged`,
+/// and on demand. Never on `running ↔ frozen` alone: ListApps thaws a
+/// frozen Android. The rows are sorted by name and updated in place, never
+/// reset. While nothing can list, they stay as they were.
 class AppListModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -96,14 +99,15 @@ signals:
     void loadedChanged();
     void listErrorChanged();
     void countChanged();
-    /// A call failed: LaunchApp for `package`, or ListApps, with no package.
-    /// `error` is `DaemonClient::Failure::name`.
+    /// A call failed: LaunchApp for `package`, or ListApps or ListCachedApps,
+    /// with no package. `error` is `DaemonClient::Failure::name`.
     void failed(const QString &method, const QString &package, const QString &error,
                 const QString &message);
 
 private:
-    /// Android can answer ListApps.
-    bool canList() const;
+    /// The method that lists the apps now, or empty while none can.
+    QString listMethod() const;
+    bool canList() const { return !listMethod().isEmpty(); }
     void onClientState();
     void onListed(const QList<App> &apps);
     void listDone();
@@ -125,7 +129,8 @@ private:
     QHash<QString, QString> m_busy;
     QCollator m_collator;
     bool m_showAll = false;
-    bool m_couldList = false;
+    /// listMethod() when last looked at.
+    QString m_method;
     bool m_listing = false;
     bool m_listAgain = false;
     bool m_loaded = false;

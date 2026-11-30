@@ -68,11 +68,12 @@ void AppListModel::setClient(DaemonClient *client)
     if (m_client)
         m_client->disconnect(this);
     m_client = client;
-    m_couldList = false;
+    m_method.clear();
     if (m_client) {
         connect(m_client, &DaemonClient::availableChanged, this, &AppListModel::onClientState);
         connect(m_client, &DaemonClient::stateChanged, this, &AppListModel::onClientState);
         connect(m_client, &DaemonClient::readyChanged, this, &AppListModel::onClientState);
+        connect(m_client, &DaemonClient::capabilitiesChanged, this, &AppListModel::onClientState);
         connect(m_client, &DaemonClient::appsChanged, this, [this] {
             if (canList())
                 refresh();
@@ -89,11 +90,14 @@ void AppListModel::setShowAll(bool showAll)
     m_showAll = showAll;
     show();
     emit showAllChanged();
+    // With the launcher entries, the switch changes where the list comes from.
+    onClientState();
 }
 
 void AppListModel::refresh()
 {
-    if (!m_client)
+    const QString method = listMethod();
+    if (method.isEmpty())
         return;
     if (m_listing) {
         m_listAgain = true;
@@ -102,7 +106,7 @@ void AppListModel::refresh()
     setListing(true);
     const QPointer<AppListModel> self(this);
     m_client->call(
-            u"ListApps"_s, { },
+            method, { },
             [self](const QDBusMessage &reply) {
                 if (!self)
                     return;
@@ -115,14 +119,14 @@ void AppListModel::refresh()
                 self->onListed(apps);
                 self->listDone();
             },
-            [self](const DaemonClient::Failure &failure) {
+            [self, method](const DaemonClient::Failure &failure) {
                 if (!self)
                     return;
                 // NotRunning when Android went down meanwhile: the list stays.
                 if (failure.name != "NotRunning"_L1) {
                     qCWarning(lc) << "listing the apps:" << failure.message;
                     self->setListError(failure.message);
-                    emit self->failed(u"ListApps"_s, QString(), failure.name, failure.message);
+                    emit self->failed(method, QString(), failure.name, failure.message);
                 }
                 self->listDone();
             });
@@ -186,21 +190,32 @@ AppListModel::App AppListModel::fromDict(const QVariantMap &dict)
     return app;
 }
 
-bool AppListModel::canList() const
+QString AppListModel::listMethod() const
 {
     if (!m_client || !m_client->available())
-        return false;
+        return { };
     const QString state = m_client->state();
-    return state == "frozen"_L1 || (state == "running"_L1 && m_client->ready());
+    // The launcher apps from their entries, in every state with apps, never
+    // waking Android (docs/frontend.md, "F6").
+    if (!m_showAll && m_client->capabilities().contains(u"cached-list"_s)) {
+        if (state == "unavailable"_L1 || state == "uninitialized"_L1)
+            return { };
+        return u"ListCachedApps"_s;
+    }
+    // Every package, or an older daemon: from Android, once it can answer.
+    if (state == "frozen"_L1 || (state == "running"_L1 && m_client->ready()))
+        return u"ListApps"_s;
+    return { };
 }
 
 void AppListModel::onClientState()
 {
-    // Only when it becomes possible: running ↔ frozen alone lists nothing.
-    const bool can = canList();
-    if (can && !m_couldList)
+    // Only when the way to list changes: running ↔ frozen alone lists
+    // nothing, and the launcher entries don't change with Android's state.
+    const QString method = listMethod();
+    if (!method.isEmpty() && method != m_method)
         refresh();
-    m_couldList = can;
+    m_method = method;
 }
 
 void AppListModel::onListed(const QList<App> &apps)
