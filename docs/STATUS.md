@@ -2,7 +2,7 @@
 
 Last updated 2026-11-30. Read this first in a new session, then `CLAUDE.md`,
 `docs/api.md` and `docs/waydroid-integration.md` (§6 has the design rules, §7
-the hardware verification log).
+the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Where things are
 
@@ -18,8 +18,14 @@ the hardware verification log).
   `daemon/src/service.rs`.
 - `install.fish [--uninstall]`: user install (cargo install into `~/.cargo`,
   user unit, D-Bus activation file).
-- `frontend/`: **not started**.
-- Build/test commands: see `CLAUDE.md`. Unit tests use fakes, except that the
+- `frontend/`: the Qt 6 app `zx-player`, built on the **proposed, not yet
+  approved** design in `docs/frontend.md`. F1 is done: `src/daemonclient.*`
+  (the D-Bus client: properties, AppsChanged, asynchronous calls with
+  per-method timeouts), `qml/` (the window: status header, notices, banners,
+  Start/Stop), and `tests/` (Qt Test against a mock daemon on a private bus,
+  Qt Quick Test for the views).
+- Build/test commands: the daemon's in `CLAUDE.md`, the frontend's in
+  `docs/frontend.md`. Unit tests use fakes, except that the
   AppsChanged watcher's use real inotify on temp dirs and the CLI runner's run
   `/bin/sh` as a stand-in `waydroid`. Anything involving a live Waydroid is
   verified by hand with `zxctl`.
@@ -45,6 +51,7 @@ the hardware verification log).
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
 | `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
+| Frontend F1 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop | `2b51ca9` (design), `0912af6` `8349674` `7a229a4`. Headless against the real daemon 2026-11-30: reads its state without errors, and shows the no-daemon notice on a private bus. **Start/Stop from the window not tried on hardware** |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -164,13 +171,26 @@ with `uiautomator dump` and `input tap` (adb bullet above). To start from
 count) once no window is open. When done, kill the dev daemon by PID and
 `systemctl --user start zx-playerd`.
 
-**The frontend** (`frontend/`, Qt6/QML in C++, talks only to our D-Bus API).
-What it must get right is in `docs/api.md`: raise method timeouts (`ListApps`
-waits up to 60 s for Ready, `InstallApk` ≥ 5 min, `RemoveApp` ≥ 7 min), treat
-`frozen` as idle (not "off"), re-list on `AppsChanged`, hide features missing
-from `Capabilities`, don't ask before `RemoveApp` (Android's dialog does,
-maybe in the open app's window: point the user to it) and take `Cancelled` as
-a normal answer, and warn on `gpu=software`.
+**The frontend's design** (`docs/frontend.md`, proposed 2026-11-30) waits
+for the maintainer's approval and answers to its open questions: a `Gpu`
+property, the cached app list, auto-start, which apps to show, the look,
+launching while Android is off, the minimum Qt version, packaging. F1 was
+built on it so that there is something to look at, and is easy to change.
+
+**Next: F2**, the app list: `AppListModel` (refreshed when `Ready` turns
+true, on `AppsChanged` and when the daemon reappears, coalesced, diffed by
+package, sorted, launcher apps by default) and the grid, with launching.
+`MockDaemon` needs `ListApps` and `LaunchApp` for its tests. Then F3
+(installs), F4 (uninstalls) and F5 (polish). Start/Stop from the window
+still needs a hardware check: it boots Android, so get the maintainer's go.
+
+**What the frontend must get right** is in `docs/api.md`: raise method
+timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
+`RemoveApp` ≥ 7 min), treat `frozen` as idle (not "off"), re-list on
+`AppsChanged`, hide features missing from `Capabilities`, don't ask before
+`RemoveApp` (Android's dialog does, maybe in the open app's window: point the
+user to it) and take `Cancelled` as a normal answer, and warn on
+`gpu=software`. F1 covers the timeouts and `frozen`.
 
 ## Known limits
 
@@ -217,7 +237,8 @@ a normal answer, and warn on `gpu=software`.
   `install.fish`).
 - Not implemented: `Freeze`/`Unfreeze`/`GetProp`/`SetProp` (return
   `NotSupported`), `InstallApkFd`, the cached `.desktop` app list, libgbinder
-  transport, the Redroid backend, and the frontend.
+  transport, the Redroid backend, and the frontend's F2 to F5
+  (`docs/frontend.md`).
 
 ## Open questions
 
@@ -229,3 +250,7 @@ a normal answer, and warn on `gpu=software`.
 - **Git history:** the old D-Bus identifier is still in history at `e32ce52`
   (added) and `a133c04` (removed). The maintainer handles history rewrites;
   never rewrite or push.
+- **CLAUDE.md's daemon snippet** runs `./install.fish` after `cd daemon`,
+  but the script is at the repository root (it finds its paths from its own
+  location, so `./install.fish` from the root works). CLAUDE.md is the
+  maintainer's to fix.
