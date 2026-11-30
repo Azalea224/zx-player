@@ -146,12 +146,14 @@ async fn watch(proxy: &ManagerProxy<'_>) -> Result<(), Failure> {
     let mut state = proxy.receive_state_changed().await;
     let mut ready = proxy.receive_ready_changed().await;
     let mut error = proxy.receive_last_error_changed().await;
+    let mut gpu = proxy.receive_gpu_changed().await;
     loop {
         let event = tokio::select! {
             Some(_) = apps.next() => "AppsChanged".to_owned(),
             Some(c) = state.next() => format!("state={}", c.get().await?),
             Some(c) = ready.next() => format!("ready={}", c.get().await?),
             Some(c) = error.next() => format!("last_error={:?}", c.get().await?),
+            Some(c) = gpu.next() => format!("gpu={:?}", c.get().await?),
             else => {
                 return Err(Failure::Bus(zbus::Error::Failure(
                     "daemon went away".into(),

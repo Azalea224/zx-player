@@ -18,9 +18,10 @@ use tokio::time::sleep;
 use tracing::{info, warn};
 
 use super::readiness::{session_key, PropReader};
-use crate::backend::{State, Status};
+use crate::backend::{State, Status, GPU_DETAIL};
 
-pub const GPU: &str = "gpu";
+/// Also the `Gpu` property (docs/api.md).
+pub const GPU: &str = GPU_DETAIL;
 pub const GPU_EGL: &str = "gpu_egl";
 pub const GPU_VULKAN: &str = "gpu_vulkan";
 pub const GPU_KEYS: &[&str] = &[GPU, GPU_EGL, GPU_VULKAN];

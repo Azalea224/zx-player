@@ -37,6 +37,11 @@ impl State {
     }
 }
 
+/// The `Status::details` key for how Android renders: `hardware`, `software`,
+/// `mixed` or `unknown`, missing until known. The D-Bus layer also serves it
+/// as the `Gpu` property.
+pub const GPU_DETAIL: &str = "gpu";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub state: State,

@@ -18,7 +18,7 @@ paths, except icon file paths, which are plain files.
 
 ## Properties (read-only)
 
-`State`, `Ready` and `LastError` emit `PropertiesChanged`. `Backend` and
+`State`, `Ready`, `LastError` and `Gpu` emit `PropertiesChanged`. `Backend` and
 `Capabilities` never change while the daemon runs (introspection annotates
 them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 
@@ -29,6 +29,7 @@ them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
 | `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install` and `remove`. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
+| `Gpu` | `s` | How Android renders: `GetStatus`'s `gpu`, i.e. `hardware`, `software`, `mixed` or `unknown`, and `""` until known (it is fetched once per session, shortly after the session is first `running` and `Ready`). GUIs should warn on `software` and `mixed`: apps render on the CPU. |
 
 `State` mapping for Waydroid. The checks are evaluated top to bottom, and the
 root container service is **never** D-Bus-activated by a status check.
@@ -69,7 +70,7 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 
 | Method | Signature | Done | Semantics |
 |---|---|---|---|
-| `GetStatus` | `() → a{sv}` | ✅ | Snapshot with a **fixed key set: every key is always present**, whatever the state. Core: `backend` s, `state` s, `ready` b, `last_error` s. Waydroid details, all `s` and `""` when unknown: `session_unit`, `session_owner` (`"zx-player"`/`"external"`), `session_user`, `session_pid`, `session_start_usec`, `wayland_display`, `xdg_data_home`, `waydroid_data`, `lcd_density`, `ip_address`, `gpu`, `gpu_egl`, `gpu_vulkan`. Meant for CLIs and debugging. GUIs should use properties. **GPU:** `gpu_egl`/`gpu_vulkan` are Android's runtime `ro.hardware.egl`/`ro.hardware.vulkan`. `gpu` is `hardware`, `software` (CPU rendering: `swiftshader`, `pastel`, `lavapipe` or `llvmpipe` on the GLES path; with `egl=angle` GLES runs on Vulkan, so the Vulkan driver decides), `mixed` (GLES on the GPU, Vulkan on the CPU) or `unknown`. They are fetched **once per session, the first time it is `running` and `Ready`**, never while frozen and never polled. So they stay `""` until then, e.g. for a session discovered frozen until something thaws it. Frontends should warn on `software`/`mixed`. |
+| `GetStatus` | `() → a{sv}` | ✅ | Snapshot with a **fixed key set: every key is always present**, whatever the state. Core: `backend` s, `state` s, `ready` b, `last_error` s. Waydroid details, all `s` and `""` when unknown: `session_unit`, `session_owner` (`"zx-player"`/`"external"`), `session_user`, `session_pid`, `session_start_usec`, `wayland_display`, `xdg_data_home`, `waydroid_data`, `lcd_density`, `ip_address`, `gpu`, `gpu_egl`, `gpu_vulkan`. Meant for CLIs and debugging. GUIs should use properties. **GPU:** `gpu_egl`/`gpu_vulkan` are Android's runtime `ro.hardware.egl`/`ro.hardware.vulkan`. `gpu` is `hardware`, `software` (CPU rendering: `swiftshader`, `pastel`, `lavapipe` or `llvmpipe` on the GLES path; with `egl=angle` GLES runs on Vulkan, so the Vulkan driver decides), `mixed` (GLES on the GPU, Vulkan on the CPU) or `unknown`. They are fetched **once per session, the first time it is `running` and `Ready`**, never while frozen and never polled. So they stay `""` until then, e.g. for a session discovered frozen until something thaws it. Frontends should warn on `software`/`mixed`, from the `Gpu` property. |
 | `Start` | `() → ()` | ✅ | Idempotent. If a session already exists, ours or external, it is adopted. Otherwise it starts the transient unit. Returns once `State == running` (Android may not be `Ready` yet), or errors after 90 s. |
 | `Stop` | `() → ()` | ✅ | Idempotent. Stops the session, ours or adopted, which also stops the container. Returns once `State == stopped`. |
 | `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |
@@ -86,7 +87,7 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | Signal | Args | When |
 |---|---|---|
 | `AppsChanged` | `()` | The installed apps may have changed: the client re-calls `ListApps`. Debounced: one signal per burst of changes, 300 ms after the last one (at most 2 s after the first). It may come twice for one change. **Waydroid:** the session keeps a launcher entry, `<xdg_data_home>/applications/waydroid.<pkg>.desktop`, for every launcher app, and writes or deletes it when a launcher app is installed, updated or removed, by us or by anyone else (an app store inside Android, `waydroid app install`). The session rewrites all entries when Android unlocks the user at boot, so **expect one signal per boot**, around the time `Ready` turns true. `InstallApk` and `RemoveApp` also emit it for packages without a launcher entry. Changes to apps without a launcher entry made outside zx-player go unseen. Details: integration doc §6.14. |
-| (`PropertiesChanged`) | std | `State`, `Ready`, `LastError` transitions |
+| (`PropertiesChanged`) | std | `State`, `Ready`, `LastError`, `Gpu` transitions |
 
 ## Errors
 
@@ -213,11 +214,11 @@ interface above, with no backend logic. `start` returns once Android is
 exits 1 with "Android may still be booting". `install` makes a relative path
 absolute before sending it, because the daemon runs in another directory, and
 prints the package name the daemon returns. `remove` says on stderr that it
-waits for the answer in Android's uninstall dialog. It
-sets no method timeout of its own, so it waits for the daemon's. `watch` prints
-`State`, `Ready` and `LastError` (the current values first, then each change)
-and every `AppsChanged`, one line each, prefixed with the seconds since it
-started, until interrupted.
+waits for the answer in Android's uninstall dialog. It sets no method timeout
+of its own, so it waits for the daemon's. `watch` prints `State`, `Ready`,
+`LastError` and `Gpu` (the current values first, then each change) and every
+`AppsChanged`, one line each, prefixed with the seconds since it started,
+until interrupted.
 
 ## Resolved questions
 
@@ -230,4 +231,4 @@ started, until interrupted.
 | `InstallApk` result | The installed package's name (approved 2026-11-28) |
 | `RemoveApp` on Android 12+ | Android's uninstall dialog over App info; the call waits for the answer, with a new `Cancelled` error (approved 2026-11-29). Inside the open app window instead when there is one, since App info's window outlived App info over an open app (2026-11-30) |
 | Session process | systemd transient user unit `zx-waydroid-session.service`, logs in the journal |
-| GPU info for GUIs | A read-only `Gpu` property (`s`: `GetStatus`'s `gpu`, empty until known) with `PropertiesChanged` (approved 2026-11-30, to be built in the frontend's F5) |
+| GPU info for GUIs | A read-only `Gpu` property (`s`: `GetStatus`'s `gpu`, empty until known) with `PropertiesChanged` (approved 2026-11-30) |

@@ -10,7 +10,7 @@ use zbus::zvariant::{OwnedValue, Value};
 use zbus::{interface, Connection};
 
 use crate::api::OBJECT_PATH;
-use crate::backend::{self, AppInfo, Backend, Status};
+use crate::backend::{self, AppInfo, Backend, Status, GPU_DETAIL};
 
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "io.github.Azalea224.ZxPlayer.Error")]
@@ -80,6 +80,11 @@ fn status_dict(backend_id: &str, detail_keys: &[&str], st: Status) -> HashMap<St
     out.insert("ready".into(), ov(st.ready));
     out.insert("last_error".into(), ov(st.last_error));
     out
+}
+
+/// The `Gpu` property: `GetStatus`'s `gpu`, empty until known.
+fn gpu_of(st: &Status) -> String {
+    st.details.get(GPU_DETAIL).cloned().unwrap_or_default()
 }
 
 fn app_dict(app: AppInfo) -> HashMap<String, OwnedValue> {
@@ -172,6 +177,11 @@ impl Manager {
     fn last_error(&self) -> String {
         self.rx.borrow().last_error.clone()
     }
+
+    #[zbus(property)]
+    fn gpu(&self) -> String {
+        gpu_of(&self.rx.borrow())
+    }
 }
 
 /// Turn backend status changes into `PropertiesChanged`, and app-set changes
@@ -206,6 +216,9 @@ pub async fn forward_changes(
                 }
                 if cur.last_error != prev.last_error {
                     iface.last_error_changed(emitter).await?;
+                }
+                if gpu_of(&cur) != gpu_of(&prev) {
+                    iface.gpu_changed(emitter).await?;
                 }
                 prev = cur;
             }
@@ -255,5 +268,15 @@ mod tests {
         assert_eq!(d["session_pid"].downcast_ref::<&str>().unwrap(), "42");
         assert_eq!(d["state"].downcast_ref::<&str>().unwrap(), "running");
         assert!(d["ready"].downcast_ref::<bool>().unwrap());
+    }
+
+    #[test]
+    fn gpu_property_is_the_status_detail() {
+        let mut st = Status::default();
+        assert_eq!(gpu_of(&st), "", "empty until known");
+        st.details.insert("gpu".into(), "software".into());
+        assert_eq!(gpu_of(&st), "software");
+        let d = status_dict("fake", &["gpu"], st.clone());
+        assert_eq!(d["gpu"].downcast_ref::<&str>().unwrap(), gpu_of(&st));
     }
 }

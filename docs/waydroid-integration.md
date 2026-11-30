@@ -449,7 +449,8 @@ different `XDG_DATA_HOME`.
     result is `egl=angle`, `vulkan=pastel`: software rendering. So the daemon
     asks Android (`prop get`) once per session, when `running && Ready`, and
     never while frozen (§3: `prop get` would thaw it). The classification is
-    in `daemon/src/waydroid/gpu.rs` and in `docs/api.md` (`GetStatus`).
+    in `daemon/src/waydroid/gpu.rs` and in `docs/api.md` (`GetStatus`, and
+    the `Gpu` property for GUIs).
 
 11. **App list from the launcher entries (F6, decided 2026-11-30):** while
     Android is frozen or the session is down, list the apps from the

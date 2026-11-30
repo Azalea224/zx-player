@@ -42,4 +42,6 @@ pub trait Manager {
     fn last_error(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn backend(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn gpu(&self) -> zbus::Result<String>;
 }
