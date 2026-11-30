@@ -452,7 +452,7 @@ different `XDG_DATA_HOME`.
     in `daemon/src/waydroid/gpu.rs` and in `docs/api.md` (`GetStatus`, and
     the `Gpu` property for GUIs).
 
-11. **App list from the launcher entries (F6, proposed 2026-11-30 in
+11. **App list from the launcher entries (F6, approved 2026-11-30;
     frontend.md, "F6").** The launcher entries (§5) outlive the session:
     its user service only quits its loop on stop
     (`user_manager.py:174-181`), and the next unlock deletes the stale ones
@@ -467,9 +467,10 @@ different `XDG_DATA_HOME`.
     `waydroid_data` is `<xdg_data_home>/waydroid/data`
     (`config/__init__.py:63,71-72`). A session the daemon starts gets the
     daemon's `XDG_DATA_HOME` (§6.3), so with no session the daemon's
-    environment names the entries of the Android it would start. The
-    proposal: a new method, `ListCachedApps`, reads them; `ListApps` stays
-    the authority on every package, launcher or not.
+    environment names the entries of the Android it would start. So a new
+    method, `ListCachedApps`, reads them, from the daemon's
+    `XDG_DATA_HOME` when there is no session; `ListApps` stays the
+    authority on every package, launcher or not.
 
 12. **Redroid fit:** Redroid has no Wayland session, no D-Bus and no
     freeze-by-session. It is driven through docker/podman + adb. The `Backend`

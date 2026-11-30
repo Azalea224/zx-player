@@ -232,3 +232,4 @@ until interrupted.
 | `RemoveApp` on Android 12+ | Android's uninstall dialog over App info; the call waits for the answer, with a new `Cancelled` error (approved 2026-11-29). Inside the open app window instead when there is one, since App info's window outlived App info over an open app (2026-11-30) |
 | Session process | systemd transient user unit `zx-waydroid-session.service`, logs in the journal |
 | GPU info for GUIs | A read-only `Gpu` property (`s`: `GetStatus`'s `gpu`, empty until known) with `PropertiesChanged` (approved 2026-11-30) |
+| Apps without waking Android, also while it is off | `ListCachedApps() → aa{sv}`, the launcher apps from Waydroid's launcher entries, with capability `cached-list`; with no session, the entries under the daemon's `XDG_DATA_HOME`. `ListApps` unchanged (approved 2026-11-30, frontend.md "F6") |

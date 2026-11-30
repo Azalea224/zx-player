@@ -148,10 +148,10 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **F6:** apps while Android is off. The daemon lists them from their
-   launcher entries while Android is frozen or off (an API change, to be
-   designed first: integration doc §6.11), and a click on a tile starts
-   Android, then launches the app.
+1. **F6:** apps while Android is off, approved 2026-11-30 (frontend.md,
+   "F6"): a new `ListCachedApps` reads the launcher entries without asking
+   Android, the grid lists with it in every state, and a click on a tile
+   while Android is off starts it, then launches the app. Being built.
 2. **The rest of the maintainer's review:** approving the design as a
    whole, and F1 to F5 themselves, now installed (zx-player should be in
    the app launcher; its entry is valid, but nobody has looked). The
@@ -191,6 +191,10 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   colors, not Material) and the minimum Qt (6.8, not 6.5). The API gets a
   `Gpu` property (F5), and the list from the launcher entries comes with
   launching while Android is off (F6).
+- 2026-11-30: F6's design, as proposed: `ListCachedApps` as a new method
+  (`ListApps` unchanged), the daemon's `XDG_DATA_HOME` while there is no
+  session (the one exception to session paths from `GetSession`, now in
+  CLAUDE.md), and the entries as the grid's source in every state.
 
 ## How hardware runs are driven
 

@@ -51,7 +51,10 @@ abstraction so Redroid can be added later.
   - The Waydroid session runs as the transient user unit
     `zx-waydroid-session.service`, never as a child of the daemon.
   - Session paths (icons, `.desktop` files) come from the `GetSession()` dict,
-    not the daemon's own environment.
+    not the daemon's own environment. The one exception: with no session at
+    all, `ListCachedApps` reads the launcher entries under the daemon's
+    `XDG_DATA_HOME`, which the session it would start gets (integration doc
+    §6.11, approved 2026-11-30).
   - Every `waydroid` CLI call has a timeout, runs in its own process group and
     is killed on timeout. Waydroid exits 0 on most errors, so parse the log
     lines.
