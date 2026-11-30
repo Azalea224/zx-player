@@ -295,8 +295,10 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   and drives it with simulated clicks against the real daemon on the session
   bus: Start, the GPU warning once the daemon knows the GPU, launching
   Calculator, uninstalling an app twice through Android's dialog (Cancel,
-  then OK), installing it again from its APK, and Stop. It needs a daemon
-  with LaunchApp, InstallApk, RemoveApp and the `Gpu` property, someone
+  then OK), installing it again from its APK, Stop, then opening Calculator
+  with Android off, which starts it (F6), and Stop again. It needs a daemon
+  with LaunchApp, InstallApk, RemoveApp, the `Gpu` property and
+  `ListCachedApps`, someone
   or adb to answer the two dialogs, and runs only by hand, with `ZX_E2E=1`
   and `ZX_E2E_APK` (`ZX_E2E_PACKAGE` if the app isn't F-Droid). Not part of
   ctest.

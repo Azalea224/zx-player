@@ -6,8 +6,10 @@ import ZxPlayer.Core
 // The window end to end against the real daemon (docs/frontend.md), with
 // simulated input on the real window: Start, launching Calculator,
 // uninstalling an app twice through Android's dialog, installing it again
-// from its APK, and Stop. Someone, or adb, must answer the two uninstall
-// dialogs: Cancel the first, OK the second. Run by tst_e2e (ZX_E2E=1).
+// from its APK, Stop, then opening Calculator while Android is off, which
+// starts it, and Stop again. Someone, or adb, must answer the two
+// uninstall dialogs: Cancel the first, OK the second. Run by tst_e2e
+// (ZX_E2E=1).
 TestCase {
     id: testCase
 
@@ -127,8 +129,32 @@ TestCase {
         compare(button.text, "Stop Android");
         mouseClick(button);
         tryCompare(DaemonClient, "state", "stopped", 120000);
-        verify(!grid.canLaunch);
-        // The list stays, dimmed.
+        // The apps stay, and a click would start Android (F6).
+        verify(apps.count > 0);
+        verify(grid.canLaunch);
+    }
+
+    // F6: with Android off, the apps come from their launcher entries, and
+    // a click on one starts Android and opens it.
+    function test_7_launch_while_off() {
+        compare(DaemonClient.state, "stopped");
+        verify(DaemonClient.capabilities.indexOf("cached-list") >= 0, "the daemon has no ListCachedApps");
+        tryVerify(() => {
+            return apps.rowOf("com.android.calculator2") >= 0;
+        }, 10000, "Calculator isn't listed while Android is off");
+        const tile = tileOf("com.android.calculator2");
+        mouseClick(tile);
+        compare(tile.busy, "starting");
+        tryCompare(DaemonClient, "ready", true, 180000);
+        tryCompare(tile, "busy", "", 120000);
+        verify(!find("failure").shown, "launching failed: " + find("failure").text);
+    }
+
+    function test_8_stop_again() {
+        const button = find("action");
+        compare(button.text, "Stop Android");
+        mouseClick(button);
+        tryCompare(DaemonClient, "state", "stopped", 120000);
         verify(apps.count > 0);
     }
 
