@@ -1,0 +1,242 @@
+# zx-player frontend design (v1)
+
+Status: **proposed (2026-11-30)**, not yet approved. It builds on the D-Bus
+API in [`api.md`](api.md), the only thing the frontend talks to.
+
+## What it is
+
+A desktop app, `zx-player`, that manages Android apps through `zx-playerd`.
+It shows the installed apps as a grid of icons, launches them, installs
+APKs, uninstalls apps, and starts or stops Android. It is **not an emulator
+screen**: every Android app opens in a native window of its own (Wayland app
+id `waydroid.<package>`, integration doc §7), placed by the compositor like
+any other window. The frontend never shows Android's screen.
+
+It talks **only** to `io.github.Azalea224.ZxPlayer` on the session bus, never
+to Waydroid (CLAUDE.md). The one Waydroid-side thing it touches is an app's
+icon file, whose path `ListApps` returns.
+
+## Stack
+
+| | |
+|---|---|
+| Toolkit | Qt 6 (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus |
+| Languages | C++20 for everything that talks to the daemon or holds state, QML for the views |
+| Build | CMake (`qt_standard_project_setup`, `qt_add_qml_module`) with Ninja |
+| Tests | Qt Test and Qt Quick Test, run by CTest under `dbus-run-session` |
+| Binary | `zx-player`. Wayland app id and desktop file: `io.github.Azalea224.ZxPlayer` |
+
+## Architecture
+
+```
+zx-player
+ ┌───────────────────────────────────────────────────┐
+ │ QML views: Main · StatusHeader · Notice · AppGrid │
+ │            AppTile · InstallArea · Banner         │
+ │        ▲ properties, signals, invokable methods   │
+ │ C++:  DaemonClient   (QML singleton)              │
+ │       AppListModel   (QAbstractListModel)         │
+ │       ChangeQueue    (installs and removals)      │
+ │        ▲ QtDBus, asynchronous calls only          │
+ └────────┼──────────────────────────────────────────┘
+          │ session bus
+     zx-playerd ──► Waydroid
+```
+
+The views only present. Everything that can be tested without a screen is
+C++, tested against a mock daemon.
+
+### DaemonClient
+
+One instance, a singleton in QML.
+
+* **Calls.** Hand-written `QDBusMessage` calls through one helper, each with
+  its own timeout (table below), always asynchronous: the GUI thread never
+  waits for the daemon. Not a `qdbusxml2cpp` proxy: its property getters
+  block, and it has one timeout for all methods, while ours range from
+  seconds to a quarter of an hour. libdbus's default of 25 s would cut off
+  `ListApps`, `LaunchApp`, `InstallApk` and `RemoveApp`.
+* **Properties.** `GetAll` once the daemon is there, then
+  `org.freedesktop.DBus.Properties.PropertiesChanged` keeps `state`,
+  `ready`, `capabilities`, `lastError` and `backend` current. QtDBus doesn't
+  do that by itself. An invalidated property is fetched again with `Get`.
+* **The daemon coming and going.** A `QDBusServiceWatcher` follows the bus
+  name. When the daemon appears (first start, restart, `./install.fish`),
+  the client fetches everything again and the app list refreshes. While it
+  is gone, the UI says so. The first call D-Bus-activates the daemon (its
+  activation file comes with `install.fish`), so the frontend never starts
+  it itself. If activation fails, the daemon isn't installed.
+* **Errors.** A failed call gives the error's short name (after
+  `io.github.Azalea224.ZxPlayer.Error.`) and its message, which is already
+  human-readable. Bus errors (no reply, unknown service, the bus's own
+  timeout) become "the zx-player service didn't answer".
+
+| Method | Timeout | Why (the daemon's own limits) |
+|---|---|---|
+| `GetAll`, `GetStatus` | 30 s | `GetStatus` probes Waydroid again |
+| `Start` | 2 min | returns at `running`, gives up after 90 s |
+| `Stop` | 2 min | up to 30 s to ask, 30 s to wait, 15 s more as a last resort |
+| `ListApps` | 2 min | waits up to 60 s for Ready, then a 15 s CLI call |
+| `LaunchApp` | 2 min | the same wait, then up to 35 s of CLI calls |
+| `InstallApk` | 10 min | about 5 min at most, plus the daemon's queue |
+| `RemoveApp` | 15 min | about 7.5 min at most (5 for the answer), plus the queue |
+
+### AppListModel
+
+A `QAbstractListModel` of the apps, with roles `package`, `name`, `icon` (a
+`file://` URL, or empty), `launchable`, `categories` and `busy` (`""`,
+`opening`, `removing`). Sorted by name with `QCollator`. A filter shows
+launcher apps only (`launchable`), or every package.
+
+* **When it refreshes:** when `Ready` turns true, on `AppsChanged`, when the
+  daemon reappears, and on demand. A refresh asked for while one runs runs
+  once more afterwards, never once per signal (`AppsChanged` can come twice
+  for one change, api.md).
+* **How:** the new list is compared with the old one by package name, and
+  rows are inserted, removed or changed, never reset. The grid keeps its
+  scroll position and focus.
+* **Never needlessly:** `ListApps` on a frozen container thaws Android
+  (api.md), so `running ↔ frozen` changes don't refresh the list.
+* **Icons:** an update can change an icon while its path stays, and `Image`
+  caches by URL. How to get past that cache is settled in F2.
+* While Android isn't up (`stopped`, `starting`, …), the last list stays,
+  dimmed. `ListApps` would only answer `NotRunning`.
+
+### ChangeQueue
+
+Installs and removals, one at a time, in the order asked. The daemon queues
+them too (api.md), but then a call's time in the daemon's queue would eat
+into its timeout, and the UI couldn't tell waiting from running. Each entry
+has a kind, a target (an APK path or a package) and a state (`waiting`,
+`running`, or done with a result). It is a model too, for the rows that
+show installs in progress.
+
+## Views
+
+One window: a header across the top, the app grid below, banners between
+them.
+
+### States
+
+| `State` | `Ready` | Header | Main area | Button |
+|---|---|---|---|---|
+| (no daemon) | | "zx-player service not available" | how to install it (`./install.fish`) | |
+| `unavailable` | | "Waydroid is not installed" | notice | |
+| `uninitialized` | | "Waydroid is not set up" | notice: `sudo waydroid init` | |
+| `stopped` | | "Android is off" | the last list, dimmed, or a prompt to start | Start |
+| `starting` | | "Starting Android…" | dimmed | (busy) |
+| `running` | false | "Android is booting…" | dimmed | Stop |
+| `running` | true | "Android is running" | grid | Stop |
+| `frozen` | either | "Android is idle" | grid (launching wakes it) | Stop |
+| `stopping` | | "Stopping Android…" | dimmed | (busy) |
+
+`frozen` is the normal idle state and never shows as off (api.md).
+`LastError`, when set, shows as a banner. `Start` returns at `running`, so
+the header then says "booting" until `Ready`.
+
+### App grid
+
+* A `GridView` of tiles, each the app's icon and name. The keyboard works
+  like the mouse.
+* Click or Enter: `LaunchApp`. The tile shows a spinner until the call
+  returns. The app's window appears shortly after, from Waydroid.
+* A tile's menu (right click, or its "⋮" button) has Uninstall, when
+  `remove` is in `Capabilities`.
+* While Android isn't up, a click does nothing (open questions).
+
+### Install
+
+* An "Install APK…" button opens a `FileDialog` for `*.apk` files, or `.apk`
+  files are dropped on the window. Several at once are queued.
+* Each install is a row while it waits or runs, then a short result: the
+  new app's tile is highlighted (the call returns its package name), or the
+  daemon's message (`Failed`, `InvalidArgument`). `Timeout` says that
+  Android may still finish, and `AppsChanged` shows it if it does.
+* Hidden without `install` in `Capabilities`.
+
+### Uninstall
+
+* No confirmation of our own: Android's dialog asks (api.md).
+* While the call runs, a banner says to answer Android's dialog: in the open
+  Android app's window if there is one, otherwise in a new App info window.
+  The frontend can't tell which, so it names both.
+* Ok: nothing to say, the tile goes with the next refresh. `Cancelled`: the
+  tile goes back to normal, silently. `Timeout`: no answer, and the dialog
+  is still open. Anything else: the daemon's message.
+
+### Other notices
+
+* GPU: `gpu` of `software` or `mixed` gets a warning that apps render on the
+  CPU (api.md). `gpu` is only in `GetStatus` today (open questions).
+* Errors from calls are banners that close themselves, except the ones that
+  need the user (the daemon gone, Waydroid not set up).
+
+## Life cycle
+
+* Closing the window quits the frontend only. The daemon and Android keep
+  running, and the next start shows them as they are.
+* Opening the window doesn't start Android (open questions).
+* One instance only (a second launch raises the first): later.
+
+## Layout
+
+```
+frontend/
+  CMakeLists.txt
+  src/      main.cpp, daemonclient.*, applistmodel.*, changequeue.*
+  qml/      Main.qml, StatusHeader.qml, Notice.qml, AppGrid.qml, AppTile.qml, …
+  data/     io.github.Azalea224.ZxPlayer.desktop, the app icon
+  tests/    tst_daemonclient.cpp, tst_applistmodel.cpp, mockdaemon.*, qml/
+```
+
+## Build, test, run (fish)
+
+```fish
+cd frontend
+cmake -B build -G Ninja; and cmake --build build; and ctest --test-dir build --output-on-failure
+./build/zx-player
+QT_QPA_PLATFORM=offscreen ./build/zx-player   # no window, e.g. for a smoke test
+```
+
+## Tests
+
+* **C++ against a mock daemon.** `MockDaemon` serves `Manager1`
+  (properties, `PropertiesChanged`, `AppsChanged`, scripted replies, errors
+  and delays) on its own connection to a private session bus. CTest runs
+  each test under `dbus-run-session`, so tests never touch the real session
+  bus. `DaemonClient` and `AppListModel` are tested through it, the way the
+  daemon's app operations are tested through `Fake`.
+* **QML** with Qt Quick Test, the views fed by a fake client.
+* **By hand** against the real daemon, as for the daemon (STATUS.md).
+
+## Milestones
+
+Small commits, each building and passing its tests from a clean export.
+
+1. **F1:** the CMake skeleton, `DaemonClient` with its tests, and a window
+   with the header, the notices and Start/Stop.
+2. **F2:** `AppListModel` and the grid, with launching.
+3. **F3:** installs: the queue, the file dialog, drag and drop.
+4. **F4:** uninstalls.
+5. **F5:** polish: the GPU warning, error texts, the desktop file and icon,
+   and installing the frontend (`install.fish`).
+
+## Open questions
+
+1. **GPU info as a property.** api.md tells GUIs to use properties, but
+   `gpu` is only in `GetStatus`, filled in shortly after `Ready`. Proposal:
+   a `Gpu` property with `PropertiesChanged` (an API addition).
+2. **Listing wakes Android.** Every `ListApps` on a frozen container thaws
+   it for the CLI call, e.g. each time the frontend starts. The planned
+   cached list from the launcher entries (STATUS.md) would avoid that.
+3. **Auto-start.** Should opening the frontend start Android, as BlueStacks
+   does? Proposal: no, with a setting later.
+4. **Apps shown.** Proposal: launcher apps by default, every package behind
+   a toggle.
+5. **Look.** Proposal: Qt Quick Controls' Material style, following the
+   system's light or dark mode, which suits Android apps.
+6. **Launching while Android is off.** Proposal, for later: a click on a
+   tile starts Android, then launches the app.
+7. **Minimum Qt version.** Proposal: 6.5. Ubuntu 24.04 has 6.4.
+8. **Packaging.** Proposal: `install.fish` builds and installs the frontend
+   too, into `~/.local`.
