@@ -17,6 +17,8 @@ abstraction so Redroid can be added later.
   `file:line` refs into `refs/waydroid`. Update it when we start depending on
   something new.
 - `docs/api.md`: our D-Bus API (the contract between daemon and frontend).
+- `docs/frontend.md`: the frontend's design, with its build and test
+  commands.
 - `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
   gitignored**. Read them before designing anything that touches Waydroid.
   Don't guess its interfaces.
@@ -67,12 +69,15 @@ cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --che
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
 journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log
 
-./install.fish               # cargo install + user unit + D-Bus activation file
-./install.fish --uninstall
+../install.fish              # cargo install + user unit + D-Bus activation file
+../install.fish --uninstall
 ```
 
-- Unit tests cover CLI output parsing (`src/waydroid/cli.rs`). Anything that
-  needs a live Waydroid can only be checked by hand with `zxctl`.
+- Unit tests use fakes: the app operations run against a fake `Host`
+  (`src/waydroid/apps.rs`). The AppsChanged watcher's tests use real inotify
+  on temp dirs, and the CLI runner's run `/bin/sh` as a stand-in `waydroid`.
+  Anything that needs a live Waydroid can only be checked by hand with
+  `zxctl`.
 - Verify each commit builds from a clean export (`git archive`) with its own
   `CARGO_TARGET_DIR`. A shared target dir gives false results because archive
   mtimes defeat Cargo's fingerprinting.

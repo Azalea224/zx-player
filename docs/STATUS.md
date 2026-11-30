@@ -264,7 +264,3 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 - **Git history:** the old D-Bus identifier is still in history at `e32ce52`
   (added) and `a133c04` (removed). The maintainer handles history rewrites;
   never rewrite or push.
-- **CLAUDE.md's daemon snippet** runs `./install.fish` after `cd daemon`,
-  but the script is at the repository root (it finds its paths from its own
-  location, so `./install.fish` from the root works). CLAUDE.md is the
-  maintainer's to fix.
