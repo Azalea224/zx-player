@@ -7,8 +7,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Qml)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.5)
+# Qt 6.8's behavior for QML files in subdirectories (qml/), where known.
+if(QT_KNOWN_POLICY_QTP0004)
+    qt_policy(SET QTP0004 NEW)
+endif()
 # One root for the QML modules, at their URI paths, for qmllint and friends.
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
@@ -25,6 +29,20 @@ qt_add_qml_module(zxplayer_core
 target_include_directories(zxplayer_core PUBLIC src)
 target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Qml)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
+
+# The app: its window and views, the QML module ZxPlayer.
+qt_add_executable(zx-player src/main.cpp)
+qt_add_qml_module(zx-player
+    URI ZxPlayer
+    VERSION 1.0
+    QML_FILES
+        qml/Main.qml
+        qml/StatusHeader.qml
+        qml/Notice.qml
+        qml/Banner.qml
+)
+target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 zxplayer_coreplugin)
+target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
 
 option(BUILD_TESTING "Build the tests" ON)
 if(BUILD_TESTING)
