@@ -69,7 +69,8 @@ cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --che
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
 journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log
 
-../install.fish              # cargo install + user unit + D-Bus activation file
+../install.fish              # the daemon (cargo install, user unit, D-Bus activation
+                             # file) and the frontend (~/.local), see docs/frontend.md
 ../install.fish --uninstall
 ```
 

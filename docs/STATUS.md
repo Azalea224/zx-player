@@ -16,8 +16,9 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   `waydroid` CLI runner + parsers), `procs.rs` (sees Android's uninstall
   dialog in `/proc`), `proxies.rs`. The D-Bus interface is in
   `daemon/src/service.rs`.
-- `install.fish [--uninstall]`: user install (cargo install into `~/.cargo`,
-  user unit, D-Bus activation file).
+- `install.fish [--uninstall]`: user install of the daemon (cargo install
+  into `~/.cargo`, user unit, D-Bus activation file) and the frontend
+  (`cmake --install` into `~/.local`, data files into `$XDG_DATA_HOME`).
 - `frontend/`: the Qt 6 app `zx-player`, built on the design in
   `docs/frontend.md` (proposed; its open questions answered 2026-11-30).
   F1 to F4 are done:

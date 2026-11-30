@@ -53,9 +53,14 @@ target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
 qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)
 
 # Where any packaging installs it (`cmake --install`). The desktop file is
-# named after the Wayland app id (src/main.cpp).
+# named after the Wayland app id (src/main.cpp). Its Exec has the binary's
+# full path, because launchers that start apps as systemd units don't have
+# ~/.local/bin on their PATH. It is the path for CMAKE_INSTALL_PREFIX as
+# configured, so install with that, not with `cmake --install --prefix`.
+configure_file(data/io.github.Azalea224.ZxPlayer.desktop.in
+               io.github.Azalea224.ZxPlayer.desktop @ONLY)
 install(TARGETS zx-player RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES data/io.github.Azalea224.ZxPlayer.desktop
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/io.github.Azalea224.ZxPlayer.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/io.github.Azalea224.ZxPlayer.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

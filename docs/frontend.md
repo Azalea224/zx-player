@@ -215,7 +215,8 @@ frontend/
   src/      main.cpp, api.h, daemonclient.*, dbusvalue.*, applistmodel.*, changequeue.*
   qml/      Main.qml, StatusHeader.qml, Notice.qml, Banner.qml, AppGrid.qml,
             AppTile.qml, ChangesPanel.qml
-  data/     io.github.Azalea224.ZxPlayer.desktop and .svg (the app icon)
+  data/     io.github.Azalea224.ZxPlayer.desktop.in (the desktop entry, which CMake
+            gives the binary's full path) and .svg (the app icon)
   tests/    tst_daemonclient.cpp, tst_applistmodel.cpp, tst_changequeue.cpp,
             mockdaemon.*, session.conf, fakedaemon.cpp (zx-fake-daemon),
             tst_qml.cpp with qml/, tst_e2e.cpp with e2e/
@@ -247,6 +248,12 @@ env ZX_E2E=1 ZX_E2E_APK=/path/to/F-Droid.apk QT_QPA_PLATFORM=offscreen ./build/t
 
 Verify each commit from a clean export (`git archive`) with a build
 directory of its own, as for the daemon (CLAUDE.md).
+
+`./install.fish` at the repository root installs the frontend with the
+daemon: a release build without the tests, in a temporary directory, then
+`zx-player` into `~/.local/bin` and its desktop entry and icon into
+`$XDG_DATA_HOME`. `--uninstall` removes them again, and the install stops
+if CMake installs a file that the uninstall wouldn't remove.
 
 Format with `clang-format -i` and `qmlformat -i`. Three quirks of
 `qmlformat` (Qt 6.12): it moves comments out of JS arrays, an object literal

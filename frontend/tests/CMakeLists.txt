@@ -23,7 +23,7 @@ target_link_libraries(zx-fake-daemon PRIVATE zxplayer_core)
 find_program(DESKTOP_FILE_VALIDATE desktop-file-validate)
 if(DESKTOP_FILE_VALIDATE)
     add_test(NAME desktop_file
-        COMMAND ${DESKTOP_FILE_VALIDATE} ${PROJECT_SOURCE_DIR}/data/io.github.Azalea224.ZxPlayer.desktop)
+        COMMAND ${DESKTOP_FILE_VALIDATE} ${PROJECT_BINARY_DIR}/io.github.Azalea224.ZxPlayer.desktop)
 endif()
 find_program(XMLLINT xmllint)
 if(XMLLINT)
