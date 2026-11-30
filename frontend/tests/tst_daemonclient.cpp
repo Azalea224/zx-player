@@ -1,0 +1,186 @@
+#include "api.h"
+#include "daemonclient.h"
+#include "mockdaemon.h"
+
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <optional>
+
+using namespace Qt::StringLiterals;
+
+class TestDaemonClient : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        // Never on a real session bus: the client would reach the real daemon,
+        // and a test's Start would boot Android.
+        auto *bus = QDBusConnection::sessionBus().interface();
+        QVERIFY2(bus, "no session bus");
+        QVERIFY2(!bus->activatableServiceNames().value().contains(api::service())
+                         && !bus->isServiceRegistered(api::service()).value(),
+                 "not on a private bus: run the tests through ctest");
+    }
+
+    void readsThePropertiesOfARunningDaemon()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QCOMPARE(client.backend(), u"waydroid"_s);
+        QCOMPARE(client.state(), u"stopped"_s);
+        QCOMPARE(client.ready(), false);
+        QCOMPARE(client.capabilities(), (QStringList { u"launch"_s, u"install"_s, u"remove"_s }));
+        QCOMPARE(client.lastError(), QString());
+    }
+
+    void followsPropertiesChanged()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy state(&client, &DaemonClient::stateChanged);
+        QSignalSpy ready(&client, &DaemonClient::readyChanged);
+        QSignalSpy capabilities(&client, &DaemonClient::capabilitiesChanged);
+
+        daemon.set({ { u"State"_s, u"running"_s }, { u"Ready"_s, true } });
+        QTRY_COMPARE(client.state(), u"running"_s);
+        QVERIFY(client.ready());
+        QCOMPARE(state.count(), 1);
+        QCOMPARE(ready.count(), 1);
+        QCOMPARE(capabilities.count(), 0);
+
+        daemon.set({ { u"Capabilities"_s, QStringList { u"launch"_s } } });
+        QTRY_COMPARE(client.capabilities(), QStringList { u"launch"_s });
+    }
+
+    void readsInvalidatedPropertiesAgain()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        daemon.set({ { u"LastError"_s, u"no Wayland socket"_s } }, true);
+        QTRY_COMPARE(client.lastError(), u"no Wayland socket"_s);
+    }
+
+    void noticesTheDaemonComingAndGoing()
+    {
+        DaemonClient client;
+        QSignalSpy available(&client, &DaemonClient::availableChanged);
+        {
+            MockDaemon daemon;
+            QVERIFY(daemon.up());
+            QTRY_VERIFY(client.available());
+            daemon.down();
+            QTRY_VERIFY(!client.available());
+        }
+        // A restarted daemon may be in another state: read it all again.
+        MockDaemon again;
+        again.set({ { u"State"_s, u"running"_s } });
+        QVERIFY(again.up());
+        QTRY_VERIFY(client.available());
+        QCOMPARE(client.state(), u"running"_s);
+        QCOMPARE(available.count(), 3);
+    }
+
+    void startAndStopAreBusyUntilAnswered()
+    {
+        MockDaemon daemon;
+        daemon.script(u"Start"_s, { .delayMs = 200 });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy busy(&client, &DaemonClient::busyChanged);
+        QSignalSpy failed(&client, &DaemonClient::failed);
+
+        client.start();
+        QVERIFY(client.busy());
+        QTRY_VERIFY(!client.busy());
+        QCOMPARE(busy.count(), 2);
+        client.stop();
+        QTRY_VERIFY(!client.busy());
+        QCOMPARE(daemon.calls(), (QStringList { u"Start"_s, u"Stop"_s }));
+        QCOMPARE(failed.count(), 0);
+    }
+
+    void reportsTheDaemonsErrors()
+    {
+        MockDaemon daemon;
+        daemon.script(
+                u"Start"_s,
+                { .error = api::errorPrefix() + u"Busy"_s, .message = u"Waydroid is stopping"_s });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy failed(&client, &DaemonClient::failed);
+
+        client.start();
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0), (QVariantList { u"Start"_s, u"Busy"_s, u"Waydroid is stopping"_s }));
+        QVERIFY(!client.busy());
+    }
+
+    void callsWithoutADaemonFailWithNoService()
+    {
+        DaemonClient client;
+        std::optional<DaemonClient::Failure> failure;
+        client.call(
+                u"Stop"_s, { }, [](const QDBusMessage &) { },
+                [&](const DaemonClient::Failure &f) { failure = f; });
+        QTRY_VERIFY(failure.has_value());
+        QCOMPARE(failure->name, u"NoService"_s);
+        QVERIFY(!client.available());
+    }
+
+    void callsThatOutlastTheirTimeoutFailWithNoReply()
+    {
+        MockDaemon daemon;
+        daemon.script(u"Start"_s, { .delayMs = 2000 });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        std::optional<DaemonClient::Failure> failure;
+        client.call(
+                u"Start"_s, { }, 100, [](const QDBusMessage &) { },
+                [&](const DaemonClient::Failure &f) { failure = f; });
+        QTRY_VERIFY(failure.has_value());
+        QCOMPARE(failure->name, u"NoReply"_s);
+    }
+
+    void forwardsAppsChanged()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy apps(&client, &DaemonClient::appsChanged);
+        daemon.emitAppsChanged();
+        QTRY_COMPARE(apps.count(), 1);
+    }
+
+    void timeoutsCoverTheDaemonsOwnLimits()
+    {
+        // docs/frontend.md: Start gives up after 90 s, Stop after about 75 s,
+        // ListApps and LaunchApp wait up to 60 s for Ready plus their CLI
+        // calls, InstallApk takes up to about 5 min, RemoveApp about 7.5.
+        QVERIFY(DaemonClient::timeoutFor(u"Start"_s) > 90'000);
+        QVERIFY(DaemonClient::timeoutFor(u"Stop"_s) > 75'000);
+        QVERIFY(DaemonClient::timeoutFor(u"ListApps"_s) > 75'000);
+        QVERIFY(DaemonClient::timeoutFor(u"LaunchApp"_s) > 95'000);
+        QVERIFY(DaemonClient::timeoutFor(u"InstallApk"_s) >= 5 * 60'000);
+        QVERIFY(DaemonClient::timeoutFor(u"RemoveApp"_s) >= 7 * 60'000 + 30'000);
+        // And more than libdbus's default of 25 s for everything else.
+        QVERIFY(DaemonClient::timeoutFor(u"GetAll"_s) > 25'000);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestDaemonClient)
+#include "tst_daemonclient.moc"

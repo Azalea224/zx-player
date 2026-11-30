@@ -1,0 +1,68 @@
+#pragma once
+
+#include <QDBusContext>
+#include <QHash>
+#include <QObject>
+#include <QStringList>
+#include <QVariantMap>
+
+/// A scripted zx-playerd for tests: it serves Manager1 (docs/api.md) on a
+/// connection of its own to the test's private session bus.
+class MockDaemon : public QObject, protected QDBusContext
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "io.github.Azalea224.ZxPlayer.Manager1")
+    Q_PROPERTY(QString Backend READ backend)
+    Q_PROPERTY(QString State READ state)
+    Q_PROPERTY(bool Ready READ ready)
+    Q_PROPERTY(QStringList Capabilities READ capabilities)
+    Q_PROPERTY(QString LastError READ lastError)
+
+public:
+    /// How a method answers: after a delay, maybe with an error.
+    struct Reply
+    {
+        int delayMs = 0;
+        QString error;
+        QString message;
+    };
+
+    explicit MockDaemon(QObject *parent = nullptr);
+    ~MockDaemon() override;
+
+    /// Take the bus name and serve the object. False if that failed.
+    bool up();
+    /// Leave the bus, as when the daemon exits.
+    void down();
+
+    /// Change properties. While up, emit PropertiesChanged with their new
+    /// values or, with `invalidate`, list them as invalidated.
+    void set(const QVariantMap &props, bool invalidate = false);
+    void emitAppsChanged();
+    /// How the method answers from now on.
+    void script(const QString &method, const Reply &reply);
+    /// The methods called so far, in order.
+    QStringList calls() const { return m_calls; }
+
+    QString backend() const;
+    QString state() const;
+    bool ready() const;
+    QStringList capabilities() const;
+    QString lastError() const;
+
+public slots:
+    void Start();
+    void Stop();
+
+signals:
+    void AppsChanged();
+
+private:
+    void answer(const QString &method);
+
+    /// The name of our connection, empty while down.
+    QString m_connection;
+    QVariantMap m_props;
+    QHash<QString, Reply> m_replies;
+    QStringList m_calls;
+};

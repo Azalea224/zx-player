@@ -1,0 +1,126 @@
+#include "mockdaemon.h"
+
+#include "api.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QTimer>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+int connections = 0;
+}
+
+MockDaemon::MockDaemon(QObject *parent)
+    : QObject(parent)
+    , m_props {
+        { u"Backend"_s, u"waydroid"_s },
+        { u"State"_s, u"stopped"_s },
+        { u"Ready"_s, false },
+        { u"Capabilities"_s, QStringList { u"launch"_s, u"install"_s, u"remove"_s } },
+        { u"LastError"_s, QString() },
+    }
+{
+}
+
+MockDaemon::~MockDaemon()
+{
+    down();
+}
+
+bool MockDaemon::up()
+{
+    m_connection = u"zx-mock-%1"_s.arg(++connections);
+    auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, m_connection);
+    return bus.isConnected()
+            && bus.registerObject(api::objectPath(), this,
+                                  QDBusConnection::ExportAllSlots
+                                          | QDBusConnection::ExportAllSignals
+                                          | QDBusConnection::ExportAllProperties)
+            && bus.registerService(api::service());
+}
+
+void MockDaemon::down()
+{
+    if (m_connection.isEmpty())
+        return;
+    QDBusConnection::disconnectFromBus(m_connection);
+    m_connection.clear();
+}
+
+void MockDaemon::set(const QVariantMap &props, bool invalidate)
+{
+    for (auto it = props.cbegin(); it != props.cend(); ++it)
+        m_props.insert(it.key(), it.value());
+    if (m_connection.isEmpty())
+        return;
+    auto signal = QDBusMessage::createSignal(
+            api::objectPath(), u"org.freedesktop.DBus.Properties"_s, u"PropertiesChanged"_s);
+    signal << api::interfaceName() << (invalidate ? QVariantMap() : props)
+           << (invalidate ? props.keys() : QStringList());
+    QDBusConnection(m_connection).send(signal);
+}
+
+void MockDaemon::emitAppsChanged()
+{
+    emit AppsChanged();
+}
+
+void MockDaemon::script(const QString &method, const Reply &reply)
+{
+    m_replies.insert(method, reply);
+}
+
+QString MockDaemon::backend() const
+{
+    return m_props.value(u"Backend"_s).toString();
+}
+
+QString MockDaemon::state() const
+{
+    return m_props.value(u"State"_s).toString();
+}
+
+bool MockDaemon::ready() const
+{
+    return m_props.value(u"Ready"_s).toBool();
+}
+
+QStringList MockDaemon::capabilities() const
+{
+    return m_props.value(u"Capabilities"_s).toStringList();
+}
+
+QString MockDaemon::lastError() const
+{
+    return m_props.value(u"LastError"_s).toString();
+}
+
+void MockDaemon::Start()
+{
+    answer(u"Start"_s);
+}
+
+void MockDaemon::Stop()
+{
+    answer(u"Stop"_s);
+}
+
+void MockDaemon::answer(const QString &method)
+{
+    m_calls << method;
+    const Reply reply = m_replies.value(method);
+    if (reply.delayMs == 0 && reply.error.isEmpty())
+        return;
+    setDelayedReply(true);
+    const auto send = [call = message(), connection = m_connection, reply] {
+        QDBusConnection(connection)
+                .send(reply.error.isEmpty() ? call.createReply()
+                                            : call.createErrorReply(reply.error, reply.message));
+    };
+    if (reply.delayMs == 0)
+        send();
+    else
+        QTimer::singleShot(reply.delayMs, this, send);
+}

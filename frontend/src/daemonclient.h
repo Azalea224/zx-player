@@ -1,0 +1,127 @@
+#pragma once
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+#include <functional>
+
+class QDBusError;
+class QDBusServiceWatcher;
+
+/// zx-playerd's D-Bus API, `io.github.Azalea224.ZxPlayer.Manager1` (docs/api.md),
+/// for the rest of the frontend: its properties, its signals, and calls to its
+/// methods. Every call is asynchronous, with a timeout to match how long the
+/// daemon may take (docs/frontend.md).
+class DaemonClient : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    /// The daemon is on the bus, and its properties are known.
+    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    Q_PROPERTY(QString backend READ backend NOTIFY backendChanged)
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    Q_PROPERTY(QStringList capabilities READ capabilities NOTIFY capabilitiesChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    /// A Start or Stop asked for here has no answer yet.
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+
+public:
+    /// Why a call failed.
+    struct Failure
+    {
+        /// The daemon's error name without its prefix (`NotRunning`,
+        /// `Timeout`, …), `NoService` when there is no daemon, `NoReply` when
+        /// it didn't answer in time, or `Failed`.
+        QString name;
+        /// Human-readable.
+        QString message;
+    };
+    using OnReply = std::function<void(const QDBusMessage &reply)>;
+    using OnFailure = std::function<void(const Failure &failure)>;
+
+    /// On the session bus.
+    explicit DaemonClient(QObject *parent = nullptr);
+    explicit DaemonClient(const QDBusConnection &bus, QObject *parent = nullptr);
+
+    bool available() const { return m_available; }
+    QString backend() const { return m_backend; }
+    QString state() const { return m_state; }
+    bool ready() const { return m_ready; }
+    QStringList capabilities() const { return m_capabilities; }
+    QString lastError() const { return m_lastError; }
+    bool busy() const { return m_busy > 0; }
+
+    Q_INVOKABLE void start();
+    Q_INVOKABLE void stop();
+    /// Read every property again.
+    Q_INVOKABLE void refresh();
+
+    /// Call a method of Manager1, with that method's timeout.
+    void call(const QString &method, const QVariantList &args, OnReply onReply,
+              OnFailure onFailure);
+    /// The same, with a timeout of its own, in milliseconds.
+    void call(const QString &method, const QVariantList &args, int timeoutMs, OnReply onReply,
+              OnFailure onFailure);
+
+    /// How long a method may take before the client gives up, in milliseconds.
+    static int timeoutFor(const QString &method);
+    static Failure failureFrom(const QDBusError &error);
+
+signals:
+    void availableChanged();
+    void backendChanged();
+    void stateChanged();
+    void readyChanged();
+    void capabilitiesChanged();
+    void lastErrorChanged();
+    void busyChanged();
+    /// The installed apps may have changed (`AppsChanged`).
+    void appsChanged();
+    /// A Start or Stop asked for here failed. `error` is `Failure::name`.
+    void failed(const QString &method, const QString &error, const QString &message);
+
+private slots:
+    void onPropertiesChanged(const QString &interface, const QVariantMap &changed,
+                             const QStringList &invalidated);
+    void onAppsChanged();
+
+private:
+    void send(const QDBusMessage &message, int timeoutMs, OnReply onReply, OnFailure onFailure);
+    void fetch(const QString &property);
+    void apply(const QString &name, const QVariant &value);
+    void act(const QString &method);
+    void setAvailable(bool available);
+    void setBusy(int busy);
+
+    template<typename T>
+    void update(T &field, const T &value, void (DaemonClient::*changed)())
+    {
+        if (field == value)
+            return;
+        field = value;
+        emit(this->*changed)();
+    }
+
+    QDBusConnection m_bus;
+    QDBusServiceWatcher *m_watcher;
+    bool m_available = false;
+    QString m_backend;
+    QString m_state;
+    bool m_ready = false;
+    QStringList m_capabilities;
+    QString m_lastError;
+    /// Start and Stop calls without an answer yet.
+    int m_busy = 0;
+    /// A GetAll is running, and another one was asked for meanwhile.
+    bool m_fetching = false;
+    bool m_fetchAgain = false;
+};
