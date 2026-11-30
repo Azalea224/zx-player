@@ -1,0 +1,51 @@
+#include "api.h"
+#include "mockdaemon.h"
+
+#include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDir>
+#include <QFileInfo>
+
+using namespace Qt::StringLiterals;
+
+// A stand-in zx-playerd for looking at the frontend without Waydroid
+// (docs/frontend.md): Android running and ready, and one launcher app per PNG
+// in the directory given, named after it (e.g. <waydroid_data>/icons). Only
+// on a private bus (tests/session.conf), never where the real daemon is.
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    auto *bus = QDBusConnection::sessionBus().interface();
+    if (!bus || bus->activatableServiceNames().value().contains(api::service())
+        || bus->isServiceRegistered(api::service()).value()) {
+        qCritical("zx-fake-daemon: the real daemon lives on this bus; run me on a private one "
+                  "(dbus-run-session --config-file=tests/session.conf)");
+        return 1;
+    }
+
+    QList<QVariantMap> apps;
+    if (argc > 1) {
+        const QDir dir(QString::fromLocal8Bit(argv[1]));
+        for (const QFileInfo &file : dir.entryInfoList({ u"*.png"_s }, QDir::Files)) {
+            const QString package = file.completeBaseName();
+            QString name = package.section(u'.', -1);
+            name[0] = name[0].toUpper();
+            apps << QVariantMap {
+                { u"package"_s, package },
+                { u"name"_s, name },
+                { u"categories"_s, QStringList() },
+                { u"launchable"_s, true },
+                { u"icon"_s, file.absoluteFilePath() },
+            };
+        }
+    }
+    MockDaemon daemon;
+    daemon.set({ { u"State"_s, u"running"_s }, { u"Ready"_s, true } });
+    daemon.setApps(apps);
+    if (!daemon.up()) {
+        qCritical("zx-fake-daemon: could not take the bus name");
+        return 1;
+    }
+    return app.exec();
+}

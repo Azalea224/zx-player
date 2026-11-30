@@ -14,6 +14,11 @@ endfunction()
 zx_add_test(tst_daemonclient tst_daemonclient.cpp mockdaemon.h mockdaemon.cpp)
 zx_add_test(tst_applistmodel tst_applistmodel.cpp mockdaemon.h mockdaemon.cpp)
 
+# A stand-in daemon for looking at the frontend without Waydroid, on a private
+# bus (docs/frontend.md). Not installed.
+qt_add_executable(zx-fake-daemon fakedaemon.cpp mockdaemon.h mockdaemon.cpp)
+target_link_libraries(zx-fake-daemon PRIVATE zxplayer_core)
+
 # The views, with plain inputs instead of the daemon (qml/tst_*.qml).
 find_package(Qt6 REQUIRED COMPONENTS QuickTest)
 qt_add_executable(tst_qml tst_qml.cpp)
