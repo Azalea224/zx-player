@@ -194,9 +194,26 @@ frontend/
 ```fish
 cd frontend
 cmake -B build -G Ninja; and cmake --build build; and ctest --test-dir build --output-on-failure
+cmake --build build --target all_qmllint      # prints nothing when clean
+clang-format --dry-run -Werror src/*.{h,cpp} tests/*.{h,cpp}
+for f in qml/*.qml tests/qml/*.qml; qmlformat $f | diff -q $f - >/dev/null; or echo "not formatted: $f"; end
+
 ./build/zx-player
 QT_QPA_PLATFORM=offscreen ./build/zx-player   # no window, e.g. for a smoke test
+# A screenshot without a window on the screen: a headless cage compositor.
+env WLR_BACKENDS=headless WLR_RENDERER=pixman cage -- sh -c 'QT_QUICK_BACKEND=software ./build/zx-player & sleep 4; grim shot.png; kill $!'
+# The same without a daemon: on the tests' private bus.
+dbus-run-session --config-file=tests/session.conf -- ./build/zx-player
 ```
+
+Verify each commit from a clean export (`git archive`) with a build
+directory of its own, as for the daemon (CLAUDE.md).
+
+Format with `clang-format -i` and `qmlformat -i`. Two quirks of `qmlformat`
+(Qt 6.12): it moves comments out of JS arrays, and an object literal
+returned from an `if` without braces takes it two passes to settle, in an
+odd indentation. Avoid both, e.g. with a table of objects looked up by key
+(`Main.qml`).
 
 ## Tests
 
@@ -205,7 +222,10 @@ QT_QPA_PLATFORM=offscreen ./build/zx-player   # no window, e.g. for a smoke test
   and delays) on its own connection to a private session bus. CTest runs
   each test under `dbus-run-session`, so tests never touch the real session
   bus. `DaemonClient` and `AppListModel` are tested through it, the way the
-  daemon's app operations are tested through `Fake`.
+  daemon's app operations are tested through `Fake`. The bus has no
+  service directories (`tests/session.conf`), so nothing on it can
+  D-Bus-activate the real daemon, and the tests refuse to run on a bus
+  where the daemon's name is taken or activatable.
 * **QML** with Qt Quick Test, the views fed by a fake client.
 * **By hand** against the real daemon, as for the daemon (STATUS.md).
 
@@ -214,7 +234,8 @@ QT_QPA_PLATFORM=offscreen ./build/zx-player   # no window, e.g. for a smoke test
 Small commits, each building and passing its tests from a clean export.
 
 1. **F1:** the CMake skeleton, `DaemonClient` with its tests, and a window
-   with the header, the notices and Start/Stop.
+   with the header, the notices and Start/Stop. Done (`0912af6`,
+   `8349674`).
 2. **F2:** `AppListModel` and the grid, with launching.
 3. **F3:** installs: the queue, the file dialog, drag and drop.
 4. **F4:** uninstalls.
