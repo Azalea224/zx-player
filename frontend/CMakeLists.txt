@@ -49,12 +49,16 @@ qt_add_qml_module(zx-player
 )
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 zxplayer_coreplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
+# The icon, also inside the binary as the window's icon (src/main.cpp).
+qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)
 
 # Where any packaging installs it (`cmake --install`). The desktop file is
 # named after the Wayland app id (src/main.cpp).
 install(TARGETS zx-player RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/io.github.Azalea224.ZxPlayer.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/io.github.Azalea224.ZxPlayer.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
 option(BUILD_TESTING "Build the tests" ON)
 if(BUILD_TESTING)

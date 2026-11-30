@@ -25,6 +25,11 @@ if(DESKTOP_FILE_VALIDATE)
     add_test(NAME desktop_file
         COMMAND ${DESKTOP_FILE_VALIDATE} ${PROJECT_SOURCE_DIR}/data/io.github.Azalea224.ZxPlayer.desktop)
 endif()
+find_program(XMLLINT xmllint)
+if(XMLLINT)
+    add_test(NAME icon_file
+        COMMAND ${XMLLINT} --noout ${PROJECT_SOURCE_DIR}/data/io.github.Azalea224.ZxPlayer.svg)
+endif()
 
 # The window end to end against the real daemon and Android (e2e/). It boots
 # Android and changes its apps, so it runs by hand only, with ZX_E2E=1

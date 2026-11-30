@@ -215,7 +215,7 @@ frontend/
   src/      main.cpp, api.h, daemonclient.*, dbusvalue.*, applistmodel.*, changequeue.*
   qml/      Main.qml, StatusHeader.qml, Notice.qml, Banner.qml, AppGrid.qml,
             AppTile.qml, ChangesPanel.qml
-  data/     io.github.Azalea224.ZxPlayer.desktop (the app icon comes with F5)
+  data/     io.github.Azalea224.ZxPlayer.desktop and .svg (the app icon)
   tests/    tst_daemonclient.cpp, tst_applistmodel.cpp, tst_changequeue.cpp,
             mockdaemon.*, session.conf, fakedaemon.cpp (zx-fake-daemon),
             tst_qml.cpp with qml/, tst_e2e.cpp with e2e/
@@ -268,8 +268,9 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   can D-Bus-activate the real daemon, and the tests refuse to run on a bus
   where the daemon's name is taken or activatable.
 * **QML** with Qt Quick Test, the views fed by plain inputs.
-* **The desktop entry** with `desktop-file-validate`, where it is
-  installed (`desktop_file` in ctest).
+* **The desktop entry and the icon** with `desktop-file-validate` and
+  `xmllint`, where they are installed (`desktop_file` and `icon_file` in
+  ctest).
 * **End to end, on hardware:** `tst_e2e` creates the real window offscreen
   and drives it with simulated clicks against the real daemon on the session
   bus: Start, launching Calculator, uninstalling an app twice through

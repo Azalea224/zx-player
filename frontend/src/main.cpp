@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QtQml/QQmlExtensionPlugin>
 
@@ -11,6 +12,10 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("zx-player"));
     // The Wayland app id, and the name of the desktop file (docs/frontend.md).
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.Azalea224.ZxPlayer"));
+    // Compositors on Wayland mostly take the icon from the desktop file; this
+    // one is for the others, and for runs from the build directory.
+    QGuiApplication::setWindowIcon(
+            QIcon(QStringLiteral(":/icons/io.github.Azalea224.ZxPlayer.svg")));
 
     QQmlApplicationEngine engine;
     QObject::connect(
