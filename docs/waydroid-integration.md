@@ -586,7 +586,11 @@ different `XDG_DATA_HOME`.
       App info closes itself once the package is gone and stays after a
       Cancel. With another app open beneath it, its window then stays behind
       showing App info's last frame (the rule above, as for any app opened
-      over another).
+      over another), also after an OK, where App info closed itself. These
+      windows pile up, one per `RemoveApp`, and `waydroid.open_windows`
+      counts them, so Android doesn't suspend and our calls don't freeze it
+      again (§6.5) until the user closes them or the launcher comes on top
+      (2026-11-30, §7).
     * **The host can see whether the dialog is up**, without asking Android:
       the process hosting it has `/proc/<pid>/oom_score_adj` `0` (Android's
       foreground app) while the dialog is the top activity, and is back to a
@@ -782,3 +786,34 @@ watch` and `inotifywait` throughout. Single-window mode, home
 * A `Waydroid` window flashes up once when a session starts: the hwcomposer
   opens one to learn the display size and drops it at once while
   `waydroid.background_start` is on (`hwcomposer.cpp:785-791`).
+
+### RemoveApp through the daemon (2026-11-30, same machine)
+
+The dev build of `zx-playerd` (`84028e4`) in place of the installed one,
+`zxctl remove` in the background, `zxctl watch` throughout, adb to answer the
+dialog (`uiautomator dump`, `input tap` on `android:id/button1` or
+`button2`) and to read `waydroid.open_windows`, `hyprctl clients` for the
+Wayland windows. The app to remove: the F-Droid client, reinstalled with
+`zxctl install` from a copy of its APK after each removal. Times are from
+the tap.
+
+| Check | Result |
+|---|---|
+| Unknown package (`com.example.nope`) | ✅ `InvalidArgument` "is not installed" in 0.09 s, no window |
+| Cancel, awake, no app open | ✅ Dialog up 2.1 s after the call. `Cancelled` 5.9 s after the tap. App info still open (`open_windows` `1`) |
+| OK, awake, no app open | ✅ `removed` 0.34 s after the tap. App info and its window gone (`open_windows` `0`), one `AppsChanged`, state left `running` (it hadn't woken Android) |
+| Reinstall after each removal | ✅ `installed org.fdroid.fdroid` in 1.3 s, one `AppsChanged`; from `frozen` it froze again |
+| Cancel from `frozen` | ✅ Unfroze, `Cancelled` 5.9 s after the tap. Not frozen again: App info's window was open (`open_windows` `1`), as designed (§6.5) |
+| OK from `frozen` | ✅ Unfroze, `removed` 0.47 s after the tap, `AppsChanged`, then **frozen again** 0.08 s later. (The `running` 3 s later was our own `zxctl apps` check: `waydroid app list` thaws and freezes again, §3) |
+| Calculator open (`zxctl launch`), Cancel | ✅ `Cancelled`. A second window for Settings (App info), `open_windows` `2` |
+| Calculator open, BACK on App info, then OK | ✅ `removed` 0.3 s after the tap, Calculator on top again. But **both** Settings windows stayed, showing stale frames of App info, while Android had no Settings task left: `open_windows` `3`, state `running`. HOME closed all of them |
+
+No warnings or errors in the daemon's log. Afterwards the session was
+stopped, the installed daemon restarted and the idle inhibitor turned off.
+
+**Findings:**
+* `RemoveApp` works end to end on Android 13: Ok, `Cancelled` and
+  `InvalidArgument`, unfreezing and freezing again as specified.
+* With another app open, each `RemoveApp` leaves a stale Settings window,
+  after an OK as well as after a Cancel. They pile up and keep Android awake
+  (§6.15).
