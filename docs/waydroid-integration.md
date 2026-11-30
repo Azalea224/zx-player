@@ -451,9 +451,16 @@ different `XDG_DATA_HOME`.
     never while frozen (§3: `prop get` would thaw it). The classification is
     in `daemon/src/waydroid/gpu.rs` and in `docs/api.md` (`GetStatus`).
 
-11. **App list fallback (later):** when the session is down, list apps from
-    the `.desktop` files (launcher apps only, last-known state) and flag them
-    as `cached`.
+11. **App list from the launcher entries (F6, decided 2026-11-30):** while
+    Android is frozen or the session is down, list the apps from the
+    `.desktop` files (§5: launcher apps only, last-known state) and flag
+    them as `cached`, so listing never thaws Android and the frontend can
+    show apps while Android is off. An entry gives the package (in its file
+    name), `Name` and `Icon`. The `NoDisplay` ones count too: the frontend
+    shows the stock apps. To design: which `xdg_data_home` to read with no
+    session (there is no `GetSession` dict then), what `ListApps` answers
+    then (today `NotRunning`), and how to list every package while frozen
+    (the entries hold launcher apps only).
 
 12. **Redroid fit:** Redroid has no Wayland session, no D-Bus and no
     freeze-by-session. It is driven through docker/podman + adb. The `Backend`

@@ -1,7 +1,9 @@
 # zx-player frontend design (v1)
 
-Status: **proposed (2026-11-30)**, not yet approved. It builds on the D-Bus
-API in [`api.md`](api.md), the only thing the frontend talks to.
+Status: **proposed (2026-11-30)**, not yet approved as a whole. Its open
+questions were answered on 2026-11-30 (Resolved questions, at the end). It
+builds on the D-Bus API in [`api.md`](api.md), the only thing the frontend
+talks to.
 
 ## What it is
 
@@ -20,7 +22,8 @@ icon file, whose path `ListApps` returns.
 
 | | |
 |---|---|
-| Toolkit | Qt 6 (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus |
+| Toolkit | Qt 6.8 or later, the LTS (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus |
+| Look | Qt Quick Controls' default style, Fusion on Linux, with the desktop's palette: no style of our own |
 | Languages | C++20 for everything that talks to the daemon or holds state, QML for the views |
 | Build | CMake (`qt_standard_project_setup`, `qt_add_qml_module`) with Ninja |
 | Tests | Qt Test and Qt Quick Test, run by CTest under `dbus-run-session` |
@@ -58,8 +61,9 @@ One instance, a singleton in QML.
   `ListApps`, `LaunchApp`, `InstallApk` and `RemoveApp`.
 * **Properties.** `GetAll` once the daemon is there, then
   `org.freedesktop.DBus.Properties.PropertiesChanged` keeps `state`,
-  `ready`, `capabilities`, `lastError` and `backend` current. QtDBus doesn't
-  do that by itself. An invalidated property is fetched again with `Get`.
+  `ready`, `capabilities`, `lastError` and `backend` current, and `gpu` from
+  F5. QtDBus doesn't do that by itself. An invalidated property is fetched
+  again with `Get`.
 * **The daemon coming and going.** A `QDBusServiceWatcher` follows the bus
   name. When the daemon appears (first start, restart, `./install.fish`),
   the client fetches everything again and the app list refreshes. While it
@@ -100,12 +104,14 @@ with `QCollator`. A filter (`showAll`) shows launcher apps only
   rows are inserted, removed or changed, never reset. The grid keeps its
   scroll position and focus.
 * **Never needlessly:** `ListApps` on a frozen container thaws Android
-  (api.md), so `running ↔ frozen` changes don't refresh the list.
+  (api.md), so `running ↔ frozen` changes don't refresh the list. Opening
+  the window while Android is frozen still lists once, which thaws it
+  briefly, until F6 lists from the launcher entries.
 * **Icons:** an update can change an icon while its path stays, and `Image`
   caches by URL. So the URL carries the file's modification time as a query
   (`?v=`), which changes when the file does.
 * While Android isn't up (`stopped`, `starting`, …), the last list stays,
-  dimmed. `ListApps` would only answer `NotRunning`.
+  dimmed. `ListApps` would only answer `NotRunning` (until F6).
 
 ### ChangeQueue
 
@@ -153,7 +159,8 @@ the header then says "booting" until `Ready`.
   Uninstall, when Android is up and `remove` is in `Capabilities`.
 * An app just installed is scrolled to and shown for a moment once the list
   has it.
-* While Android isn't up, a click does nothing (open questions).
+* While Android isn't up, a click does nothing. From F6 it starts Android,
+  then launches the app.
 
 ### Install
 
@@ -177,8 +184,9 @@ the header then says "booting" until `Ready`.
 
 ### Other notices
 
-* GPU: `gpu` of `software` or `mixed` gets a warning that apps render on the
-  CPU (api.md). `gpu` is only in `GetStatus` today (open questions).
+* GPU (F5): a `Gpu` of `software` or `mixed` gets a warning that apps
+  render on the CPU (api.md). The daemon gets a `Gpu` property for it; today
+  `gpu` is only in `GetStatus`.
 * Errors from calls are banners that close themselves, except the ones that
   need the user (the daemon gone, Waydroid not set up).
 
@@ -186,7 +194,8 @@ the header then says "booting" until `Ready`.
 
 * Closing the window quits the frontend only. The daemon and Android keep
   running, and the next start shows them as they are.
-* Opening the window doesn't start Android (open questions).
+* Opening the window doesn't start Android. A setting for it may come
+  later.
 * One instance only (a second launch raises the first): later.
 
 ## Layout
@@ -245,9 +254,9 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   and delays) on its own connection to a private session bus. CTest runs
   each test under `dbus-run-session`, so tests never touch the real session
   bus. `DaemonClient`, `AppListModel` and `ChangeQueue` are tested through
-  it, the way the daemon's app operations are tested through `Fake`. The bus has no
-  service directories (`tests/session.conf`), so nothing on it can
-  D-Bus-activate the real daemon, and the tests refuse to run on a bus
+  it, the way the daemon's app operations are tested through `Fake`. The
+  bus has no service directories (`tests/session.conf`), so nothing on it
+  can D-Bus-activate the real daemon, and the tests refuse to run on a bus
   where the daemon's name is taken or activatable.
 * **QML** with Qt Quick Test, the views fed by plain inputs.
 * **The desktop entry** with `desktop-file-validate`, where it is
@@ -274,10 +283,15 @@ Small commits, each building and passing its tests from a clean export.
 3. **F3:** installs: the queue, the file dialog, drag and drop. Done
    (`ec93aa9`, `73037fe`).
 4. **F4:** uninstalls. Done (`2fc0eb1`).
-5. **F5:** polish: the GPU warning, error texts, the app icon, and
-   installing the frontend (`install.fish`). Waits for answers to open
-   questions 1 and 8. The desktop entry is done, with `cmake --install`
-   rules for it and the binary (`cb35309`).
+5. **F5:** polish: the daemon's `Gpu` property and the GPU warning, error
+   texts, the app icon, `install.fish` installing the frontend into
+   `~/.local` (and `--uninstall` removing it), and CMake's minimum Qt raised
+   from 6.5 to 6.8. The desktop entry is done, with `cmake --install` rules
+   for it and the binary (`cb35309`).
+6. **F6:** apps while Android is off. The daemon lists the apps from their
+   launcher entries while Android is frozen or off, so listing never thaws
+   it (integration doc §6.11: an API change, to be designed first), and a
+   click on a tile starts Android, then launches the app.
 
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,
@@ -291,23 +305,17 @@ the dialog inside Calculator's window) and then OK (the tile gone), F-Droid
 came back from its APK and was shown, and Stop. Not covered on hardware:
 the file dialog and drag and drop, which feed the same queue.
 
-## Open questions
+## Resolved questions
 
-1. **GPU info as a property.** api.md tells GUIs to use properties, but
-   `gpu` is only in `GetStatus`, filled in shortly after `Ready`. Proposal:
-   a `Gpu` property with `PropertiesChanged` (an API addition).
-2. **Listing wakes Android.** Every `ListApps` on a frozen container thaws
-   it for the CLI call, e.g. each time the frontend starts. The planned
-   cached list from the launcher entries (integration doc §6.11) would
-   avoid that.
-3. **Auto-start.** Should opening the frontend start Android, as BlueStacks
-   does? Proposal: no, with a setting later.
-4. **Apps shown.** Proposal: launcher apps by default, every package behind
-   a toggle.
-5. **Look.** Proposal: Qt Quick Controls' Material style, following the
-   system's light or dark mode, which suits Android apps.
-6. **Launching while Android is off.** Proposal, for later: a click on a
-   tile starts Android, then launches the app.
-7. **Minimum Qt version.** Proposal: 6.5. Ubuntu 24.04 has 6.4.
-8. **Packaging.** Proposal: `install.fish` builds and installs the frontend
-   too, into `~/.local`.
+Answered by the maintainer on 2026-11-30.
+
+| Question | Decision |
+|---|---|
+| GPU info for the warning (`gpu` is only in `GetStatus`, filled in shortly after `Ready`) | A `Gpu` property with `PropertiesChanged`, an API addition (F5) |
+| Listing wakes Android (each `ListApps` on a frozen container thaws it for the CLI call) | Accepted until F6, which lists from the launcher entries |
+| Auto-start, as BlueStacks does | No: opening the window doesn't start Android. A setting may come later |
+| Apps shown | Launcher apps by default, including the stock apps Waydroid hides from the desktop's app menu (Settings, Calculator, …); every package behind the "All packages" switch. As built |
+| Look | Qt's default style, Fusion, with the desktop's palette, instead of the proposed Material |
+| Launching while Android is off | A click starts Android, then launches the app (F6, with the list from the launcher entries) |
+| Minimum Qt version | 6.8, the LTS, instead of the proposed 6.5, which leaves out Debian 12 and Ubuntu 24.04 (Qt 6.4) all the same |
+| Packaging | `install.fish` builds and installs the frontend too, into `~/.local` (F5) |

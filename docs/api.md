@@ -230,3 +230,4 @@ started, until interrupted.
 | `InstallApk` result | The installed package's name (approved 2026-11-28) |
 | `RemoveApp` on Android 12+ | Android's uninstall dialog over App info; the call waits for the answer, with a new `Cancelled` error (approved 2026-11-29). Inside the open app window instead when there is one, since App info's window outlived App info over an open app (2026-11-30) |
 | Session process | systemd transient user unit `zx-waydroid-session.service`, logs in the journal |
+| GPU info for GUIs | A read-only `Gpu` property (`s`: `GetStatus`'s `gpu`, empty until known) with `PropertiesChanged` (approved 2026-11-30, to be built in the frontend's F5) |
