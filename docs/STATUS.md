@@ -19,11 +19,13 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 - `install.fish [--uninstall]`: user install (cargo install into `~/.cargo`,
   user unit, D-Bus activation file).
 - `frontend/`: the Qt 6 app `zx-player`, built on the **proposed, not yet
-  approved** design in `docs/frontend.md`. F1 is done: `src/daemonclient.*`
-  (the D-Bus client: properties, AppsChanged, asynchronous calls with
-  per-method timeouts), `qml/` (the window: status header, notices, banners,
-  Start/Stop), and `tests/` (Qt Test against a mock daemon on a private bus,
-  Qt Quick Test for the views).
+  approved** design in `docs/frontend.md`. F1 and F2 are done:
+  `src/daemonclient.*` (the D-Bus client: properties, AppsChanged,
+  asynchronous calls with per-method timeouts), `src/applistmodel.*` (the
+  app list), `qml/` (the window: status header, notices, banners,
+  Start/Stop, the app grid), and `tests/` (Qt Test against a mock daemon on
+  a private bus, Qt Quick Test for the views, and `zx-fake-daemon` to run
+  the frontend without Waydroid).
 - Build/test commands: the daemon's in `CLAUDE.md`, the frontend's in
   `docs/frontend.md`. Unit tests use fakes, except that the
   AppsChanged watcher's use real inotify on temp dirs and the CLI runner's run
@@ -51,7 +53,7 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
 | `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
-| Frontend F1 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop | `2b51ca9` (design), `0912af6` `8349674` `7a229a4`. Headless against the real daemon 2026-11-30: reads its state without errors, and shows the no-daemon notice on a private bus. **Start/Stop from the window not tried on hardware** |
+| Frontend F1 and F2 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`. Headless in `cage` against the installed daemon 2026-11-30 while `zxctl` started and stopped Android: booting, then the 15 launcher apps with names and icons, then off over the same list, dimmed (`docs/frontend.md`). **Not tried on hardware: the window's Start/Stop buttons, and launching (needs a daemon with LaunchApp: the installed one predates it)** |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -177,12 +179,14 @@ property, the cached app list, auto-start, which apps to show, the look,
 launching while Android is off, the minimum Qt version, packaging. F1 was
 built on it so that there is something to look at, and is easy to change.
 
-**Next: F2**, the app list: `AppListModel` (refreshed when `Ready` turns
-true, on `AppsChanged` and when the daemon reappears, coalesced, diffed by
-package, sorted, launcher apps by default) and the grid, with launching.
-`MockDaemon` needs `ListApps` and `LaunchApp` for its tests. Then F3
-(installs), F4 (uninstalls) and F5 (polish). Start/Stop from the window
-still needs a hardware check: it boots Android, so get the maintainer's go.
+**Next: F3**, installs: `ChangeQueue` (installs and removals one at a
+time, in order, with their states, as a model), an "Install APK…" button
+with a `FileDialog`, and `.apk` files dropped on the window, each a row
+until done, then the new app's tile highlighted or the daemon's message.
+`MockDaemon` needs `InstallApk` for its tests. Then F4 (uninstalls) and F5
+(polish). The window's own Start/Stop and launching still need a hardware
+check with an updated daemon (`./install.fish`, the maintainer's call): it
+boots Android and opens app windows, so get the maintainer's go.
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
@@ -190,7 +194,8 @@ timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
 `AppsChanged`, hide features missing from `Capabilities`, don't ask before
 `RemoveApp` (Android's dialog does, maybe in the open app's window: point the
 user to it) and take `Cancelled` as a normal answer, and warn on
-`gpu=software`. F1 covers the timeouts and `frozen`.
+`gpu=software`. F1 and F2 cover the timeouts, `frozen`, `AppsChanged` and
+launching only while Android is up.
 
 ## Known limits
 
