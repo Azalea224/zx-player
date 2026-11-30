@@ -366,8 +366,9 @@ different `XDG_DATA_HOME`.
      count counts as open). They also skip it when the container isn't
      `running` any more. A failed `ContainerManager.Freeze` is only logged.
      `LaunchApp` never freezes again, since it opens a window. `RemoveApp`
-     opens App info (§6.15), so in practice it freezes again only after a
-     removal, which closes App info, or when no dialog came up.
+     opens App info when no window is open, as is the case when it woke
+     Android (§6.15), so in practice it freezes again only after a removal,
+     which closes App info.
    * **Limits.** An app launched outside zx-player (from a launcher entry) in
      the moment between the property read and the freeze is frozen with
      Android. A failed `LaunchApp` still leaves Android awake.
@@ -584,13 +585,14 @@ different `XDG_DATA_HOME`.
       `waydroid app intent android.settings.APPLICATION_DETAILS_SETTINGS
       package:<pkg>` just before (its own window, `waydroid.com.android.settings`).
       App info closes itself once the package is gone and stays after a
-      Cancel. With another app open beneath it, its window then stays behind
-      showing App info's last frame (the rule above, as for any app opened
-      over another), also after an OK, where App info closed itself. These
-      windows pile up, one per `RemoveApp`, and `waydroid.open_windows`
-      counts them, so Android doesn't suspend and our calls don't freeze it
-      again (§6.5) until the user closes them or the launcher comes on top
-      (2026-11-30, §7).
+      Cancel. Over another app, its window stays behind once App info has
+      closed, showing App info's last frame (the rule above, as for any app
+      opened over another): after an OK, where App info closed itself, and
+      after BACK following a Cancel. One more window per removal, until the
+      launcher comes on top or the user closes them (2026-11-30, §7).
+      `waydroid.open_windows` counts them, but they never keep Android awake
+      on their own: once no app is left on top, the launcher is, and that
+      closes them.
     * **The host can see whether the dialog is up**, without asking Android:
       the process hosting it has `/proc/<pid>/oom_score_adj` `0` (Android's
       foreground app) while the dialog is the top activity, and is back to a
@@ -600,25 +602,33 @@ different `XDG_DATA_HOME`.
       This relies on Android's OOM-adjustment policy, and on `/proc` showing
       other users' processes (no `hidepid`).
     * **So `RemoveApp`** (approved 2026-11-29; `daemon/src/waydroid/apps.rs`,
-      `procs.rs`) opens App info, waits 1.5 s so that Settings' second start
-      of it (two-pane layout) can't cover the dialog and close it, then asks
-      for the dialog, and **waits for the user's answer**. It looks at the
+      `procs.rs`) first reads `waydroid.open_windows` (`waydroid prop get`;
+      Android is awake by then). With an app window open, it asks for the
+      dialog alone, which shows inside that window and leaves no window behind
+      (since 2026-11-30). Otherwise, also when the count is unknown, it opens
+      App info, waits 1.5 s so that Settings' second start of it (two-pane
+      layout) can't cover the dialog and close it, then asks for the dialog.
+      Either way it then **waits for the user's answer**. It looks at the
       installer's process every 0.5 s: the dialog must come up within 10 s
-      (`Failed` otherwise), and be answered within 5 min (`Timeout`
-      otherwise, with the dialog left up). Once it has closed, the removal
-      must show within 5 s (§6.13: deleted launcher entry, or gone from `app
-      list`), otherwise `Cancelled`. Where no installer process can be seen at
-      all, only a removal ends the wait, so a Cancel ends in `Timeout`.
-      `remove` is back in `Capabilities`.
-    * **Limits.** App info stays open after a Cancel, and with another app
-      open its window can stay behind (above). `Cancelled` also covers an OK
-      that leaves the package installed: Android can't remove a system app,
-      and for an updated one it only removes the updates. Closing App info's
-      window while the dialog is up would leave the dialog without a window
-      (the launcher is beneath it again; by the rules above, not tested), so
-      the call would end in `Timeout`. Anything else that makes the installer
-      Android's foreground app (its install UI) counts as the dialog. In
-      multi-window mode the dialog would get a window of its own (untested).
+      (`Failed` otherwise), and be answered within 5 min (`Timeout` otherwise,
+      with the dialog left up). Once it has closed, the removal must show
+      within 5 s (§6.13: deleted launcher entry, or gone from `app list`),
+      otherwise `Cancelled`. Where no installer process can be seen at all,
+      only a removal ends the wait, so a Cancel ends in `Timeout`. `remove` is
+      back in `Capabilities`.
+    * **Limits.** App info stays open after a Cancel. With an app window open,
+      the dialog appears in that window wherever it is, e.g. on another
+      workspace, out of the user's sight. Removing the very app the dialog
+      shows over, while another app is open beneath it, leaves the removed
+      app's window behind (by the rules above, not tested). `Cancelled` also
+      covers an OK that leaves the package installed: Android can't remove a
+      system app, and for an updated one it only removes the updates. Closing
+      the window the dialog is in while it is up (or just before) would leave
+      the dialog without a window (the launcher is beneath it again; by the
+      rules above, not tested), so the call would end in `Timeout`. Anything
+      else that makes the installer Android's foreground app (its install UI)
+      counts as the dialog. In multi-window mode the dialog would get a window
+      of its own (untested).
 
 ---
 
@@ -814,6 +824,8 @@ stopped, the installed daemon restarted and the idle inhibitor turned off.
 **Findings:**
 * `RemoveApp` works end to end on Android 13: Ok, `Cancelled` and
   `InvalidArgument`, unfreezing and freezing again as specified.
-* With another app open, each `RemoveApp` leaves a stale Settings window,
-  after an OK as well as after a Cancel. They pile up and keep Android awake
-  (§6.15).
+* With another app open, each `RemoveApp` left a stale Settings window,
+  after an OK as well as after BACK following a Cancel. They pile up
+  (§6.15). `waydroid.open_windows` counts them, but here Calculator kept
+  Android awake anyway, and HOME closed them. Hence `ca43d9a`: with an app
+  window open, the dialog shows inside it, without App info.
