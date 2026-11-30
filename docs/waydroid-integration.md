@@ -886,3 +886,15 @@ restarted and the idle inhibitor turned off.
   window named after the package installer stayed too. Presumably the
   installer's task was the bottom-most one for a moment while Android tore
   the app down (not checked).
+
+### Apps while Android is off (2026-11-30, same machine)
+
+The daemon and frontend installed by `./install.fish` from `366a902`, with
+`ListCachedApps` (§6.11), `zxctl watch` throughout, and `tst_e2e` driving
+the window (frontend.md, Tests).
+
+| Check | Result |
+|---|---|
+| `zxctl apps --cached` with Android off | ✅ The 15 launcher apps from their entries under `~/.local/share` (no session: the daemon's `XDG_DATA_HOME` default). `zxctl apps` answers `NotRunning` |
+| The installed window, opened while Android was off | ✅ "Android is off" over the 15 apps, at once. No session was started |
+| A click on Calculator while Android was off (`tst_e2e`) | ✅ `starting` 0.03 s after the Stop before it ended, `running` 0.95 s later, `Ready` 9.3 s after that, and "launching com.android.calculator2" in the daemon's log 9 ms after Ready. The test stopped Android 0.2 s later |

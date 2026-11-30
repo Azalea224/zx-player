@@ -326,7 +326,7 @@ Small commits, each building and passing its tests from a clean export.
    launcher entries, so listing never thaws Android and works while it is
    off, and a click on a tile starts Android, then launches the app
    ("F6: apps while Android is off", below). Done (`9b88703`, `83029df`,
-   `3ca141c`, `420ae6d`), not yet on hardware.
+   `3ca141c`, `420ae6d`), installed and checked on hardware (below).
 
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,
@@ -347,6 +347,14 @@ header's warning showed, and `Gpu` went back to `""` on Stop. The installed
 `zx-player`, headless in `cage` while Android ran, showed "Android is
 running", "Software rendering" and the 15 launcher apps.
 
+After F6, on 2026-11-30, `./install.fish` again, from `366a902`. The
+installed `zx-player`, opened headless while Android was off, showed the
+15 apps from their launcher entries and started no session. `tst_e2e`
+passed against the installed daemon, 11 of 11 in 47 s: after Stop, a
+click on Calculator started Android, it was ready 9.3 s later, and the
+daemon asked Android to launch Calculator 9 ms after Ready. The test
+stopped Android 0.2 s later, so whether that window showed wasn't seen.
+
 ## F6: apps while Android is off
 
 Status: **approved (2026-11-30)** as proposed: a new method rather than a
@@ -354,8 +362,10 @@ change to `ListApps`, the daemon's `XDG_DATA_HOME` while there is no
 session, and the entries as the grid's source in every state. Built on
 2026-11-30 (Milestones), and checked with unit tests and with the dev
 daemon on a private bus while Android was off: `zxctl apps --cached` and
-the window, headless, listed the 15 launcher apps. Not yet on hardware:
-the installed daemon predates `ListCachedApps`.
+the window, headless, listed the 15 launcher apps. On hardware after
+`./install.fish` (Milestones): the installed window, opened while
+Android was off, showed the apps at once and started nothing, and
+`tst_e2e` opened Calculator with Android off.
 
 Before F6 the grid stayed empty until Android had booted with the window
 open, listing a frozen Android thawed it, and a tile did nothing while
