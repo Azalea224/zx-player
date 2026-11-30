@@ -25,9 +25,10 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   app list), `src/changequeue.*` (installs and removals, one at a time),
   `qml/` (the window: status header, notices, banners, Start/Stop, the app
   grid with launching and a tile menu to uninstall, installing from a file
-  dialog or by drag and drop, the changes panel), and `tests/` (Qt Test
-  against a mock daemon on a private bus, Qt Quick Test for the views, and
-  `zx-fake-daemon` to run the frontend without Waydroid).
+  dialog or by drag and drop, the changes panel), `data/` (the desktop
+  entry), and `tests/` (Qt Test against a mock daemon on a private bus, Qt
+  Quick Test for the views, `zx-fake-daemon` to run the frontend without
+  Waydroid, and `tst_e2e`, the window end to end on hardware, by hand).
 - Build/test commands: the daemon's in `CLAUDE.md`, the frontend's in
   `docs/frontend.md`. Unit tests use fakes, except that the
   AppsChanged watcher's use real inotify on temp dirs and the CLI runner's run
@@ -55,7 +56,7 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
 | `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
-| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`. Headless in `cage` against the installed daemon 2026-11-30 while `zxctl` started and stopped Android: booting, then the 15 launcher apps with names and icons, then off over the same list, dimmed (`docs/frontend.md`). **Not tried on hardware: the window's own buttons and menus (Start/Stop, launch, install, uninstall). Launching, installing and uninstalling need a daemon that has them: the installed one predates them** |
+| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, end-to-end test and desktop entry after them. `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop. **The installed daemon predates launching, installing and uninstalling** |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -182,15 +183,22 @@ launching while Android is off, the minimum Qt version, packaging. F1 was
 built on it so that there is something to look at, and is easy to change.
 
 **Next:** the maintainer's review of the design and of F1 to F4, and
-answers to the open questions. F5 (polish: the GPU warning, error texts,
-the desktop file and icon, installing the frontend) waits for the answers
-on the `Gpu` property and packaging. A hardware check of the window itself
-(its Start/Stop, launching, installing F-Droid from a copy of its APK,
-uninstalling with Cancel and OK) needs an updated daemon (`./install.fish`,
-the maintainer's call, or the dev daemon swapped in as for the RemoveApp
-runs) and opens Android windows, so get the maintainer's go. The window
-can run headless in `cage` and be screenshotted (`docs/frontend.md`), but
-headless it can't be clicked.
+answers to the open questions. F5 (the GPU warning, error texts, the app
+icon, installing the frontend) waits for the answers on the `Gpu` property
+and packaging; the desktop entry and `cmake --install` rules are done. To
+use the window for more than Start/Stop and the list, the installed daemon
+needs `./install.fish` (the maintainer's call).
+
+How the 2026-11-30 end-to-end run was driven: the dev daemon swapped in as
+for the RemoveApp runs, `tst_e2e` run with `ZX_E2E=1 ZX_E2E_APK=<copy of
+F-Droid's APK> QT_QPA_PLATFORM=offscreen`, and a script that waited for
+Ready, connected adb and answered the two uninstall dialogs (Cancel, then
+OK) with `uiautomator dump` and `input tap`. After Android stopped,
+`adb kill-server` hung: kill the adb server process if it does.
+
+**The idle inhibitor is on** since 2026-11-30, at the maintainer's request
+until they're back at the PC: `qs -c caelestia ipc call idleInhibitor
+disable` turns it off.
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
