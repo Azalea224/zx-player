@@ -91,8 +91,9 @@ One instance, a singleton in QML.
 
 A `QAbstractListModel` of the apps, with roles `packageName`, `name`,
 `iconUrl` (a `file://` URL, or empty), `launchable`, `categories` and `busy`
-(`""` or `opening`; removals show in the change queue). In QML, `package`
-would be a reserved word and `icon` is taken on buttons. Sorted by name
+(`""`, `starting` while the app waits for Android, or `opening`; removals
+show in the change queue). In QML, `package` would be a reserved word and
+`icon` is taken on buttons. Sorted by name
 with `QCollator`. A filter (`showAll`) shows launcher apps only
 (`launchable`), or every package.
 
@@ -153,9 +154,9 @@ them.
 | (no daemon) | | "zx-player service not available" | how to install it (`./install.fish`) | |
 | `unavailable` | | "Waydroid is not installed" | notice | |
 | `uninitialized` | | "Waydroid is not set up" | notice: `sudo waydroid init` | |
-| `stopped` | | "Android is off" | the apps from their launcher entries (with an older daemon the last list), dimmed, or a prompt to start | Start |
-| `starting` | | "Starting Android…" | dimmed | (busy) |
-| `running` | false | "Android is booting…" | dimmed | Stop |
+| `stopped` | | "Android is off" | the apps from their launcher entries (with an older daemon the last list), or a prompt to start. A click starts Android and opens the app | Start |
+| `starting` | | "Starting Android…" | the apps: a click opens the app once Android is ready | (busy) |
+| `running` | false | "Android is booting…" | the same | Stop |
 | `running` | true | "Android is running" | grid | Stop |
 | `frozen` | either | "Android is idle" | grid (launching wakes it) | Stop |
 | `stopping` | | "Stopping Android…" | dimmed | (busy) |
@@ -174,8 +175,12 @@ the header then says "booting" until `Ready`.
   Uninstall, when Android is up and `remove` is in `Capabilities`.
 * An app just installed is scrolled to and shown for a moment once the list
   has it.
-* While Android isn't up, a click does nothing. From F6 it starts Android,
-  then launches the app.
+* While Android is off, a click starts it, and the app opens once Android
+  is ready (the tile's `busy` is `starting` until then, at most 3 min).
+  While Android is starting or booting, the click just waits. Clicks on
+  other tiles meanwhile wait too, and open in the order clicked. A failed
+  `Start` ends the waits (its banner says why), and so does a Stop. While
+  Android is stopping, a click does nothing.
 
 ### Install
 

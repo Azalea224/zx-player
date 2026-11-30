@@ -6,7 +6,7 @@ import QtQuick.Controls
 GridView {
     id: grid
 
-    // Android is up, so tiles can open their app.
+    // Tiles can open their app: Android is up, or the app waits for it.
     property bool canLaunch: true
     // The keyboard moved through the grid since the last click: only then
     // does the current tile show it.

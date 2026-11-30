@@ -183,7 +183,9 @@ ApplicationWindow {
             Layout.margins: 8
             visible: window.showGrid
             model: apps
-            canLaunch: window.situation === "ready" && window.canLaunchApps
+            // While Android is off or coming up too: the app then waits for
+            // it, and a click starts it if it is off (F6).
+            canLaunch: window.canLaunchApps && ["ready", "stopped", "starting", "booting"].indexOf(window.situation) >= 0
             // Android's own dialog asks: no confirmation here (api.md).
             canRemove: window.situation === "ready" && window.canRemove
             onRemoveRequested: (packageName, name) => {

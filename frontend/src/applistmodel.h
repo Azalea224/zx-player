@@ -6,8 +6,11 @@
 #include <QList>
 #include <QPointer>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
+
+#include <chrono>
 
 #include "daemonclient.h"
 
@@ -46,8 +49,9 @@ public:
         IconRole,
         LaunchableRole,
         CategoriesRole,
-        /// What is being done to the app: "" or "opening". Removals show in
-        /// the change queue instead.
+        /// What is being done to the app: "", "starting" (it waits for
+        /// Android to be up, F6) or "opening". Removals show in the change
+        /// queue instead.
         BusyRole,
     };
     Q_ENUM(Role)
@@ -82,8 +86,13 @@ public:
 
     /// List the apps again.
     Q_INVOKABLE void refresh();
-    /// LaunchApp. The app is "opening" until the daemon answered.
+    /// LaunchApp. The app is "opening" until the daemon answered. While
+    /// Android is off or coming up, it is "starting" first: Android is
+    /// started if it is off, and once it is ready, the apps waiting launch
+    /// in the order asked (docs/frontend.md, "F6").
     Q_INVOKABLE void launch(const QString &package);
+    /// How long apps wait for Android to be ready before they give up.
+    void setLaunchWait(std::chrono::milliseconds wait) { m_waitTimer.setInterval(wait); }
     /// The app's name, or the package if it isn't listed.
     Q_INVOKABLE QString nameOf(const QString &package) const;
     /// The app's row, or -1 if it isn't shown.
@@ -119,6 +128,11 @@ private:
     void setBusy(const QString &package, const QString &busy);
     void setListing(bool listing);
     void setListError(const QString &error);
+    /// LaunchApp now, Android being up.
+    void launchNow(const QString &package);
+    /// Launch the apps waiting for Android, or give up on them.
+    void onWaitState();
+    void stopWaiting(const QString &error = { }, const QString &message = { });
 
     QPointer<DaemonClient> m_client;
     /// As listed.
@@ -135,4 +149,8 @@ private:
     bool m_listAgain = false;
     bool m_loaded = false;
     QString m_listError;
+    /// Apps to launch once Android is up, in the order asked.
+    QStringList m_waiting;
+    /// The limit on that wait.
+    QTimer m_waitTimer;
 };

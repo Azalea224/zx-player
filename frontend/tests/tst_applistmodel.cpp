@@ -377,6 +377,107 @@ private slots:
         QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
     }
 
+    void aClickWhileOffStartsAndroidThenLaunches()
+    {
+        MockDaemon daemon;
+        daemon.set(kCachedList);
+        daemon.setCachedApps(
+                { app(u"org.example.a"_s, u"alpha"_s), app(u"org.example.b"_s, u"bravo"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+
+        model.launch(u"org.example.a"_s);
+        QCOMPARE(busy(model, 0), u"starting"_s);
+        QTRY_COMPARE(daemon.callsOf(u"Start"_s), 1);
+        // Android coming up: another click waits too, without a second Start.
+        daemon.set({ { u"State"_s, u"running"_s } });
+        QTRY_COMPARE(client.state(), u"running"_s);
+        model.launch(u"org.example.b"_s);
+        QCOMPARE(busy(model, 1), u"starting"_s);
+        QCOMPARE(daemon.launched(), QStringList());
+
+        // Ready: both launch, in the order clicked.
+        daemon.set({ { u"Ready"_s, true } });
+        QTRY_COMPARE(daemon.launched(), (QStringList { u"org.example.a"_s, u"org.example.b"_s }));
+        QTRY_COMPARE(busy(model, 0), QString());
+        QTRY_COMPARE(busy(model, 1), QString());
+        QCOMPARE(daemon.callsOf(u"Start"_s), 1);
+    }
+
+    void aFailedStartEndsTheWait()
+    {
+        MockDaemon daemon;
+        daemon.script(u"Start"_s,
+                      { .error = api::errorPrefix() + u"Failed"_s,
+                        .message = u"Wayland socket /run/user/1000/wayland-1 does not exist"_s });
+        daemon.set(kCachedList);
+        daemon.setCachedApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+        QSignalSpy failed(&model, &AppListModel::failed);
+
+        model.launch(u"org.example.a"_s);
+        QCOMPARE(busy(model, 0), u"starting"_s);
+        QTRY_COMPARE(busy(model, 0), QString());
+        QCOMPARE(daemon.launched(), QStringList());
+        // The window's banner for Start says why: nothing more from the list.
+        QCOMPARE(failed.count(), 0);
+    }
+
+    void waitingForAndroidHasALimit()
+    {
+        using namespace std::chrono_literals;
+        MockDaemon daemon;
+        daemon.set(kCachedList);
+        daemon.setCachedApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setLaunchWait(100ms);
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+        QSignalSpy failed(&model, &AppListModel::failed);
+
+        model.launch(u"org.example.a"_s);
+        QCOMPARE(busy(model, 0), u"starting"_s);
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).value(0), u"LaunchApp"_s);
+        QCOMPARE(failed.at(0).value(1), u"org.example.a"_s);
+        QCOMPARE(failed.at(0).value(2), u"Timeout"_s);
+        QCOMPARE(busy(model, 0), QString());
+        QCOMPARE(daemon.launched(), QStringList());
+    }
+
+    void aClickWhileBootingWaitsAndStopEndsIt()
+    {
+        MockDaemon daemon;
+        daemon.set(kCachedList);
+        daemon.set({ { u"State"_s, u"running"_s } });
+        daemon.setCachedApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+        QSignalSpy failed(&model, &AppListModel::failed);
+
+        // Booting: no Start, just the wait.
+        model.launch(u"org.example.a"_s);
+        QCOMPARE(busy(model, 0), u"starting"_s);
+        // Someone stops Android meanwhile: no more reason to wait.
+        daemon.set({ { u"State"_s, u"stopping"_s } });
+        QTRY_COMPARE(busy(model, 0), QString());
+        QCOMPARE(daemon.callsOf(u"Start"_s), 0);
+        QCOMPARE(daemon.launched(), QStringList());
+        QCOMPARE(failed.count(), 0);
+    }
+
     void aFailedListingSaysWhy()
     {
         const QString why = u"`waydroid app list` timed out after 15s"_s;

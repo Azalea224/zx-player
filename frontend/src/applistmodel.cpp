@@ -22,6 +22,13 @@ AppListModel::AppListModel(QObject *parent)
 {
     m_collator.setNumericMode(true);
     m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+    // The first boot after `waydroid init` takes about a minute, and
+    // LaunchApp waits only 60 s for Ready: the wait for Android is ours.
+    using namespace std::chrono_literals;
+    m_waitTimer.setInterval(3min);
+    m_waitTimer.setSingleShot(true);
+    connect(&m_waitTimer, &QTimer::timeout, this,
+            [this] { stopWaiting(u"Timeout"_s, tr("Android didn't start within 3 minutes.")); });
 }
 
 int AppListModel::rowCount(const QModelIndex &parent) const
@@ -67,9 +74,18 @@ void AppListModel::setClient(DaemonClient *client)
         return;
     if (m_client)
         m_client->disconnect(this);
+    stopWaiting();
     m_client = client;
     m_method.clear();
     if (m_client) {
+        connect(m_client, &DaemonClient::availableChanged, this, &AppListModel::onWaitState);
+        connect(m_client, &DaemonClient::stateChanged, this, &AppListModel::onWaitState);
+        connect(m_client, &DaemonClient::readyChanged, this, &AppListModel::onWaitState);
+        // A failed Start says why in a banner of its own (Main.qml).
+        connect(m_client, &DaemonClient::failed, this, [this](const QString &method) {
+            if (method == "Start"_L1)
+                stopWaiting();
+        });
         connect(m_client, &DaemonClient::availableChanged, this, &AppListModel::onClientState);
         connect(m_client, &DaemonClient::stateChanged, this, &AppListModel::onClientState);
         connect(m_client, &DaemonClient::readyChanged, this, &AppListModel::onClientState);
@@ -134,8 +150,59 @@ void AppListModel::refresh()
 
 void AppListModel::launch(const QString &package)
 {
-    if (!m_client || !m_busy.value(package).isEmpty())
+    if (!m_client || !m_client->available() || !m_busy.value(package).isEmpty())
         return;
+    const QString state = m_client->state();
+    if (state == "frozen"_L1 || (state == "running"_L1 && m_client->ready())) {
+        launchNow(package);
+        return;
+    }
+    // Android is off or coming up: the app waits for it (F6).
+    if (state != "stopped"_L1 && state != "starting"_L1 && state != "running"_L1)
+        return;
+    setBusy(package, u"starting"_s);
+    m_waiting << package;
+    if (!m_waitTimer.isActive())
+        m_waitTimer.start();
+    if (state == "stopped"_L1 && !m_client->busy())
+        m_client->start();
+}
+
+void AppListModel::onWaitState()
+{
+    if (m_waiting.isEmpty())
+        return;
+    if (!m_client || !m_client->available()) {
+        stopWaiting();
+        return;
+    }
+    const QString state = m_client->state();
+    if (state == "frozen"_L1 || (state == "running"_L1 && m_client->ready())) {
+        m_waitTimer.stop();
+        const QStringList waiting = std::exchange(m_waiting, { });
+        for (const QString &package : waiting) {
+            setBusy(package, { });
+            launchNow(package);
+        }
+    } else if (state == "stopping"_L1 || state == "unavailable"_L1 || state == "uninitialized"_L1) {
+        // Stopped by someone, or Waydroid went: no more reason to wait.
+        stopWaiting();
+    }
+}
+
+void AppListModel::stopWaiting(const QString &error, const QString &message)
+{
+    m_waitTimer.stop();
+    const QStringList waiting = std::exchange(m_waiting, { });
+    for (const QString &package : waiting) {
+        setBusy(package, { });
+        if (!error.isEmpty())
+            emit failed(u"LaunchApp"_s, package, error, message);
+    }
+}
+
+void AppListModel::launchNow(const QString &package)
+{
     setBusy(package, u"opening"_s);
     const QPointer<AppListModel> self(this);
     m_client->call(
