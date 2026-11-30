@@ -452,16 +452,24 @@ different `XDG_DATA_HOME`.
     in `daemon/src/waydroid/gpu.rs` and in `docs/api.md` (`GetStatus`, and
     the `Gpu` property for GUIs).
 
-11. **App list from the launcher entries (F6, decided 2026-11-30):** while
-    Android is frozen or the session is down, list the apps from the
-    `.desktop` files (§5: launcher apps only, last-known state) and flag
-    them as `cached`, so listing never thaws Android and the frontend can
-    show apps while Android is off. An entry gives the package (in its file
-    name), `Name` and `Icon`. The `NoDisplay` ones count too: the frontend
-    shows the stock apps. To design: which `xdg_data_home` to read with no
-    session (there is no `GetSession` dict then), what `ListApps` answers
-    then (today `NotRunning`), and how to list every package while frozen
-    (the entries hold launcher apps only).
+11. **App list from the launcher entries (F6, proposed 2026-11-30 in
+    frontend.md, "F6").** The launcher entries (§5) outlive the session:
+    its user service only quits its loop on stop
+    (`user_manager.py:174-181`), and the next unlock deletes the stale ones
+    (`:148-150`). So they are the launcher apps as Waydroid last recorded
+    them, readable while Android is frozen or off without asking it. An
+    entry gives the package in its file name, Android's label (when it was
+    written) as `Name`, and `<waydroid_data>/icons/<package>.png` as `Icon`
+    (`:94-131`). Stock apps get `NoDisplay=true` (`:24-40,124-125`); the
+    frontend shows them all the same. With no session there is no
+    `GetSession` dict, but a session's paths follow from its
+    `XDG_DATA_HOME`: `xdg_data_home` is that or `~/.local/share`, and
+    `waydroid_data` is `<xdg_data_home>/waydroid/data`
+    (`config/__init__.py:63,71-72`). A session the daemon starts gets the
+    daemon's `XDG_DATA_HOME` (§6.3), so with no session the daemon's
+    environment names the entries of the Android it would start. The
+    proposal: a new method, `ListCachedApps`, reads them; `ListApps` stays
+    the authority on every package, launcher or not.
 
 12. **Redroid fit:** Redroid has no Wayland session, no D-Bus and no
     freeze-by-session. It is driven through docker/podman + adb. The `Backend`

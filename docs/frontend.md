@@ -308,9 +308,9 @@ Small commits, each building and passing its tests from a clean export.
    entry and `cmake --install` rules (`cb35309`). Done, installed and
    checked on hardware (below).
 6. **F6:** apps while Android is off. The daemon lists the apps from their
-   launcher entries while Android is frozen or off, so listing never thaws
-   it (integration doc §6.11: an API change, to be designed first), and a
-   click on a tile starts Android, then launches the app.
+   launcher entries, so listing never thaws Android and works while it is
+   off, and a click on a tile starts Android, then launches the app.
+   Proposed below ("F6: apps while Android is off").
 
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,
@@ -330,6 +330,78 @@ frontend for real, and `tst_e2e` passed against the installed daemon, 9 of
 header's warning showed, and `Gpu` went back to `""` on Stop. The installed
 `zx-player`, headless in `cage` while Android ran, showed "Android is
 running", "Software rendering" and the 15 launcher apps.
+
+## F6: apps while Android is off
+
+Status: **proposed (2026-11-30)**. Today the grid stays empty until Android
+has booted with the window open, listing a frozen Android thaws it, and a
+tile does nothing while Android is off. With F6 the window shows the
+launcher apps at once, in every state, without waking Android, and a click
+on a tile starts Android first when it is off (decided 2026-11-30,
+Resolved questions).
+
+### The daemon: `ListCachedApps`
+
+* **The method:** `ListCachedApps() → aa{sv}`, an API addition: the
+  launcher apps as Waydroid last recorded them in its launcher entries
+  (integration doc §5, §6.11), with the keys of `ListApps`: `package`,
+  `name`, `categories` (`android.intent.category.LAUNCHER`, the one an
+  entry implies), `launchable` (true) and `icon`. It never calls Waydroid,
+  so it never wakes Android, and it answers in every state, also while
+  Android is off: the entries outlive the session. `ListApps` stays as it
+  is, the authority on every package. A new capability, `cached-list`,
+  says that the method is there.
+* **Whose entries:** while a session exists, those under its
+  `xdg_data_home` (the `GetSession` dict, as for everything else). With no
+  session, those under the daemon's own `XDG_DATA_HOME` (by default
+  `~/.local/share`): the session the daemon would start gets that one, so
+  these are the apps of the Android that a click would start. It is the
+  one path taken from the daemon's environment, for the one state without
+  a `GetSession` dict.
+* **Reading:** every `waydroid.<package>.desktop` whose package is a valid
+  name (so not GLib's temporary `….desktop.XXXXXX`), with `Name` from
+  `[Desktop Entry]`, and the icon as for `ListApps`:
+  `<waydroid_data>/icons/<package>.png` if it exists, `waydroid_data` from
+  the dict or, with no session, `<xdg_data_home>/waydroid/data`. Entries
+  with `NoDisplay=true` count: the window shows the stock apps. No
+  directory, no apps. Off the async runtime.
+* **Changes:** while a session exists, `AppsChanged` follows the entries
+  already (integration doc §6.14). With no session, nothing writes them.
+* `zxctl apps --cached` calls it.
+
+### The frontend
+
+* **The list:** with `cached-list`, the grid shows `ListCachedApps` in
+  every state that has a list (off, starting, booting, frozen, running),
+  so the apps are there as soon as the window opens, and opening it never
+  wakes a frozen Android. It refreshes when the daemon appears and on
+  `AppsChanged`, as now. "All packages" lists with `ListApps`, which needs
+  Android: it wakes a frozen Android for a moment, as today, and is off
+  while Android is. With an older daemon, without `cached-list`,
+  everything stays as it is.
+* **A click while Android is off:** `Start`, then, once `Ready`,
+  `LaunchApp`. The tile's spinner runs from the click until `LaunchApp`
+  returns, and the header shows the boot as usual. The wait for `Ready` is
+  the frontend's own, up to 3 min: the first boot after `waydroid init`
+  takes about a minute, and `LaunchApp` waits only 60 s. Clicks on other
+  tiles meanwhile wait too, and launch in the order clicked. A failed
+  `Start` ends every wait, and the banner says why. While Android is
+  starting or booting, a click waits the same way, without a `Start`.
+* **While Android is off,** the tiles look as when it is up, since they
+  work. Uninstalling and installing still need Android up: the tile menu
+  and the Install button stay off.
+* Opening the window still doesn't start Android (decided).
+
+### Checks
+
+* Daemon: unit tests of reading the entries on temp dirs (names,
+  `NoDisplay`, temporary files, a missing directory, icons), and of which
+  directory is read with and without a session.
+* Frontend: `AppListModel` against the mock daemon (which method in which
+  state, the switch, an older daemon), the click while off (`Start`,
+  `Ready`, `LaunchApp`, queued clicks, a failed `Start`), and a `tst_e2e`
+  step after Stop: the grid still lists the apps, and a click on
+  Calculator starts Android and opens it.
 
 ## Resolved questions
 
