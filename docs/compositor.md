@@ -1,7 +1,11 @@
 # Android's compositor: Qt Wayland Compositor or our own
 
-Status: **assessment (2026-12-01)**, for the maintainer's decision. F7
-(frontend.md) shows Android inside zx-player's window, so something in
+Status: **decided (2026-12-01): A, Qt Wayland Compositor**, as
+recommended below, to be checked by the spike F7a before F7 builds on it.
+zx-player's own license is still to be chosen, compatible with GPL-3.0
+(see A, License).
+
+F7 (frontend.md) shows Android inside zx-player's window, so something in
 zx-player must be the Wayland compositor that Android's hwcomposer draws to
 (integration doc §6.16). This compares the ways to have one, recommends one,
 and says how to check it before building on it.
@@ -163,3 +167,31 @@ If it fails on something Qt lacks, decide between an extension of ours
 in A and moving to C. If A is ruled out by the license, a spike for C
 instead: a minimal Smithay compositor that shows Android's frames in a
 window and takes touches.
+
+### F7a: how it runs
+
+Throwaway code in the session's scratchpad, not in the repository; what
+it finds goes into the integration doc (§6.16, §7) and here.
+
+1. **The compositor:** one QML file for Qt's `qml` tool, or a scratch C++
+   build if Qt's touch calls aren't reachable from QML. It serves the
+   socket `zx-player-spike` in `XDG_RUNTIME_DIR` with xdg-shell, the
+   viewporter and a seat, configures each Android toplevel at 1280×720,
+   shows the newest one, turns the mouse into touch point 0, can play a
+   scripted list of touches (tap, long press, drag, two fingers), and logs
+   each surface with its subsurfaces, viewports and transforms.
+2. **Where:** nested in a headless `cage`, so nothing shows on the
+   maintainer's screen, with `grim` for screenshots. On the maintainer's
+   desktop afterwards, if they want to try it by hand.
+3. **Android:** stopped first (`zxctl stop`), then a session on the spike's
+   socket as a transient user unit of its own (`systemd-run --user`, with
+   the session's environment and `WAYLAND_DISPLAY=zx-player-spike`). The
+   installed daemon sees it as an external session. Apps opened with
+   `waydroid app launch`; adb (STATUS.md) for what Android logs.
+4. **The checks** listed above, with CPU from `/proc` for the spike, and
+   for Android's composer and SurfaceFlinger.
+5. **The quit:** the compositor killed while Android runs, then the
+   hwcomposer's error file, adb's logcat and the session's state.
+6. **Afterwards:** the spike's session stopped, Android started again as
+   before with `zxctl start` unless the maintainer says otherwise, adb's
+   server stopped, the socket gone.

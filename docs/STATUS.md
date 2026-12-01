@@ -178,13 +178,13 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
    (closing the window stops Android, tabs only, 1280×720, the mouse as a
    finger, the four first controls), except what hosts Android's display:
    a structural decision to plan first. **`docs/compositor.md`** assesses
-   it: Qt Wayland Compositor (recommended if GPL-3.0 for the frontend as
-   built is acceptable), or our own, preferably on Smithay in a process of
-   its own. It waits for the maintainer's decision. Then F7a, a spike by
-   hand, which needs `qt6-wayland` installed (`sudo pacman -S
-   qt6-wayland`, the maintainer's to run) and their go, since it restarts
-   Android. The facts: integration doc §6.16, from the hwcomposer's
-   source, not yet checked on hardware.
+   it, and the maintainer chose Qt Wayland Compositor the same day. Next
+   is F7a, the spike that checks it (compositor.md, "How to check it"):
+   it needs `qt6-wayland` installed (`sudo pacman -S qt6-wayland`, the
+   maintainer's to run) and their go, since it restarts Android. The
+   facts: integration doc §6.16, from the hwcomposer's source, not yet
+   checked on hardware. zx-player's own license is still to be chosen,
+   compatible with GPL-3.0 (the frontend as built is under its terms).
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -240,6 +240,10 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 - 2026-12-01: the design isn't approved as a whole: the maintainer wants
   Android inside the window, with button mapping, and with taps and drags.
   Proposed as F7 and F8 (frontend.md), with open questions.
+- 2026-12-01: F7's answers as proposed (closing the window stops Android,
+  tabs only, 1280×720, the mouse as a finger, the four first controls),
+  and, after an assessment (compositor.md), Qt Wayland Compositor to host
+  Android's display, to be checked by the spike F7a.
 
 ## How changes are checked off hardware
 

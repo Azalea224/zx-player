@@ -535,10 +535,10 @@ The facts it builds on are in the integration doc, §6.16.
 ### What it costs
 
 * **License.** Qt Wayland Compositor is GPL-3.0 or commercial (Qt's
-  documentation). zx-player has no license yet. With the compositor, it
-  would be GPL-3.0-or-later, like Waydroid. Without it, the compositor
-  would be ours, on libwayland-server: xdg-shell, the seat, the buffers
-  and their drawing in Qt Quick, a lot more code.
+  documentation), so the frontend as built is under GPL-3.0's terms.
+  zx-player's own files can carry any license compatible with it, still
+  to be chosen; the daemon isn't affected. The alternatives, a compositor
+  of our own, are in [`compositor.md`](compositor.md).
 * **A dependency:** `qt6-wayland`, not installed on the development
   machine yet.
 * **Limits.** Copy and paste between Android and the desktop needs a
@@ -574,9 +574,11 @@ The facts it builds on are in the integration doc, §6.16.
 
 Answered by the maintainer on 2026-12-01, as proposed except the first:
 
-1. What hosts Android's display, Qt Wayland Compositor or a compositor of
-   our own, is a structural decision to plan first: assessed in
-   [`compositor.md`](compositor.md), open.
+1. What hosts Android's display was a structural decision to plan first:
+   assessed in [`compositor.md`](compositor.md), then decided the same
+   day, Qt Wayland Compositor, to be checked by the spike F7a. The
+   frontend as built is then under GPL-3.0's terms; zx-player's own
+   license is still to be chosen.
 2. Closing the window stops Android, after asking while apps are open.
 3. Apps only inside the window, in tabs, and no longer in windows of their
    own on the desktop.
