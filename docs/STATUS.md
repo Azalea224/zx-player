@@ -168,6 +168,8 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   it), hence the full path in the installed desktop entry.
 - Qt 6.12, and no podman, docker or distrobox: an older Qt (the 6.8
   minimum) can't be tried here without installing one of them.
+  `qt6-wayland` (Qt Wayland Compositor) installed by the maintainer on
+  2026-12-01, for F7.
 
 ## Next
 
@@ -178,13 +180,16 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
    (closing the window stops Android, tabs only, 1280×720, the mouse as a
    finger, the four first controls), except what hosts Android's display:
    a structural decision to plan first. **`docs/compositor.md`** assesses
-   it, and the maintainer chose Qt Wayland Compositor the same day. Next
-   is F7a, the spike that checks it (compositor.md, "How to check it"):
-   it needs `qt6-wayland` installed (`sudo pacman -S qt6-wayland`, the
-   maintainer's to run) and their go, since it restarts Android. The
-   facts: integration doc §6.16, from the hwcomposer's source, not yet
-   checked on hardware. zx-player's own license is still to be chosen,
-   compatible with GPL-3.0 (the frontend as built is under its terms).
+   it, and the maintainer chose Qt Wayland Compositor the same day. The
+   spike F7a checked it on hardware the same day: Android draws in it and
+   takes touches, with two lessons for F7 (keys as the desktop's scan
+   codes, the viewporter from C++) and the need to stop the session with
+   the window confirmed (compositor.md, F7a results; integration doc
+   §6.16, §7). **Next: build F7** as designed (frontend.md), from the
+   daemon's `StartOn` and the session tied to its caller, then the
+   compositor, the tabs, and taps and drags; then F8. zx-player's own
+   license is still to be chosen, compatible with GPL-3.0 (the frontend
+   as built is under its terms).
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -290,9 +295,20 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   answered the two uninstall dialogs (Cancel, then OK) with `uiautomator
   dump` and `input tap`. Every time, after Android stopped, `adb
   kill-server` hung: kill the adb server process by PID.
-- The 2026-11-30 session left the machine as it found it, apart from the
-  install: the idle inhibitor off, the new daemon running, the frontend
-  installed, Android stopped, no adb server, F-Droid installed.
+- **Android in a compositor of our own** (the spike F7a, 2026-12-01): a
+  throwaway Qt Wayland Compositor nested in a headless `cage`, so nothing
+  shows on the maintainer's screen, commands and screenshots through a
+  FIFO, the session as a transient unit of its own with
+  `WAYLAND_DISPLAY` set to the compositor's socket (compositor.md, "F7a:
+  how it runs"). Android's pointer location overlay (`settings put system
+  pointer_location 1` over adb, then `settings delete`) shows the touches
+  Android gets.
+- The 2026-12-01 session left the machine as it found it, apart from the
+  reinstall (from `0b0d960`) and `qt6-wayland`: Android stopped, the
+  daemon running, no adb server, the idle inhibitor untouched, F-Droid
+  installed. The spike's quit test left
+  `~/.local/share/waydroid/data/waydroid_hwc_wayland_error.txt` behind,
+  the hwcomposer's own log of lost compositors.
 
 ## Known limits
 

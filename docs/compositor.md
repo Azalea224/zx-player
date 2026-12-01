@@ -1,7 +1,8 @@
 # Android's compositor: Qt Wayland Compositor or our own
 
 Status: **decided (2026-12-01): A, Qt Wayland Compositor**, as
-recommended below, to be checked by the spike F7a before F7 builds on it.
+recommended below, and checked by the spike F7a the same day (results at
+the end).
 zx-player's own license is still to be chosen, compatible with GPL-3.0
 (see A, License).
 
@@ -195,3 +196,30 @@ it finds goes into the integration doc (§6.16, §7) and here.
 6. **Afterwards:** the spike's session stopped, Android started again as
    before with `zxctl start` unless the maintainer says otherwise, adb's
    server stopped, the socket gone.
+
+### F7a: results (2026-12-01)
+
+Run as planned, on the verification machine (integration doc §7, "Android
+in a compositor of our own"). **Qt Wayland Compositor holds up.** Android
+draws in it at 1280×720, takes taps, drags, long presses and two fingers
+from `QWaylandSeat`, keeps drawing for minutes without a stall, and the
+compositor costs about 4 % of a core while Android animates. What F7 takes
+from it:
+
+* **Keys:** forward the desktop's scan codes (`QKeyEvent::nativeScanCode()`
+  through `QWaylandSeat::sendKeyPressEvent` and `sendKeyReleaseEvent`),
+  never `sendKeyEvent(qtKey)`: Qt's table turns digits into
+  `KEY_NUMERIC_*` codes, which the hwcomposer drops. Controls that press
+  keys (F8) send evdev codes the same way.
+* **The viewporter** comes from C++, having no QML type. `wp_presentation`
+  stays off until Qt's QML type attaches; it would only re-time Android's
+  vsync.
+* **`set_desync`** is unimplemented in Qt, with no effect with one layer.
+  To watch where Android uses the GPU and sends several layers as
+  dmabufs, not checked here.
+* **The session stops with the window,** as decided: after the compositor
+  quit, Android stayed `RUNNING` and `Ready` with no display, its composer
+  failing in a loop.
+* **Android's on-screen keyboard** came up on a text field although keys
+  were coming in. F7 may turn off Android's setting that shows it with a
+  physical keyboard.

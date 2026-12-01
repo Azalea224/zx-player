@@ -512,8 +512,9 @@ The facts it builds on are in the integration doc, §6.16.
   long presses, drags and swipes work as on a phone. The wheel stays a
   wheel, so lists scroll, and Ctrl and the wheel pinch with two fingers.
   A switch per app gives the mouse back as a mouse, for apps made for one.
-* **The keyboard** goes to Android, except mapped keys and zx-player's own
-  shortcuts.
+* **The keyboard** goes to Android as the desktop's scan codes, except
+  mapped keys and zx-player's own shortcuts. (Qt's table from Qt keys to
+  scan codes loses the digits: compositor.md, F7a results.)
 * **Button mapping** (F8). Per app, controls on Android's screen, each
   turning keys into touches:
   * **Tap:** a finger on a point while the key is held.
@@ -552,8 +553,8 @@ The facts it builds on are in the integration doc, §6.16.
 * **F7a, a spike by hand:** a minimal compositor in QML, with a session
   started on it. Android draws, the mouse taps and drags, the first
   configure sets the size, and what happens when the compositor quits.
-  It needs `qt6-wayland` and the maintainer's go, since it restarts
-  Android.
+  Done on 2026-12-01, on Qt Wayland Compositor: it holds up
+  (compositor.md, F7a results).
 * **F7:** Android in the window: the daemon's `StartOn`, with the session
   tied to its caller, the compositor, the tabs, the life cycle, and taps
   and drags.

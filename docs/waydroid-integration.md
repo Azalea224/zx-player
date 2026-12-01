@@ -653,8 +653,8 @@ different `XDG_DATA_HOME`.
 16. **Android's display and input, for a compositor of our own** (proposed
     F7 and F8, frontend.md). What a Wayland compositor inside zx-player's
     window would get. Facts from `refs/waydroid` and android_hardware_waydroid
-    (`lineage-20` at `a575cfc`, `hwcomposer/`), interface facts only, not yet
-    checked on hardware:
+    (`lineage-20` at `a575cfc`, `hwcomposer/`), interface facts only,
+    checked by the spike F7a on 2026-12-01 (§7) except where it says not:
     * **Which compositor.** The session takes `WAYLAND_DISPLAY` and
       `XDG_RUNTIME_DIR` from its environment (`config/__init__.py:64-65`; an
       absolute `WAYLAND_DISPLAY` is a path) and doesn't start without that
@@ -947,3 +947,25 @@ the window (frontend.md, Tests).
 | `zxctl apps --cached` with Android off | ✅ The 15 launcher apps from their entries under `~/.local/share` (no session: the daemon's `XDG_DATA_HOME` default). `zxctl apps` answers `NotRunning` |
 | The installed window, opened while Android was off | ✅ "Android is off" over the 15 apps, at once. No session was started |
 | A click on Calculator while Android was off (`tst_e2e`) | ✅ `starting` 0.03 s after the Stop before it ended, `running` 0.95 s later, `Ready` 9.3 s after that, and "launching com.android.calculator2" in the daemon's log 9 ms after Ready. The test stopped Android 0.2 s later |
+
+### Android in a compositor of our own: the spike F7a (2026-12-01, same machine)
+
+A throwaway compositor on Qt Wayland Compositor 6.12.1 (QML, with the
+viewporter added in C++, compositor.md "F7a: how it runs"), nested in a
+headless `cage` with Qt Quick's software renderer, on the socket
+`zx-player-spike`. The session was a transient unit of its own with
+`WAYLAND_DISPLAY=zx-player-spike` and the daemon's other variables; the
+installed daemon adopted it as external. Apps opened with `zxctl launch`.
+
+| Check | Result |
+|---|---|
+| Android draws in it (§6.16) | ✅ Boot showed the `Waydroid` toplevel, then it closed. Each app is a toplevel with app id `waydroid.<package>` and its label as title, maximized. Its surface is a 1×1 buffer scaled to 1280×720 by `wp_viewporter`, with a subsurface per Android layer. With Android's software rendering, SurfaceFlinger composes everything into one 1280×720 layer (`wl_shm`) |
+| Android's screen size | ✅ 1280×720, the size of the first configure |
+| Boot to `Ready` | 64 s the first time, 13.1 s the second (the usual warm boot). The first wasn't looked into |
+| Touches from the compositor (`QWaylandSeat::sendTouchPoint*`) | ✅ Taps (Calculator: 7 + 8 = 15), a drag (Settings' list scrolled), a long press (Android's pointer location: one finger held at 300,500), two fingers (a pinch: "P: 2 / 2", both moving apart) |
+| Keys with `QWaylandSeat::sendKeyEvent(qtKey)` | ❌ for digits: Android logged `hwcomposer: Invalid key: 521` for 9. Qt's table from Qt keys to scan codes keeps the last keycode with the symbol, which for digits is `KEY_NUMERIC_0`…`9` (512–521), and the hwcomposer drops codes from 239 up (`keysDown`, `wayland-hwc.h:380`). Letters, `-` and `=` arrived. A text field also brought up Android's on-screen keyboard |
+| Frames over time | ✅ A running stopwatch kept drawing without input, for 3 minutes, every frame a new one, with no hwcomposer errors |
+| CPU (stopwatch running, % of one core) | The compositor 4.1–4.2, `cage` 0.2, Android's composer 1.1–1.3, SurfaceFlinger 77–80 (Android's software rendering). Android on the desktop not measured |
+| Qt's gaps | `wl_subsurface.set_desync` logs as unimplemented (no visible effect with one layer). The QML `PresentationTime` doesn't attach to the compositor, so `wp_presentation` isn't offered: the hwcomposer then keeps its own 60 Hz vsync, which feedback would only re-time (`hwcomposer.cpp:286-300,734`). No `Viewporter` QML type: added in C++ |
+| The compositor quits under a running Android | ✅ as §6.16 says: `Wayland client was disconnected: socket error: Connection reset by peer` in the log and in `<waydroid_data>/waydroid_hwc_wayland_error.txt`, then the composer's abort. Android's init restarts the composer, which fails each time with `Couldn't open Wayland display`. SurfaceFlinger and system_server stay up, without a display, and the session stays `RUNNING` and `Ready`. `zxctl stop` stopped it |
+| Not checked | Buffer transforms and several layers (Android composes on the CPU here, into one layer), dmabufs (gralloc `default` here) |
