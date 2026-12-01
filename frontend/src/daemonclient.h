@@ -37,6 +37,10 @@ class DaemonClient : public QObject
     /// The display Android draws on, the session's Wayland socket (StartOn),
     /// or empty without a session and with a daemon older than `Display`.
     Q_PROPERTY(QString display READ display NOTIFY displayChanged)
+    /// The Wayland socket this process serves as Android's display, the
+    /// window's compositor (F7), or empty. With it, and `display` in
+    /// Capabilities, start() starts Android on it (StartOn).
+    Q_PROPERTY(QString ownDisplay READ ownDisplay WRITE setOwnDisplay NOTIFY ownDisplayChanged)
     /// A Start or Stop asked for here has no answer yet.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
@@ -66,8 +70,11 @@ public:
     QString lastError() const { return m_lastError; }
     QString gpu() const { return m_gpu; }
     QString display() const { return m_display; }
+    QString ownDisplay() const { return m_ownDisplay; }
+    void setOwnDisplay(const QString &display);
     bool busy() const { return m_busy > 0; }
 
+    /// Start Android, on ownDisplay where it can.
     Q_INVOKABLE void start();
     /// Start with Android drawing on the Wayland socket `display`, a name in
     /// the runtime directory (StartOn, capability `display`). The session is
@@ -97,6 +104,7 @@ signals:
     void lastErrorChanged();
     void gpuChanged();
     void displayChanged();
+    void ownDisplayChanged();
     void busyChanged();
     /// The installed apps may have changed (`AppsChanged`).
     void appsChanged();
@@ -135,6 +143,7 @@ private:
     QString m_lastError;
     QString m_gpu;
     QString m_display;
+    QString m_ownDisplay;
     /// Start and Stop calls without an answer yet.
     int m_busy = 0;
     /// A GetAll is running, and another one was asked for meanwhile.

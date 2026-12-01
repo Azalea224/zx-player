@@ -24,7 +24,7 @@ icon file, whose path `ListApps` returns.
 
 | | |
 |---|---|
-| Toolkit | Qt 6.8 or later, the LTS (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus, and Qt Widgets for the desktop's widget style |
+| Toolkit | Qt 6.8 or later, the LTS (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus, Qt Widgets for the desktop's widget style, and Qt Wayland Compositor for Android's display (F7, compositor.md) |
 | Look | The desktop's, with no style of our own: a Qt Quick Controls style the environment chooses (`QT_QUICK_CONTROLS_STYLE`, or the platform theme's), otherwise KDE's `org.kde.desktop` (qqc2-desktop-style) where it is installed, which draws the controls with the desktop's widget style and needs a `QApplication`, otherwise Qt's default, Fusion. Colors and fonts come from the platform theme either way (`src/desktopstyle.h`) |
 | Languages | C++20 for everything that talks to the daemon or holds state, QML for the views |
 | Build | CMake (`qt_standard_project_setup`, `qt_add_qml_module`) with Ninja |
@@ -227,14 +227,16 @@ the header then says "booting" until `Ready`.
 ```
 frontend/
   CMakeLists.txt
-  src/      main.cpp, desktopstyle.*, api.h, daemonclient.*, dbusvalue.*, applistmodel.*,
-            changequeue.*
+  src/      main.cpp, desktopstyle.*, androiddisplay.* (F7), api.h, daemonclient.*,
+            dbusvalue.*, applistmodel.*, changequeue.*, androidwindows.* (F7)
   qml/      Main.qml, StatusHeader.qml, Notice.qml, Banner.qml, AppGrid.qml,
-            AppTile.qml, ChangesPanel.qml
+            AppTile.qml, ChangesPanel.qml, and for F7 AndroidCompositor.qml,
+            AndroidView.qml, AppTabs.qml
   data/     io.github.Azalea224.ZxPlayer.desktop.in (the desktop entry, which CMake
             gives the binary's full path) and .svg (the app icon)
   tests/    tst_daemonclient.cpp, tst_applistmodel.cpp, tst_changequeue.cpp,
-            tst_desktopstyle.cpp, mockdaemon.*, session.conf, fakedaemon.cpp (zx-fake-daemon),
+            tst_desktopstyle.cpp, tst_androidwindows.cpp, mockdaemon.*, session.conf,
+            fakedaemon.cpp (zx-fake-daemon),
             tst_qml.cpp with qml/, tst_e2e.cpp with e2e/
 ```
 
@@ -292,6 +294,8 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   where the daemon's name is taken or activatable.
 * **The style** the window takes (Stack, Look) with Qt Test, on temporary
   import directories (`tst_desktopstyle`).
+* **Android's windows** as the tabs' model (F7), with stand-in toplevels
+  (`tst_androidwindows`).
 * **QML** with Qt Quick Test, the views fed by plain inputs, in Qt's
   default style and, where `org.kde.desktop` is installed, again in that one
   (`tst_qml_desktop_style`).

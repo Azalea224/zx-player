@@ -117,6 +117,30 @@ private slots:
         QCOMPARE(failed.at(0).at(1).toString(), u"Busy"_s);
     }
 
+    void startUsesTheOwnDisplayWhereTheDaemonCan()
+    {
+        MockDaemon daemon;
+        daemon.set({ { u"Capabilities"_s, QStringList { u"launch"_s, u"display"_s } } });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+
+        client.start();
+        QTRY_VERIFY(!client.busy());
+        client.setOwnDisplay(u"zx-player-1"_s);
+        client.start();
+        QTRY_VERIFY(!client.busy());
+        QCOMPARE(daemon.calls(), (QStringList { u"Start"_s, u"StartOn"_s }));
+        QCOMPARE(daemon.startedOn(), (QStringList { u"zx-player-1"_s }));
+
+        // A daemon without StartOn.
+        daemon.set({ { u"Capabilities"_s, QStringList { u"launch"_s } } });
+        QTRY_VERIFY(!client.capabilities().contains(u"display"_s));
+        client.start();
+        QTRY_VERIFY(!client.busy());
+        QCOMPARE(daemon.calls().last(), u"Start"_s);
+    }
+
     void readsInvalidatedPropertiesAgain()
     {
         MockDaemon daemon;

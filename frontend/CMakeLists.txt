@@ -11,7 +11,8 @@ include(GNUInstallDirs)
 
 # Qt 6.8, the LTS, is the minimum (docs/frontend.md). REQUIRES also turns on
 # its behavior for QML files in subdirectories (qml/), policy QTP0004.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 Widgets
+                                         WaylandCompositor)
 qt_standard_project_setup(REQUIRES 6.8)
 # One root for the QML modules, at their URI paths, for qmllint and friends.
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
@@ -24,6 +25,7 @@ qt_add_qml_module(zxplayer_core
     VERSION 1.0
     SOURCES
         src/api.h
+        src/androidwindows.h src/androidwindows.cpp
         src/applistmodel.h src/applistmodel.cpp
         src/changequeue.h src/changequeue.cpp
         src/daemonclient.h src/daemonclient.cpp
@@ -39,8 +41,13 @@ qt_add_executable(zx-player src/main.cpp src/desktopstyle.h src/desktopstyle.cpp
 qt_add_qml_module(zx-player
     URI ZxPlayer
     VERSION 1.0
+    SOURCES
+        src/androiddisplay.h src/androiddisplay.cpp
     QML_FILES
         qml/Main.qml
+        qml/AndroidCompositor.qml
+        qml/AndroidView.qml
+        qml/AppTabs.qml
         qml/StatusHeader.qml
         qml/Notice.qml
         qml/Banner.qml
@@ -48,8 +55,9 @@ qt_add_qml_module(zx-player
         qml/AppTile.qml
         qml/ChangesPanel.qml
 )
+target_include_directories(zx-player PRIVATE src)
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
-                                        zxplayer_coreplugin)
+                                        Qt6::WaylandCompositor zxplayer_coreplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
 # The icon, also inside the binary as the window's icon (src/main.cpp).
 qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)

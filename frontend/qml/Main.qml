@@ -104,6 +104,7 @@ ApplicationWindow {
         return url.toString().toLowerCase().endsWith(".apk");
     }
 
+    Component.onCompleted: DaemonClient.ownDisplay = AndroidDisplay.socketName
     width: 960
     height: 640
     minimumWidth: 480
@@ -130,70 +131,109 @@ ApplicationWindow {
             timeout: 10000
         }
 
-        RowLayout {
+        // Home: the app grid, and one tab per open Android app (F7).
+        AppTabs {
+            id: tabs
+
+            objectName: "tabs"
             Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 12
-            Layout.topMargin: 4
-            visible: window.showToolbar
-
-            Label {
-                Layout.fillWidth: true
-                text: apps.count === 0 ? "" : apps.count === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(apps.count)
-                opacity: 0.7
+            visible: androidWindows.count > 0
+            windows: androidWindows
+            onOpenRequested: (packageName) => {
+                apps.launch(packageName);
             }
-
-            // Every package comes from Android: on only while it is up, but
-            // it can always go off again.
-            Switch {
-                visible: apps.count > 0
-                enabled: apps.showAll || window.situation === "ready"
-                text: qsTr("All packages")
-                checked: apps.showAll
-                onToggled: apps.showAll = checked
-            }
-
-            Button {
-                visible: window.canInstall
-                enabled: window.situation === "ready"
-                text: qsTr("Install APK…")
-                onClicked: fileDialog.open()
-            }
-
         }
 
-        Notice {
+        StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !window.showGrid
-            title: window.content.title
-            body: window.content.body ?? ""
-            command: window.content.command ?? ""
-            action: window.content.action ?? ""
-            // The one notice with an action: listing failed.
-            onActionRequested: apps.refresh()
-        }
+            currentIndex: tabs.currentIndex
 
-        AppGrid {
-            id: grid
+            ColumnLayout {
+                spacing: 0
 
-            objectName: "grid"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.margins: 8
-            visible: window.showGrid
-            model: apps
-            // While Android is off or coming up too: the app then waits for
-            // it, and a click starts it if it is off (F6).
-            canLaunch: window.canLaunchApps && ["ready", "stopped", "starting", "booting"].indexOf(window.situation) >= 0
-            // Android's own dialog asks: no confirmation here (api.md).
-            canRemove: window.situation === "ready" && window.canRemove
-            onRemoveRequested: (packageName, name) => {
-                changes.remove(packageName, name);
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 12
+                    Layout.topMargin: 4
+                    visible: window.showToolbar
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: apps.count === 0 ? "" : apps.count === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(apps.count)
+                        opacity: 0.7
+                    }
+
+                    // Every package comes from Android: on only while it is up, but
+                    // it can always go off again.
+                    Switch {
+                        visible: apps.count > 0
+                        enabled: apps.showAll || window.situation === "ready"
+                        text: qsTr("All packages")
+                        checked: apps.showAll
+                        onToggled: apps.showAll = checked
+                    }
+
+                    Button {
+                        visible: window.canInstall
+                        enabled: window.situation === "ready"
+                        text: qsTr("Install APK…")
+                        onClicked: fileDialog.open()
+                    }
+
+                }
+
+                Notice {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: !window.showGrid
+                    title: window.content.title
+                    body: window.content.body ?? ""
+                    command: window.content.command ?? ""
+                    action: window.content.action ?? ""
+                    // The one notice with an action: listing failed.
+                    onActionRequested: apps.refresh()
+                }
+
+                AppGrid {
+                    id: grid
+
+                    objectName: "grid"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.margins: 8
+                    visible: window.showGrid
+                    model: apps
+                    // While Android is off or coming up too: the app then waits for
+                    // it, and a click starts it if it is off (F6).
+                    canLaunch: window.canLaunchApps && ["ready", "stopped", "starting", "booting"].indexOf(window.situation) >= 0
+                    // Android's own dialog asks: no confirmation here (api.md).
+                    canRemove: window.situation === "ready" && window.canRemove
+                    onRemoveRequested: (packageName, name) => {
+                        changes.remove(packageName, name);
+                    }
+                    onLaunchRequested: (packageName) => {
+                        // An app with a window already: its tab, as Android brings it back.
+                        const row = androidWindows.rowOf(packageName);
+                        if (row >= 0)
+                            tabs.currentIndex = row + 1;
+
+                        apps.launch(packageName);
+                    }
+                }
+
             }
-            onLaunchRequested: (packageName) => {
-                return apps.launch(packageName);
+
+            Repeater {
+                model: androidWindows
+
+                AndroidView {
+                    current: StackLayout.isCurrentItem && Window.active
+                }
+
             }
+
         }
 
         ChangesPanel {
@@ -277,6 +317,27 @@ ApplicationWindow {
         target: changes
     }
 
+    // Android's display: this window, as a Wayland compositor (F7).
+    AndroidWindows {
+        id: androidWindows
+
+        objectName: "androidWindows"
+        // Android shows a new window: its tab.
+        onWindowAdded: (row) => {
+            tabs.currentIndex = row + 1;
+        }
+        onCountChanged: {
+            if (tabs.currentIndex > count)
+                tabs.currentIndex = 0;
+
+        }
+    }
+
+    AndroidCompositor {
+        outputWindow: window
+        windows: androidWindows
+    }
+
     AppListModel {
         id: apps
 
@@ -305,7 +366,7 @@ ApplicationWindow {
 
     Connections {
         function onFailed(method: string, error: string, message: string) {
-            failure.show(method === "Start" ? qsTr("Couldn't start Android: %1").arg(message) : qsTr("Couldn't stop Android: %1").arg(message));
+            failure.show(method === "Stop" ? qsTr("Couldn't stop Android: %1").arg(message) : qsTr("Couldn't start Android: %1").arg(message));
         }
 
         target: DaemonClient

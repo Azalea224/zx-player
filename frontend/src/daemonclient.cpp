@@ -52,7 +52,10 @@ DaemonClient::DaemonClient(const QDBusConnection &bus, QObject *parent)
 
 void DaemonClient::start()
 {
-    act(u"Start"_s);
+    if (!m_ownDisplay.isEmpty() && m_capabilities.contains(u"display"_s))
+        startOn(m_ownDisplay);
+    else
+        act(u"Start"_s);
 }
 
 void DaemonClient::startOn(const QString &display)
@@ -219,6 +222,11 @@ void DaemonClient::act(const QString &method, const QVariantList &args)
                 setBusy(m_busy - 1);
                 emit failed(method, failure.name, failure.message);
             });
+}
+
+void DaemonClient::setOwnDisplay(const QString &display)
+{
+    update(m_ownDisplay, display, &DaemonClient::ownDisplayChanged);
 }
 
 void DaemonClient::setAvailable(bool available)

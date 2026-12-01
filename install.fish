@@ -82,7 +82,7 @@ grep -q '^ExecStart=%h/' $unit_src; or die "$unit_src: ExecStart must use %h"
 grep -Eq '^[^#]*~' $unit_src; and die "$unit_src: uses ~ (systemd does not expand it); use %h"
 grep -q '^SystemdService='$unit_name'$' $dbus_src; or die "$dbus_src: missing SystemdService=$unit_name"
 command -q cargo; or die "cargo not found on PATH"
-command -q cmake; or die "cmake not found on PATH (the frontend needs CMake and Qt 6.8 or later)"
+command -q cmake; or die "cmake not found on PATH (the frontend needs CMake, and Qt 6.8 or later with Qt Wayland Compositor)"
 
 step "Building and installing zx-playerd and zxctl into $cargo_root/bin"
 cargo install --locked --root $cargo_root --path $repo/daemon; or die "cargo install failed"
@@ -108,7 +108,7 @@ command -q ninja; and set generator -G Ninja
 if not cmake -S $repo/frontend -B $build $generator -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=$prefix -DCMAKE_INSTALL_DATADIR=$data_home >/dev/null
     rm -rf -- $build
-    die "configuring the frontend failed (it needs Qt 6.8 or later). The daemon is installed."
+    die "configuring the frontend failed (it needs Qt 6.8 or later with Qt Wayland Compositor, e.g. qt6-wayland). The daemon is installed."
 end
 if not cmake --build $build
     rm -rf -- $build
