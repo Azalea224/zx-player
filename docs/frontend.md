@@ -326,24 +326,24 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
 Small commits, each building and passing its tests from a clean export.
 
 1. **F1:** the CMake skeleton, `DaemonClient` with its tests, and a window
-   with the header, the notices and Start/Stop. Done (`0912af6`,
-   `8349674`).
-2. **F2:** `AppListModel` and the grid, with launching. Done (`391b5a3`,
-   `e659401`), with `zx-fake-daemon` (`bc886ac`).
+   with the header, the notices and Start/Stop. Done (`5161697`,
+   `d310d44`).
+2. **F2:** `AppListModel` and the grid, with launching. Done (`e052e09`,
+   `2d205b3`), with `zx-fake-daemon` (`c7a2bc0`).
 3. **F3:** installs: the queue, the file dialog, drag and drop. Done
-   (`ec93aa9`, `73037fe`).
-4. **F4:** uninstalls. Done (`2fc0eb1`).
-5. **F5:** polish: the daemon's `Gpu` property (`47d3883`) and the GPU
-   warning (`267d52e`), error texts (`3534936`, `8b221a8`), the app icon
-   (`2725c52`), `install.fish` installing the frontend into `~/.local`
-   (`8ef02ba`), and Qt 6.8 as the minimum (`3ceba71`), after the desktop
-   entry and `cmake --install` rules (`cb35309`). Done, installed and
+   (`161aa91`, `bd927a7`).
+4. **F4:** uninstalls. Done (`e9244c4`).
+5. **F5:** polish: the daemon's `Gpu` property (`6bb15ef`) and the GPU
+   warning (`163257f`), error texts (`4416b31`, `296ea85`), the app icon
+   (`62db00b`), `install.fish` installing the frontend into `~/.local`
+   (`eb3c563`), and Qt 6.8 as the minimum (`47eabc7`), after the desktop
+   entry and `cmake --install` rules (`276b4b6`). Done, installed and
    checked on hardware (below).
 6. **F6:** apps while Android is off. The daemon lists the apps from their
    launcher entries, so listing never thaws Android and works while it is
    off, and a click on a tile starts Android, then launches the app
-   ("F6: apps while Android is off", below). Done (`9b88703`, `83029df`,
-   `3ca141c`, `420ae6d`), installed and checked on hardware (below).
+   ("F6: apps while Android is off", below). Done (`d78ba04`, `5e3c709`,
+   `e6e4d93`, `2b34c3a`), installed and checked on hardware (below).
 
 Checked against the installed daemon on 2026-11-30, the frontend headless in
 `cage` while `zxctl` started and stopped Android: "booting" with a spinner,
@@ -364,7 +364,7 @@ header's warning showed, and `Gpu` went back to `""` on Stop. The installed
 `zx-player`, headless in `cage` while Android ran, showed "Android is
 running", "Software rendering" and the 15 launcher apps.
 
-After F6, on 2026-11-30, `./install.fish` again, from `366a902`. The
+After F6, on 2026-11-30, `./install.fish` again, from `8af0dfc`. The
 installed `zx-player`, opened headless while Android was off, showed the
 15 apps from their launcher entries and started no session. `tst_e2e`
 passed against the installed daemon, 11 of 11 in 47 s: after Stop, a
@@ -384,12 +384,12 @@ menu, the GPU tooltip, a banner and the changes panel in that style, and
 set.
 
 After the cleanup of F7's window, on 2026-12-01, `./install.fish` from
-`f725de7`. The screen was locked, so the checks ran headless and
+`2f963f6`. The screen was locked, so the checks ran headless and
 offscreen: the installed window, in `cage`, showed the tidied Home, and
 `tst_e2e` passed against the installed daemon, 11 of 11 in 41 s, F7's
 checks included (the window's display, Calculator's tab). The checks
 around it found that a test's taps reached Android late, fixed in
-`71abd3d` ("The window after the review", below), installed the next
+`ed0a344` ("The window after the review", below), installed the next
 day: `tst_e2e` passed again, 11 of 11 in 41 s. Then the installed window
 ran on the desktop, on a workspace of its own, driven with ydotool and
 Hyprland's dispatchers (integration doc §7).
@@ -578,10 +578,10 @@ integration doc, §6.16, and compositor.md.
   (compositor.md, F7a results).
 * **F7:** Android in the window: the daemon's `StartOn`, with the session
   tied to its caller, the compositor, the tabs, the life cycle, and taps
-  and drags. Built on 2026-12-01 (`6e7642d`, `b9e3705`, `397f150`,
-  `baeb171`, `d8f81f7`; "F7: as built", below).
+  and drags. Built on 2026-12-01 (`f9263bb`, `8776ea5`, `ed792f4`,
+  `f50e01d`, `45daefa`; "F7: as built", below).
 * **F8:** button mapping: the profiles, the editor, the touches. Built on
-  2026-12-02 (`9e3db9b`, `af2e529`; "F8: as built", below).
+  2026-12-02 (`5416720`, `12bf6d4`; "F8: as built", below).
 
 ### Checks
 
@@ -673,7 +673,7 @@ with the current tab in a rounded outline. Built the same day:
   Android as its event loop is about to wait, which a test's waits never
   let it do: there, a tap reached Android only with the next one, and an
   even number of taps hid it. So each group of touch points, each key and
-  each keyboard enter ends with `AndroidDisplay::flush()` (`71abd3d`).
+  each keyboard enter ends with `AndroidDisplay::flush()` (`ed0a344`).
 * **Checked** with unit tests (`tst_androiddisplay`: the screen size, file
   names, screenshots; search in `tst_applistmodel`; the badge's words in
   `tst_statusheader`) and on hardware, offscreen against the installed
@@ -681,7 +681,7 @@ with the current tab in a rounded outline. Built the same day:
   the search, Android focused before any input, the rail's Back closing
   Calculator's menu, and Android home closing the app tabs. Without
   Android: fullscreen ending as the app's tab goes. Installed from
-  `f725de7` and checked again offscreen, the screen being locked:
+  `2f963f6` and checked again offscreen, the screen being locked:
   `tst_e2e` with F7's checks, the volume keys (Android's volume panel
   shows inside the app's window), Ctrl and the wheel, fullscreen with an
   app, and "Restart it here" (integration doc §7). On the desktop on

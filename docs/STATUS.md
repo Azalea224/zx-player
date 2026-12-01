@@ -1,7 +1,8 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-02 (F8, button mapping, built; the private GitHub
-repository created, not pushed). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
+Last updated 2026-12-02 (F8, button mapping, built; the history
+rewritten without personal details and pushed to a private GitHub
+repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
 verification log), and for the frontend `docs/frontend.md`.
 
@@ -53,30 +54,30 @@ verification log), and for the frontend `docs/frontend.md`.
 
 | Feature | Commits |
 |---|---|
-| Waydroid integration map + API design | `d852120` `f28c0f9` `bab54a9` `e32ce52` `4975bca` `a133c04` |
-| M1 daemon: status (without D-Bus-activating the root container service), start via transient unit `zx-waydroid-session.service`, stop, app list, `zxctl` | `eb2caa2` `f26af84` `0c1fe5e` `20f92e5` `2132644`, verified `c79b44d` |
-| `ListApps` waits for Ready (avoids the partial list before boot) | `f3c54e7` |
-| `install.fish` install / reinstall / uninstall, D-Bus activation; reinstall keeps the session running | `b30db75` |
-| Ready inference for discovered/adopted sessions (no thaw) + poller driven by the status channel | `a842f14` `2fd4f51`, refactored in `b44100f` |
-| `GetStatus` always returns every key | `26d8fda` |
-| `zxctl apps` aligned table | `be401dc` |
-| `zxctl start --timeout` (waits for Ready, "Android may still be booting") | `97a9127` |
-| GPU info in `GetStatus` (`gpu`, `gpu_egl`, `gpu_vulkan`) | `663b8b0`, verified `927daba` |
-| CLI parsing: unprefixed "not initialized" print, `ERROR:` line as the exit-1 detail, `Starting waydroid session` and binder failures as errors | `e2071fe` `1986c22` `a288003` |
-| CLI parsing: **Waydroid logs to stderr**, so known errors are read from both streams (before, none was ever detected) | `ed7da24`, verified 2026-11-27 (§7) |
-| `LaunchApp`: live session process required, unfreeze first, wait for Ready, installed check (`.desktop` or `app list`), `WAYLAND_DISPLAY` guard so the CLI can't become a session (integration doc §6.8) | `a288003`, verified 2026-11-26 (§7) |
-| `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13); the rewrite is detected by inode/mtime change, not by the clock. Returns the package name | `789c964` `d82b171` `69bd756` `7258f25` `40e7cc8`, verified 2026-11-26 to 2026-11-28 (§7) |
-| `zxctl launch <pkg>`, `zxctl install <apk>` (relative paths made absolute) | `dd443a9` |
-| `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
-| `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
-| `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
-| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). On 2026-12-01 the maintainer installed an APK from the installed window by hand, which worked |
-| Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`, `0898e77` (the GPU step in `tst_e2e`). Installed with `./install.fish` and verified 2026-11-30 against the installed daemon: `tst_e2e` 9 of 9 in 34 s, `Gpu` `software` 0.2 s after Ready and `""` again on stop (`zxctl watch`), and the installed `zx-player`, headless in `cage`, with "Software rendering" and the 15 apps (`docs/frontend.md`). Not on hardware: a failed app list, and the app launcher's entry (valid, not looked at) |
-| Frontend F6: apps while Android is off. `ListCachedApps` (daemon: the launcher apps from their entries, without asking Android, capability `cached-list`, `zxctl apps --cached`), the grid listing with it in every state, and a click while Android is off starting it, then opening the app | `261ba22` (design), `9b88703` `83029df` `3ca141c` `420ae6d`. Checked with unit tests, and with the dev daemon on a private bus while Android was off: `zxctl apps --cached` and the window, headless, listed the 15 launcher apps. Installed with `./install.fish` from `366a902` and verified 2026-11-30: the installed window, opened with Android off, showed the 15 apps and started nothing; `tst_e2e` passed 11 of 11 in 47 s, its new step clicking Calculator with Android off: Start, Ready 9.3 s later, and Android asked to launch it 9 ms after Ready (the daemon's log) |
-| Frontend, from the review: the desktop's look. The app is a `QApplication` and takes the Qt Quick style the environment chooses, otherwise KDE's `org.kde.desktop`, in which the desktop's widget style draws the controls (Darkly here), otherwise Fusion (frontend.md, Look) | `e9ec439`. Checked 2026-12-01 with unit tests, the view tests in both styles, and headless with the machine's own environment (`cage`, offscreen): the window, tile menu, tooltip, banner and changes panel drawn by Darkly, and `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding. Installed with `./install.fish` from `0b0d960` the same day: the installed window, headless, picked `org.kde.desktop`, and the maintainer confirmed the look |
-| Frontend F7: Android in the window. The window is a Wayland compositor (Qt Wayland Compositor) that the daemon starts Android's session on (`StartOn`, capability `display`, the session stopping as the window leaves the bus); Android's windows in tabs, the mouse as a finger, the wheel, Ctrl and the wheel to pinch, the keyboard | `6e7642d` `b9e3705` `397f150` `baeb171` `d8f81f7`. Checked on hardware offscreen with the dev daemon (frontend.md, "F7: as built"), installed from `13d79bd` on 2026-12-01. The maintainer's look the same day: it works, but the window looked bare, the resolution low, controls were missing, and Android's home was out of reach, hence the cleanup |
-| Frontend, the window after F7's review: one top bar (tabs with icons, the current one in a rounded outline, Android's state, a power button), Home with a heading, the count, a search and Install APK, smaller tiles, the control rail (Back, Android home, volume, screenshot, fullscreen), Android's screen matching the window, and the keyboard focused once Android's window shows (frontend.md, "The window after the review") | `aff577f` `73458f9`. Checked 2026-12-01 with unit tests and on hardware, offscreen against the installed daemon: the screen fixed at the stage's 1052×656, a tap, a screenshot, the search, Android focused before any input, the rail's Back and Android home (§7). Then `71abd3d`: a test's taps reached Android late, and now go at once. Installed from `f725de7` on 2026-12-01 and from `71abd3d` the next day, and checked with the screen locked, headless and offscreen (§7): `tst_e2e` 11 of 11 twice, the volume keys, Ctrl and the wheel, fullscreen with an app, "Restart it here". On the desktop on 2026-12-02, driven with ydotool (§7) |
-| Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
+| Waydroid integration map + API design | `925f479` `5de1bc6` `0411ae9` `1acc983` `51314be` `0b5a06a` |
+| M1 daemon: status (without D-Bus-activating the root container service), start via transient unit `zx-waydroid-session.service`, stop, app list, `zxctl` | `4b34c9d` `ce2f625` `d90c975` `4a0c41d` `3698795`, verified `baff91e` |
+| `ListApps` waits for Ready (avoids the partial list before boot) | `2956df8` |
+| `install.fish` install / reinstall / uninstall, D-Bus activation; reinstall keeps the session running | `e0163d0` |
+| Ready inference for discovered/adopted sessions (no thaw) + poller driven by the status channel | `7d9667c` `d29c708`, refactored in `974e5b4` |
+| `GetStatus` always returns every key | `787a37c` |
+| `zxctl apps` aligned table | `7a9e2c8` |
+| `zxctl start --timeout` (waits for Ready, "Android may still be booting") | `a86dad0` |
+| GPU info in `GetStatus` (`gpu`, `gpu_egl`, `gpu_vulkan`) | `0b6682f`, verified `8056ae4` |
+| CLI parsing: unprefixed "not initialized" print, `ERROR:` line as the exit-1 detail, `Starting waydroid session` and binder failures as errors | `0ca1578` `70e6edb` `385d740` |
+| CLI parsing: **Waydroid logs to stderr**, so known errors are read from both streams (before, none was ever detected) | `3b52855`, verified 2026-11-27 (§7) |
+| `LaunchApp`: live session process required, unfreeze first, wait for Ready, installed check (`.desktop` or `app list`), `WAYLAND_DISPLAY` guard so the CLI can't become a session (integration doc §6.8) | `385d740`, verified 2026-11-26 (§7) |
+| `InstallApk`: absolute path, package name read from the APK, fair queue, same prepare rules, confirmation by app list / `.desktop` rewrite (§6.13); the rewrite is detected by inode/mtime change, not by the clock. Returns the package name | `430f4e1` `b8e75ae` `6536c25` `9cdd821` `0904a95`, verified 2026-11-26 to 2026-11-28 (§7) |
+| `zxctl launch <pkg>`, `zxctl install <apk>` (relative paths made absolute) | `f35dfd3` |
+| `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `2ea6bed`, verified 2026-11-27 (§7) |
+| `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `8c3a6ef` `3b6cc49` `b06dadd`, then `1e6bafe`, `041243a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `041243a` 2026-11-30 (§7) |
+| `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `dc69b8e` `40989b6`, used throughout 2026-11-27 |
+| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `83877e0` (design), `5161697` `d310d44`, `e052e09` `2d205b3` `c7a2bc0`, `161aa91` `bd927a7`, `e9244c4`, then `29dd26e` (end-to-end test) and `276b4b6` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). On 2026-12-01 the maintainer installed an APK from the installed window by hand, which worked |
+| Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `6bb15ef` `47eabc7` `163257f` `4416b31` `296ea85` `62db00b` `eb3c563`, `ed83c20` (the GPU step in `tst_e2e`). Installed with `./install.fish` and verified 2026-11-30 against the installed daemon: `tst_e2e` 9 of 9 in 34 s, `Gpu` `software` 0.2 s after Ready and `""` again on stop (`zxctl watch`), and the installed `zx-player`, headless in `cage`, with "Software rendering" and the 15 apps (`docs/frontend.md`). Not on hardware: a failed app list, and the app launcher's entry (valid, not looked at) |
+| Frontend F6: apps while Android is off. `ListCachedApps` (daemon: the launcher apps from their entries, without asking Android, capability `cached-list`, `zxctl apps --cached`), the grid listing with it in every state, and a click while Android is off starting it, then opening the app | `74e8183` (design), `d78ba04` `5e3c709` `e6e4d93` `2b34c3a`. Checked with unit tests, and with the dev daemon on a private bus while Android was off: `zxctl apps --cached` and the window, headless, listed the 15 launcher apps. Installed with `./install.fish` from `8af0dfc` and verified 2026-11-30: the installed window, opened with Android off, showed the 15 apps and started nothing; `tst_e2e` passed 11 of 11 in 47 s, its new step clicking Calculator with Android off: Start, Ready 9.3 s later, and Android asked to launch it 9 ms after Ready (the daemon's log) |
+| Frontend, from the review: the desktop's look. The app is a `QApplication` and takes the Qt Quick style the environment chooses, otherwise KDE's `org.kde.desktop`, in which the desktop's widget style draws the controls (Darkly here), otherwise Fusion (frontend.md, Look) | `846b61c`. Checked 2026-12-01 with unit tests, the view tests in both styles, and headless with the machine's own environment (`cage`, offscreen): the window, tile menu, tooltip, banner and changes panel drawn by Darkly, and `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding. Installed with `./install.fish` from `aabe13d` the same day: the installed window, headless, picked `org.kde.desktop`, and the maintainer confirmed the look |
+| Frontend F7: Android in the window. The window is a Wayland compositor (Qt Wayland Compositor) that the daemon starts Android's session on (`StartOn`, capability `display`, the session stopping as the window leaves the bus); Android's windows in tabs, the mouse as a finger, the wheel, Ctrl and the wheel to pinch, the keyboard | `f9263bb` `8776ea5` `ed792f4` `f50e01d` `45daefa`. Checked on hardware offscreen with the dev daemon (frontend.md, "F7: as built"), installed from `81debd4` on 2026-12-01. The maintainer's look the same day: it works, but the window looked bare, the resolution low, controls were missing, and Android's home was out of reach, hence the cleanup |
+| Frontend, the window after F7's review: one top bar (tabs with icons, the current one in a rounded outline, Android's state, a power button), Home with a heading, the count, a search and Install APK, smaller tiles, the control rail (Back, Android home, volume, screenshot, fullscreen), Android's screen matching the window, and the keyboard focused once Android's window shows (frontend.md, "The window after the review") | `682275b` `2cdc2f5`. Checked 2026-12-01 with unit tests and on hardware, offscreen against the installed daemon: the screen fixed at the stage's 1052×656, a tap, a screenshot, the search, Android focused before any input, the rail's Back and Android home (§7). Then `ed0a344`: a test's taps reached Android late, and now go at once. Installed from `2f963f6` on 2026-12-01 and from `ed0a344` the next day, and checked with the screen locked, headless and offscreen (§7): `tst_e2e` 11 of 11 twice, the volume keys, Ctrl and the wheel, fullscreen with an app, "Restart it here". On the desktop on 2026-12-02, driven with ydotool (§7) |
+| Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `8de4537`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
 
@@ -209,20 +210,19 @@ verification log), and for the frontend `docs/frontend.md`.
 ## Next
 
 1. **F8, button mapping** (frontend.md, "F8: as built"): built on
-   2026-12-02 (`9e3db9b` `af2e529`), checked with unit and QML tests and
+   2026-12-02 (`5416720` `12bf6d4`), checked with unit and QML tests and
    offscreen on hardware, **not installed** (the installed window is from
-   `71abd3d`). **Next:** on the desktop with real keys (the screen was
+   `ed0a344`). **Next:** on the desktop with real keys (the screen was
    locked as it was built), the maintainer's look, and a game with
    controls by hand.
 2. **GitHub:** `Azalea224/zx-player`, private, created on 2026-12-02 with
-   `gh` at the maintainer's request; `origin` already pointed at it.
-   **Not pushed:** seven commits carry personal email addresses as their
-   author, and the old D-Bus identifier, with the maintainer's personal
-   domain, is in the history (Open questions). Pushing as it is, or after
-   the maintainer rewrites it, is their call.
+   `gh` at the maintainer's request; `origin` points at it. The same day,
+   at their request, the history was rewritten to keep personal details
+   out (Decisions, 2026-12-02) and `main` pushed. Otherwise CLAUDE.md's
+   rule stands: push only when the maintainer asks.
 3. **The window after F7's review** (frontend.md, "The window after the
    review"): built from the mockup the maintainer approved on
-   2026-12-01 (`aff577f` `73458f9`, then `71abd3d`), installed, checked
+   2026-12-01 (`682275b` `2cdc2f5`, then `ed0a344`), installed, checked
    offscreen on hardware and, on 2026-12-02, on the desktop, driven with
    ydotool while the maintainer was away (integration doc §7, "The
    installed window on the desktop"). Two small things seen on the
@@ -237,7 +237,7 @@ verification log), and for the frontend `docs/frontend.md`.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
-desktop, fixed in `e9ec439`, installed and confirmed; installing an APK
+desktop, fixed in `846b61c`, installed and confirmed; installing an APK
 from the window works (the maintainer, by hand); the design as a whole
 isn't approved: the maintainer asked for Android inside the window, with
 button mapping, and with taps and drags (F7 and F8). Their look at the
@@ -249,8 +249,8 @@ the window, zx-player's Home as the home screen, the same design
 tightened, the current tab in a rounded outline.
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`,
-last on 2026-12-02 from `71abd3d`: the window after the cleanup, and the
-daemon as since `13d79bd`, with `StartOn` (capability `display`). Checked
+last on 2026-12-02 from `ed0a344`: the window after the cleanup, and the
+daemon as since `81debd4`, with `StartOn` (capability `display`). Checked
 after the install: the daemon's capabilities, the installed window
 headless, with its socket and nothing started, and `tst_e2e` against
 the installed daemon. Reinstall after changes
@@ -272,9 +272,9 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   freeze again; the adb key never expires.
 - 2026-11-29: RemoveApp goes through Android's own uninstall dialog over App
   info and waits for the answer, with a new `Cancelled` error, and `remove`
-  is back in `Capabilities` (`76ee3f8`, integration doc §6.15).
+  is back in `Capabilities` (`1e6bafe`, integration doc §6.15).
 - 2026-11-30: with an app window open, the dialog shows inside that window
-  instead (`ca43d9a`, integration doc §6.15). The daemon's own RemoveApp run
+  instead (`041243a`, integration doc §6.15). The daemon's own RemoveApp run
   that day (§7) went as specified, except that with an app open every
   removal left App info's window behind, showing its last frame, and the
   maintainer asked for a fix. Bringing the launcher up afterwards would not
@@ -292,7 +292,7 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   session (the one exception to session paths from `GetSession`, now in
   CLAUDE.md), and the entries as the grid's source in every state.
 - 2026-12-01: on review, the window takes the desktop's style instead of
-  Fusion with the desktop's colors (frontend.md, Look; `e9ec439`).
+  Fusion with the desktop's colors (frontend.md, Look; `846b61c`).
 - 2026-12-01: the design isn't approved as a whole: the maintainer wants
   Android inside the window, with button mapping, and with taps and drags.
   Proposed as F7 and F8 (frontend.md), with open questions.
@@ -306,6 +306,17 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   home screen (Android's own stays hidden), and the current tab in a
   rounded outline rather than a shadow (frontend.md, "The window after
   the review").
+- 2026-12-02: the history rewritten at the maintainer's request,
+  with `git filter-branch`, to keep personal details out. The old D-Bus
+  identifier, on the maintainer's personal domain, became
+  `dev.example.ZxPlayer` in `docs/api.md`'s two versions that had it
+  (`1acc983` added it, `0b5a06a` renamed it), and the six commits that
+  had a personal email address as their author's got the GitHub noreply
+  address the others use. Every commit got a new hash; five commit
+  messages and the docs cite the new ones. The files at the tip are
+  unchanged. A bundle of the history before the rewrite is in
+  `.git/zx-player-before-rewrite-2026-12-02.bundle`, never pushed: delete
+  it once it isn't needed. Further rewrites are the maintainer's call.
 
 ## How changes are checked off hardware
 
@@ -359,7 +370,7 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   QT_FORCE_STDERR_LOGGING=1`. It creates `Main` from
   `file:<repo>/frontend/qml`, starts Android with the window's power
   button against the installed daemon (it has `StartOn` since
-  `13d79bd`), and saves `grabImage` screenshots. Android draws on the
+  `81debd4`), and saves `grabImage` screenshots. Android draws on the
   window's own socket, so nothing shows on the maintainer's screen; stop
   it at the end and wait for `stopped` before the next run, or two runs
   stop each other's Android. `findChild` doesn't reach into the tabs'
@@ -367,7 +378,7 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   `dbus-run-session --config-file=frontend/tests/session.conf` the same
   runs without any daemon or Android, for the window's own behavior.
   Screenshots from the rail go to `~/Pictures/zx-player`: delete them
-  afterwards. Before `71abd3d`, a tap from such a test reached Android
+  afterwards. Before `ed0a344`, a tap from such a test reached Android
   only with the next tap or screenshot (frontend.md, "Sending at once").
 - **The desktop** (2026-12-02): before driving it with ydotool, check that
   the screen is unlocked (`qs -c caelestia ipc call lock isLocked`) and the
@@ -398,8 +409,8 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   pointer_location 1` over adb, then `settings delete`) shows the touches
   Android gets.
 - The 2026-12-01 and 12-02 sessions left the machine as they found it,
-  apart from the reinstalls (from `0b0d960`, `13d79bd`, `f725de7`, then
-  `71abd3d`) and `qt6-wayland`: Android stopped, the daemon running, no
+  apart from the reinstalls (from `aabe13d`, `81debd4`, `2f963f6`, then
+  `ed0a344`) and `qt6-wayland`: Android stopped, the daemon running, no
   adb server, Caelestia's idle inhibitor toggle as it was (on, without
   its window), the throwaway inhibitor stopped, workspace 2 showing on
   DP-3, Android's pointer location off again, F-Droid installed,
@@ -477,8 +488,3 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   then confirm itself). A pull request with it (both patch files) might land
   sooner, but it would be a contribution from the maintainer's account, so
   it's their call.
-- **Git history:** the old D-Bus identifier is still in history at `e32ce52`
-  (added) and `a133c04` (removed), and seven commits have personal email
-  addresses as their author's (the rest use GitHub's noreply address).
-  The maintainer handles history rewrites; never rewrite or push unless
-  they ask. The private GitHub repository exists since 2026-12-02, empty.

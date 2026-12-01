@@ -752,7 +752,7 @@ finished. Fix: `ListApps` waits for `Ready` while `running && !ready`
 
 ### LaunchApp and InstallApk (2026-11-26, same machine)
 
-Dev build (`a288003`..`dd443a9`) in place of the installed daemon. The test
+Dev build (`385d740`..`f35dfd3`) in place of the installed daemon. The test
 APK is the F-Droid client (`org.fdroid.fdroid`). A copy with `META-INF/`
 stripped serves as an APK Android rejects (unsigned).
 
@@ -783,7 +783,7 @@ stripped serves as an APK Android rejects (unsigned).
 
 ### AppsChanged and RemoveApp (2026-11-27, same machine)
 
-Dev build (`511a5b8`..`63c2857`, then with `ed7da24` and `1ac8768`) in place
+Dev build (`2ea6bed`..`dc69b8e`, then with `3b52855` and `3b6cc49`) in place
 of the installed daemon, with `zxctl watch` and `inotifywait` on the launcher
 entries running throughout. Test APK: the F-Droid client again. The image is
 LineageOS 20.0 (Android 13, SDK 33).
@@ -795,7 +795,7 @@ LineageOS 20.0 (Android 13, SDK 33).
 | Idle until Android suspended (60 s after `Ready`) | ✅ No signal, except one 22 s after boot: the session rewrote one more entry because Android reported a package change for another installed app (likely a store update) |
 | `remove` of an unknown package while frozen | ✅ Unfroze, listed, `InvalidArgument: … is not installed` in 0.12 s. `app remove` was not called |
 | Plain `waydroid app remove` of an unknown package | `Failed with code: -3`, then `Failed to uninstall package: …`, exit 0, in 0.08 s |
-| `remove` of F-Droid (installed) | ❌ Waydroid can't: `waydroid app remove` fails the same way for installed packages (§3) and removes nothing. Before `ed7da24` the daemon didn't see that error (stderr) and reported `Failed` after the 30 s confirmation. Since `1ac8768`: `Failed` in 0.15 s, naming the Android 12+ cause. F-Droid untouched |
+| `remove` of F-Droid (installed) | ❌ Waydroid can't: `waydroid app remove` fails the same way for installed packages (§3) and removes nothing. Before `3b52855` the daemon didn't see that error (stderr) and reported `Failed` after the 30 s confirmation. Since `3b6cc49`: `Failed` in 0.15 s, naming the Android 12+ cause. F-Droid untouched |
 | `install` of F-Droid over itself (`zxctl`) | ✅ 2.2 s. The entry was rewritten twice in the same second: **one** `AppsChanged`, before `InstallApk` returned |
 | Plain `waydroid app install` of the same APK (outside zx-player) | ✅ The CLI returned in 0.1 s, and the entry was rewritten twice about 1 s later: **one** `AppsChanged` |
 | `stop` | ✅ `stopping`, `stopped`. No signal, no entry changes |
@@ -804,7 +804,7 @@ LineageOS 20.0 (Android 13, SDK 33).
 **Findings:**
 * **Waydroid logs to stderr** (§3). Since M1, `cli::run` had looked for log
   lines on stdout only, so the daemon never detected any known error. Fixed in
-  `ed7da24`, with tests that run real processes.
+  `3b52855`, with tests that run real processes.
 * **Waydroid's `removeApp` is broken on Android 12+ images** (§3). RemoveApp
   can't remove anything on this machine.
 * After an unfreeze that opens no window, **Android doesn't suspend again**
@@ -820,7 +820,7 @@ LineageOS 20.0 (Android 13, SDK 33).
 
 ### Freezing again, InstallApk's result, removeApp's cause (2026-11-28, same machine)
 
-Dev build `b9f36b8` in place of the installed daemon, with `zxctl watch`
+Dev build `8de4537` in place of the installed daemon, with `zxctl watch`
 running, and adb for Android's own view (`docs/STATUS.md`). No window was
 opened. Test APK: the installed F-Droid client, copied from Android's
 `/data/app`.
@@ -878,7 +878,7 @@ watch` and `inotifywait` throughout. Single-window mode, home
 
 ### RemoveApp through the daemon (2026-11-30, same machine)
 
-The dev build of `zx-playerd` (`84028e4`) in place of the installed one,
+The dev build of `zx-playerd` (`30d8bb1`) in place of the installed one,
 `zxctl remove` in the background, `zxctl watch` throughout, adb to answer the
 dialog (`uiautomator dump`, `input tap` on `android:id/button1` or
 `button2`) and to read `waydroid.open_windows`, `hyprctl clients` for the
@@ -906,12 +906,12 @@ stopped, the installed daemon restarted and the idle inhibitor turned off.
 * With another app open, each `RemoveApp` left a stale Settings window,
   after an OK as well as after BACK following a Cancel. They pile up
   (§6.15). `waydroid.open_windows` counts them, but here Calculator kept
-  Android awake anyway, and HOME closed them. Hence `ca43d9a`: with an app
+  Android awake anyway, and HOME closed them. Hence `041243a`: with an app
   window open, the dialog shows inside it, without App info.
 
 ### The dialog in the open app window (2026-11-30, same machine)
 
-The dev build of `ca43d9a` in place of the installed daemon, driven as in
+The dev build of `041243a` in place of the installed daemon, driven as in
 the run before: `zxctl remove` in the background, `zxctl watch`, adb to
 press the dialog's buttons and to read `waydroid.open_windows` and the top
 activity, `hyprctl clients` for the Wayland windows, `grim` on a window
@@ -934,7 +934,7 @@ and per reinstall. Afterwards the session was stopped, the installed daemon
 restarted and the idle inhibitor turned off.
 
 **Findings:**
-* `ca43d9a` works: with an app window open, the dialog shows inside it and
+* `041243a` works: with an app window open, the dialog shows inside it and
   leaves no window behind. With none open, App info is still used, and a
   retry after a Cancel shows the dialog over the App info left open.
 * Without App info, the dialog comes up 1.5 s sooner.
@@ -947,7 +947,7 @@ restarted and the idle inhibitor turned off.
 
 ### Apps while Android is off (2026-11-30, same machine)
 
-The daemon and frontend installed by `./install.fish` from `366a902`, with
+The daemon and frontend installed by `./install.fish` from `8af0dfc`, with
 `ListCachedApps` (§6.11), `zxctl watch` throughout, and `tst_e2e` driving
 the window (frontend.md, Tests).
 
@@ -981,8 +981,8 @@ installed daemon adopted it as external. Apps opened with `zxctl launch`.
 
 ### Android in the window: F7 (2026-12-01, same machine)
 
-The dev daemon (`6e7642d` and later) in place of the installed one, and the
-real window from `d8f81f7`'s tree, offscreen with Qt Quick's software
+The dev daemon (`f9263bb` and later) in place of the installed one, and the
+real window from `45daefa`'s tree, offscreen with Qt Quick's software
 renderer, driven by a throwaway Qt Quick Test through `tst_e2e`'s binary
 (frontend.md, "F7: as built").
 
@@ -998,7 +998,7 @@ renderer, driven by a throwaway Qt Quick Test through `tst_e2e`'s binary
 ### The window after the review: keys (2026-12-01, same machine)
 
 The frontend from the cleanup's tree, offscreen against the installed
-daemon (`bc01deb`), with adb's `dumpsys input` and `dumpsys power` while
+daemon (`b6f250d`), with adb's `dumpsys input` and `dumpsys power` while
 Calculator was open in its tab.
 
 | Check | Result |
@@ -1012,7 +1012,7 @@ Calculator was open in its tab.
 
 ### The window after the cleanup, installed (2026-12-01, same machine)
 
-`./install.fish` from `f725de7`, with the screen locked, so not on the
+`./install.fish` from `2f963f6`, with the screen locked, so not on the
 desktop: the installed window headless in `cage`, and the frontend's
 tree offscreen through `tst_e2e`'s binary against the installed daemon,
 with adb.
@@ -1026,13 +1026,13 @@ with adb.
 | Ctrl and the wheel | ✅ Two fingers, from 120 to 200 px apart and back (Android's pointer location: "P: 0 / 2", two traces) |
 | Fullscreen from the rail, then Android home | ✅ No top bar, the screen fit beside the rail; Android home closed the tab, and the window left fullscreen, Home with its top bar |
 | "Restart it here" | ✅ With Android started by `zxctl start` on the desktop's display, the window's banner offered it; Android was ready in the window 11.0 s after the click, and Calculator opened in its tab. No Waydroid window was left on the desktop |
-| Taps from a test, before `71abd3d` | ❌ A tap after a quiet moment reached Android only with the next tap or screenshot: in Calculator, 7 showed with +, and 8 with =. `dumpsys input` had no motion event after the first tap, and both of its events once the second came. The window had sent them at once (`WAYLAND_DEBUG=server`), but Qt's compositor flushes its clients as its event loop is about to wait (it connects to `aboutToBlock`), which `TestCase.wait` never lets it do. The same with the window before the cleanup (`bc01deb`) |
-| Taps from a test, with `AndroidDisplay::flush` (`71abd3d`) | ✅ Each key at once: 7, 7+, 7+8, 15, 1, 1+, 1+2, 3 |
-| `tst_e2e` from `71abd3d`, installed the next day | ✅ 11 of 11 in 41 s, Ready at 10.4 s |
+| Taps from a test, before `ed0a344` | ❌ A tap after a quiet moment reached Android only with the next tap or screenshot: in Calculator, 7 showed with +, and 8 with =. `dumpsys input` had no motion event after the first tap, and both of its events once the second came. The window had sent them at once (`WAYLAND_DEBUG=server`), but Qt's compositor flushes its clients as its event loop is about to wait (it connects to `aboutToBlock`), which `TestCase.wait` never lets it do. The same with the window before the cleanup (`b6f250d`) |
+| Taps from a test, with `AndroidDisplay::flush` (`ed0a344`) | ✅ Each key at once: 7, 7+, 7+8, 15, 1, 1+, 1+2, 3 |
+| `tst_e2e` from `ed0a344`, installed the next day | ✅ 11 of 11 in 41 s, Ready at 10.4 s |
 
 ### The installed window on the desktop (2026-12-02, same machine)
 
-The window installed from `71abd3d`, launched by Hyprland on a workspace
+The window installed from `ed0a344`, launched by Hyprland on a workspace
 of its own on a 2560×1440 monitor at scale 1, and driven like a user
 with ydotool (the pointer placed with Hyprland's `cursor.move`), while
 the maintainer was away. Screenshots of the window only (`grim -g`).
