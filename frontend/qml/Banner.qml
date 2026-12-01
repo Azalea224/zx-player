@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // A message strip under the header. It closes with its button or, with a
-// `timeout` in ms, by itself, and comes back when its text changes.
+// `timeout` in ms, by itself, and comes back when its text changes. With an
+// `action`, a button offers it.
 Pane {
     id: banner
 
@@ -11,6 +12,9 @@ Pane {
     property int timeout: 0
     property bool dismissed: false
     readonly property bool shown: text !== "" && !dismissed
+    property string action
+
+    signal actionRequested()
 
     // The same message again, e.g. a second failed Start.
     function show(message: string) {
@@ -45,6 +49,13 @@ Pane {
             Layout.fillWidth: true
             text: banner.text
             wrapMode: Text.Wrap
+        }
+
+        Button {
+            objectName: "bannerAction"
+            visible: banner.action !== ""
+            text: banner.action
+            onClicked: banner.actionRequested()
         }
 
         Button {

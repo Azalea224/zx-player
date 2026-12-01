@@ -29,6 +29,19 @@ TestCase {
         verify(banner.shown);
     }
 
+    function test_an_action_is_a_button() {
+        const banner = createTemporaryObject(bannerComponent, testCase);
+        banner.show("Android is running outside this window");
+        const button = findChild(banner, "bannerAction");
+        verify(button);
+        verify(!button.visible);
+        banner.action = "Restart it here";
+        verify(button.visible);
+        actionSpy.target = banner;
+        mouseClick(button);
+        compare(actionSpy.count, 1);
+    }
+
     function test_without_timeout_it_stays() {
         const banner = createTemporaryObject(bannerComponent, testCase);
         banner.show("stays");
@@ -38,8 +51,16 @@ TestCase {
 
     name: "Banner"
     when: windowShown
+    // Visible, for the action button's clicks.
+    visible: true
     width: 640
     height: 100
+
+    SignalSpy {
+        id: actionSpy
+
+        signalName: "actionRequested"
+    }
 
     Component {
         id: bannerComponent

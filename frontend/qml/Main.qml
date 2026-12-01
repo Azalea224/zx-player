@@ -77,6 +77,16 @@ ApplicationWindow {
     readonly property bool showToolbar: !blocked && (apps.count > 0 || situation === "ready")
     // An installed app to show once the list has it.
     property string revealPackage: ""
+    // Where Android draws (F7): in this window, or outside it, on the
+    // desktop, for a session started elsewhere.
+    readonly property bool canShowAndroid: DaemonClient.capabilities.indexOf("display") >= 0
+    readonly property bool androidUp: ["starting", "running", "frozen"].indexOf(DaemonClient.state) >= 0
+    readonly property bool androidHere: androidUp && DaemonClient.display !== "" && DaemonClient.display === DaemonClient.ownDisplay
+    readonly property bool androidElsewhere: canShowAndroid && androidUp && DaemonClient.display !== "" && DaemonClient.display !== DaemonClient.ownDisplay
+    // Closing the window stops Android first, then quits (F7).
+    property bool quitting: false
+    // Android outside this window, stopped to start here.
+    property bool restarting: false
     readonly property var content: {
         if (situation !== "ready")
             return contents[situation] ?? contents.loading;
@@ -104,6 +114,32 @@ ApplicationWindow {
         return url.toString().toLowerCase().endsWith(".apk");
     }
 
+    function stopAndQuit() {
+        quitting = true;
+        if (DaemonClient.state === "stopped")
+            Qt.quit();
+        else
+            DaemonClient.stop();
+    }
+
+    function restartHere() {
+        restarting = true;
+        DaemonClient.stop();
+    }
+
+    // Android's display ends with this window: stop Android first, after
+    // asking while apps are open in it (F7). If the window quits anyway, the
+    // daemon stops Android once this process has left the bus.
+    onClosing: (close) => {
+        if (quitting || !androidHere)
+            return ;
+
+        close.accepted = false;
+        if (androidWindows.count > 0)
+            closeDialog.open();
+        else
+            stopAndQuit();
+    }
     Component.onCompleted: DaemonClient.ownDisplay = AndroidDisplay.socketName
     width: 960
     height: 640
@@ -129,6 +165,15 @@ ApplicationWindow {
             objectName: "failure"
             Layout.fillWidth: true
             timeout: 10000
+        }
+
+        // Android started outside this window draws on the desktop (F7).
+        Banner {
+            objectName: "elsewhere"
+            Layout.fillWidth: true
+            text: window.androidElsewhere && !window.restarting ? qsTr("Android is running outside this window, so its apps open on the desktop.") : ""
+            action: qsTr("Restart it here")
+            onActionRequested: window.restartHere()
         }
 
         // Home: the app grid, and one tab per open Android app (F7).
@@ -366,10 +411,58 @@ ApplicationWindow {
 
     Connections {
         function onFailed(method: string, error: string, message: string) {
+            // The daemon stops Android anyway once this process has gone.
+            if (method === "Stop" && window.quitting) {
+                Qt.quit();
+                return ;
+            }
+            window.restarting = false;
             failure.show(method === "Stop" ? qsTr("Couldn't stop Android: %1").arg(message) : qsTr("Couldn't start Android: %1").arg(message));
         }
 
+        function onStateChanged() {
+            if (DaemonClient.state !== "stopped")
+                return ;
+
+            if (window.quitting) {
+                Qt.quit();
+            } else if (window.restarting) {
+                window.restarting = false;
+                DaemonClient.start();
+            }
+        }
+
         target: DaemonClient
+    }
+
+    Dialog {
+        id: closeDialog
+
+        objectName: "closeDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: qsTr("Stop Android?")
+        onAccepted: window.stopAndQuit()
+
+        Label {
+            width: Math.min(implicitWidth, window.width * 0.8)
+            text: qsTr("Android runs in this window. Closing it stops Android and the apps open in it.")
+            wrapMode: Text.Wrap
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Stop and close")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+
+            Button {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+
+        }
+
     }
 
     header: StatusHeader {
