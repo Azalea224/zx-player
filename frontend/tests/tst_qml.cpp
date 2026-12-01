@@ -1,5 +1,8 @@
 #include <QApplication>
+#include <QtQml/QQmlExtensionPlugin>
 #include <QtQuickTest>
+
+Q_IMPORT_QML_PLUGIN(ZxPlayer_CorePlugin)
 
 // Runs the tst_*.qml files in tests/qml (QUICK_TEST_SOURCE_DIR). In a
 // QApplication, like the app (src/main.cpp), so that the views can also run

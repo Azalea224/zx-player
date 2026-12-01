@@ -8,13 +8,18 @@ import ZxPlayer.Core
 // The mouse is a finger, touch point 0. The wheel stays a wheel, so lists
 // scroll, and Ctrl and the wheel pinch with two fingers. The keyboard goes
 // to Android with the desktop's scan codes, which the surface item sends
-// (compositor.md, F7a results); an outline shows while it does.
+// (compositor.md, F7a results); an outline shows while it does. Keys the
+// app's controls use become touches instead, and the rail's Controls
+// button edits them (F8).
 Item {
     id: view
 
-    // The window's xdg surface, and its title, the app's label.
+    // The window's xdg surface, its title, the app's label, and the app.
     required property var shellSurface
     required property string title
+    required property string packageName
+    // The app's controls are being edited: Android gets no input meanwhile.
+    property bool editing: false
     // Showing: the keyboard then goes to Android.
     property bool current: visible
     readonly property var surface: shellSurface ? shellSurface.surface : null
@@ -108,7 +113,12 @@ Item {
     onCurrentChanged: {
         takeKeyboard();
         refocus.restart();
+        if (!current) {
+            mapper.releaseAll();
+            editing = false;
+        }
     }
+    onEditingChanged: mapper.releaseAll()
     onSurfaceChanged: {
         takeKeyboard();
         refocus.restart();
@@ -124,6 +134,24 @@ Item {
         }
 
         target: view.surface
+    }
+
+    // The app's controls (F8), and the touches they make from keys.
+    ControlsModel {
+        id: profile
+
+        packageName: view.packageName
+    }
+
+    TouchMapper {
+        id: mapper
+
+        controls: profile
+        screenSize: view.screenSize
+        onTouch: (finger, phase, point) => {
+            view.touch(["down", "move", "up"][phase], finger, point);
+        }
+        onFrame: view.frame()
     }
 
     Timer {
@@ -156,6 +184,30 @@ Item {
         scale: view.fit
         x: Math.round((view.stageWidth - view.screenSize.width * view.fit) / 2)
         y: Math.round((view.height - view.screenSize.height * view.fit) / 2)
+        onActiveFocusChanged: {
+            if (!activeFocus)
+                mapper.releaseAll();
+
+        }
+        // Keys the controls use become touches, not keys; while editing,
+        // every key is the editor's. The rest goes on to Android.
+        Keys.onPressed: (event) => {
+            if (view.editing) {
+                if (!event.isAutoRepeat && !controlsOverlay.keyPressed(event.key) && event.key === Qt.Key_Escape)
+                    view.editing = false;
+
+                event.accepted = true;
+                return ;
+            }
+            if (event.isAutoRepeat ? profile.hasKey(event.key) : mapper.press(event.key))
+                event.accepted = true;
+
+        }
+        Keys.onReleased: (event) => {
+            if (view.editing || (event.isAutoRepeat ? profile.hasKey(event.key) : mapper.release(event.key)))
+                event.accepted = true;
+
+        }
     }
 
     // The keyboard goes to Android.
@@ -174,6 +226,9 @@ Item {
     MouseArea {
         id: input
 
+        // Or else the mouse goes to Android as a mouse, through the surface
+        // item.
+        enabled: profile.mouseAsFinger && !view.editing
         width: view.stageWidth
         height: view.height
         onPressed: (mouse) => {
@@ -205,6 +260,29 @@ Item {
             }
             view.pinch(view.toScreen(wheel.x, wheel.y), wheel.angleDelta.y > 0);
         }
+    }
+
+    ControlsOverlay {
+        id: controlsOverlay
+
+        objectName: "controlsOverlay"
+        x: surfaceItem.x
+        y: surfaceItem.y
+        width: Math.round(view.screenSize.width * view.fit)
+        height: Math.round(view.screenSize.height * view.fit)
+        model: profile
+        editing: view.editing
+        visible: view.editing || (profile.shownWhilePlaying && profile.count > 0)
+    }
+
+    ControlsToolbar {
+        objectName: "controlsToolbar"
+        x: Math.max(8, Math.round((view.stageWidth - width) / 2))
+        y: 12
+        width: Math.min(implicitWidth, view.stageWidth - 16)
+        visible: view.editing
+        overlay: controlsOverlay
+        onDone: view.editing = false
     }
 
     // The control rail: Android's keys, then the window's own controls.
@@ -254,6 +332,17 @@ Item {
                 text: qsTr("Volume up")
                 icon.name: "audio-volume-high-symbolic"
                 onClicked: view.key(115)
+            }
+
+            RailSeparator {
+            }
+
+            RailButton {
+                objectName: "editControls"
+                text: view.editing ? qsTr("Done editing controls") : qsTr("Controls")
+                icon.name: "input-gaming-symbolic"
+                checked: view.editing
+                onClicked: view.editing = !view.editing
             }
 
             RailSeparator {
