@@ -650,6 +650,55 @@ different `XDG_DATA_HOME`.
       counts as the dialog. In multi-window mode the dialog would get a window
       of its own (untested).
 
+16. **Android's display and input, for a compositor of our own** (proposed
+    F7 and F8, frontend.md). What a Wayland compositor inside zx-player's
+    window would get. Facts from `refs/waydroid` and android_hardware_waydroid
+    (`lineage-20` at `a575cfc`, `hwcomposer/`), interface facts only, not yet
+    checked on hardware:
+    * **Which compositor.** The session takes `WAYLAND_DISPLAY` and
+      `XDG_RUNTIME_DIR` from its environment (`config/__init__.py:64-65`; an
+      absolute `WAYLAND_DISPLAY` is a path) and doesn't start without that
+      socket (`session_manager.py:51-67`). The container bind-mounts the
+      socket file, its realpath, as `/run/xdg/wayland-0` when it starts
+      (`lxc.py:202-206`, `config/__init__.py:44-45`), and only if the user
+      owns it (`lxc.py:188-193`). So Android draws to the compositor that
+      served that socket when the container started. One that comes later
+      on the same path isn't seen: the mount holds the old socket.
+    * **No compositor, no display.** The hwcomposer connects once
+      (`wayland-hwc.cpp:2109`). When the connection dies, it logs why, adds
+      it to `/data/waydroid_hwc_wayland_error.txt` (`<waydroid_data>/` on
+      the host) and aborts (`:2057-2091`). Restarted, it can only reach the
+      same dead socket. So the compositor must outlive the session.
+    * **What it binds** (`registry_handle_global`, `:1892-1975`):
+      `wl_compositor`, `wl_subcompositor`, `xdg_wm_base` (or `wl_shell`),
+      `wl_seat`, `wl_shm`, `wl_output`, and where offered `wp_presentation`,
+      `wp_viewporter`, `zwp_linux_dmabuf_v1` (gralloc `gbm` or `cros`) or
+      `android_wlegl` (Halium), `zwp_tablet_manager_v2`,
+      `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1`,
+      `zwp_idle_inhibit_manager_v1`, `wp_fractional_scale_manager_v1`,
+      `wl_data_device_manager` (the clipboard), `gtk_shell1` and
+      `mir_shell_v1`. Buffers are `wl_shm` with `ro.hardware.gralloc=default`,
+      as on the verification machine, and dmabufs with `gbm` or `cros`
+      (`:1939-1947,1997-2006`).
+    * **Input.** `wl_touch` becomes Android's touchscreen: multi-touch with
+      slots, up to 10 points (`MAX_TOUCHPOINTS`, `wayland-hwc.h:89`), at the
+      surface position, scaled and moved by the surface's place on Android's
+      screen (`wayland-hwc.cpp:1133-1178`). `wl_pointer` becomes a mouse and
+      `wl_keyboard` a keyboard. Each goes as evdev events into a pipe that
+      Android reads (`ensure_pipe`, `:721`). So a compositor can give
+      Android touches of its own making, from the mouse or from keys.
+    * **Size.** Android's screen takes the size of the first `xdg_toplevel`
+      configure, unless `persist.waydroid.width` and `height` are set
+      (`:138-156,202-216`), for the whole boot. Later configures only scale
+      the window's buffer, with `wp_viewporter` where offered (`:567-568`).
+      The density is `ro.sf.lcd_density`, or 180 × the output's scale
+      (`:158-171`).
+    * **Windows** follow §6.15: in single-window mode (the default) the
+      composed screen goes into a toplevel for the bottom-most visible task,
+      app id `waydroid.<package>`, and every window closes when the launcher
+      comes on top. A compositor's `close` on a toplevel removes that task
+      (`:233-262`), which closes the app.
+
 ---
 
 ## 7. Verified on hardware

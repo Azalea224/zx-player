@@ -62,10 +62,10 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | `AppsChanged`: inotify on the launcher entries, debounced (300 ms quiet, 2 s max), plus requests from InstallApk/RemoveApp for packages without an entry; retried until the directory exists (§6.14). One signal per boot and per install, also for changes outside zx-player | `511a5b8`, verified 2026-11-27 (§7) |
 | `RemoveApp` through Android's own uninstall dialog, inside the open app window or, with none open, over the app's App info page, waiting for the answer (Ok, `Cancelled`, `Timeout`), the dialog seen through the installer's `oom_score_adj` in `/proc` (§6.15); `remove` back in `Capabilities`. Same prepare rules, must be in `app list`, shares the install queue, confirmation by deleted entry / app list (§6.13). It replaces `waydroid app remove`, which can't remove anything on Android 12+ (proven and reported as [android_vendor_waydroid#64](https://github.com/waydroid/android_vendor_waydroid/issues/64)) | `f28cd75` `1ac8768` `933f433`, then `76ee3f8`, `ca43d9a` (the dialog in the open app window). The dialog flow verified by hand 2026-11-29, the daemon's own run and `ca43d9a` 2026-11-30 (§7) |
 | `zxctl remove <pkg>` (says it waits for the dialog), `zxctl watch` (property changes and AppsChanged) | `63c2857` `bafcc52`, used throughout 2026-11-27 |
-| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop |
+| Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). On 2026-12-01 the maintainer installed an APK from the installed window by hand, which worked |
 | Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`, `0898e77` (the GPU step in `tst_e2e`). Installed with `./install.fish` and verified 2026-11-30 against the installed daemon: `tst_e2e` 9 of 9 in 34 s, `Gpu` `software` 0.2 s after Ready and `""` again on stop (`zxctl watch`), and the installed `zx-player`, headless in `cage`, with "Software rendering" and the 15 apps (`docs/frontend.md`). Not on hardware: a failed app list, and the app launcher's entry (valid, not looked at) |
 | Frontend F6: apps while Android is off. `ListCachedApps` (daemon: the launcher apps from their entries, without asking Android, capability `cached-list`, `zxctl apps --cached`), the grid listing with it in every state, and a click while Android is off starting it, then opening the app | `261ba22` (design), `9b88703` `83029df` `3ca141c` `420ae6d`. Checked with unit tests, and with the dev daemon on a private bus while Android was off: `zxctl apps --cached` and the window, headless, listed the 15 launcher apps. Installed with `./install.fish` from `366a902` and verified 2026-11-30: the installed window, opened with Android off, showed the 15 apps and started nothing; `tst_e2e` passed 11 of 11 in 47 s, its new step clicking Calculator with Android off: Start, Ready 9.3 s later, and Android asked to launch it 9 ms after Ready (the daemon's log) |
-| Frontend, from the review: the desktop's look. The app is a `QApplication` and takes the Qt Quick style the environment chooses, otherwise KDE's `org.kde.desktop`, in which the desktop's widget style draws the controls (Darkly here), otherwise Fusion (frontend.md, Look) | `e9ec439`. Checked 2026-12-01 with unit tests, the view tests in both styles, and headless with the machine's own environment (`cage`, offscreen): the window, tile menu, tooltip, banner and changes panel drawn by Darkly, and `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding. Installed with `./install.fish` from `0b0d960` the same day: the installed window, headless, picked `org.kde.desktop`. The maintainer's look at it is pending |
+| Frontend, from the review: the desktop's look. The app is a `QApplication` and takes the Qt Quick style the environment chooses, otherwise KDE's `org.kde.desktop`, in which the desktop's widget style draws the controls (Darkly here), otherwise Fusion (frontend.md, Look) | `e9ec439`. Checked 2026-12-01 with unit tests, the view tests in both styles, and headless with the machine's own environment (`cage`, offscreen): the window, tile menu, tooltip, banner and changes panel drawn by Darkly, and `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding. Installed with `./install.fish` from `0b0d960` the same day: the installed window, headless, picked `org.kde.desktop`, and the maintainer confirmed the look |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -171,17 +171,24 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **The rest of the maintainer's review**, begun 2026-12-01 on the
-   installed F1 to F6: (1) the app launcher's entry is fine; (2) the
-   window looked like Qt's default instead of the desktop, fixed in
-   `e9ec439` and installed, for the maintainer to look at again; (3)
-   installing with the file dialog and drag and drop, and (4)
-   approving the design as a whole (frontend.md is still "proposed"),
-   which the maintainer wants to come back to after (2). With `e9ec439`,
-   "Install APK…" should open LXQt's file dialog (qtengine's
-   `dialogTheme`), whose plugin checks for a `QApplication`, instead of Qt
-   Quick's own; not tried yet. (3) needs a copy of F-Droid's APK
-   (Environment, install tests).
+1. **F7 and F8: Android in the window** (frontend.md), proposed on
+   2026-12-01 after the review: the window as Android's display (a
+   Wayland compositor of its own, Qt Wayland Compositor), apps in tabs,
+   the mouse as a finger, and button mapping. It waits for the
+   maintainer's answers to its open questions: the license
+   (GPL-3.0-or-later, which Qt Wayland Compositor needs), closing the
+   window stopping Android, tabs only, the resolution, the mouse, the
+   first controls. Then F7a, a spike by hand, which needs `qt6-wayland`
+   installed (`sudo pacman -S qt6-wayland`, the maintainer's to run) and
+   their go, since it restarts Android. The facts: integration doc §6.16,
+   from the hwcomposer's source, not yet checked on hardware.
+
+The review on 2026-12-01, of the installed F1 to F6: the app launcher's
+entry is fine; the window looked like Qt's default instead of the
+desktop, fixed in `e9ec439`, installed and confirmed; installing an APK
+from the window works (the maintainer, by hand); the design as a whole
+isn't approved: the maintainer asked for Android inside the window, with
+button mapping, and with taps and drags (F7 and F8).
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`,
 last on 2026-12-01 from `0b0d960`, with the look fix (the daemon
@@ -227,6 +234,9 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   CLAUDE.md), and the entries as the grid's source in every state.
 - 2026-12-01: on review, the window takes the desktop's style instead of
   Fusion with the desktop's colors (frontend.md, Look; `e9ec439`).
+- 2026-12-01: the design isn't approved as a whole: the maintainer wants
+  Android inside the window, with button mapping, and with taps and drags.
+  Proposed as F7 and F8 (frontend.md), with open questions.
 
 ## How changes are checked off hardware
 

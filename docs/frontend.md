@@ -1,9 +1,11 @@
 # zx-player frontend design (v1)
 
 Status: **proposed (2026-11-30)**, not yet approved as a whole. Its open
-questions were answered on 2026-11-30 (Resolved questions, at the end). It
-builds on the D-Bus API in [`api.md`](api.md), the only thing the frontend
-talks to.
+questions were answered on 2026-11-30 (Resolved questions, at the end). On
+review, on 2026-12-01, the maintainer asked for Android inside the window,
+with button mapping, and with taps and drags: proposed as F7 and F8
+(below), which would replace "What it is". It builds on the D-Bus API in
+[`api.md`](api.md), the only thing the frontend talks to.
 
 ## What it is
 
@@ -452,6 +454,132 @@ first when it is off (decided 2026-11-30, Resolved questions).
   `Ready`, `LaunchApp`, queued clicks, a failed `Start`), and a `tst_e2e`
   step after Stop: the grid still lists the apps, and a click on
   Calculator starts Android and opens it.
+
+## F7 and F8: Android in the window
+
+Status: **proposed (2026-12-01)**, from the review. The maintainer wants
+Android inside zx-player's window, with button mapping, and with taps and
+drags. That replaces "What it is" above: the window becomes Android's
+screen, and apps no longer open in windows of their own on the desktop.
+The facts it builds on are in the integration doc, §6.16.
+
+### What it looks like
+
+* Tabs across the window: **Home**, the app grid as now, then one tab per
+  open Android app, with its icon and name. Opening an app from Home opens
+  its tab, or goes to it. Closing a tab closes the app in Android.
+  Android's own launcher never shows: when an app goes back to it, the
+  app's tab closes, and Home shows.
+* An app's tab is Android's screen, scaled to fit, with its aspect ratio
+  kept.
+* The header, the banners and the changes panel stay. Uninstall's dialog
+  shows in the app's tab, or in a tab of its own for App info.
+
+### How: the window is Android's display
+
+* The window runs a Wayland compositor of its own (Qt Wayland Compositor)
+  on a socket in `XDG_RUNTIME_DIR`, and Android's session starts on it. So
+  Android's hwcomposer is a client of the window, and Android's windows
+  are items in the window's scene.
+* Android's display dies with that compositor (§6.16), so Android runs
+  while the window is open. Closing the window stops Android, after asking
+  while apps are open. Keeping Android running with the window closed is
+  left for later: the window's process would have to stay.
+* Android started elsewhere (`zxctl start`, `waydroid session start`)
+  draws on the desktop as now. The window says so and offers to restart it
+  inside.
+* Android's screen size is fixed for a boot (§6.16). The compositor asks
+  for 1280×720 at the start, light enough for software rendering, and the
+  tab scales it.
+
+### The daemon
+
+* `StartOn(s display) → ()`: `Start`, with the session on the Wayland
+  socket `display`, a name in the user's `XDG_RUNTIME_DIR` that must exist
+  and be the user's (Waydroid requires both), instead of the daemon's own
+  `WAYLAND_DISPLAY`. A session already on it is adopted. One on another
+  display gives `Busy`, saying where. Capability `display`.
+* The session belongs to its caller: when the caller's D-Bus connection
+  goes, because the window closed or crashed, the daemon stops the session,
+  which has lost its display anyway.
+* A `Display` property, the session's socket, tells a window whether the
+  session is its own (`GetStatus` already has `wayland_display`).
+
+### Input
+
+* **Taps and drags.** In an app's tab, the mouse is a finger: pressing,
+  moving and releasing it is a touch going down, moving and up. So taps,
+  long presses, drags and swipes work as on a phone. The wheel stays a
+  wheel, so lists scroll, and Ctrl and the wheel pinch with two fingers.
+  A switch per app gives the mouse back as a mouse, for apps made for one.
+* **The keyboard** goes to Android, except mapped keys and zx-player's own
+  shortcuts.
+* **Button mapping** (F8). Per app, controls on Android's screen, each
+  turning keys into touches:
+  * **Tap:** a finger on a point while the key is held.
+  * **D-pad:** four keys, e.g. WASD, move a finger out from a center,
+    diagonals included.
+  * **Swipe:** a key drags a finger along a path.
+  * **Repeat:** taps while the key is held.
+
+  An editor over the app's tab places them: add one, drag it into place,
+  press its keys. While playing they show faintly, or not at all (a
+  toggle). They are saved per package, in
+  `$XDG_CONFIG_HOME/zx-player/controls/<package>.json`, as fractions of the
+  screen, so they fit any size. Touches from controls and the mouse
+  together stay within Android's 10.
+* **Later:** mouse look, which needs pointer lock from the desktop, and Qt
+  offers none to a client; gamepads; the desktop's keyboard layout (the
+  compositor sends a keymap of its own, US by default).
+
+### What it costs
+
+* **License.** Qt Wayland Compositor is GPL-3.0 or commercial (Qt's
+  documentation). zx-player has no license yet. With the compositor, it
+  would be GPL-3.0-or-later, like Waydroid. Without it, the compositor
+  would be ours, on libwayland-server: xdg-shell, the seat, the buffers
+  and their drawing in Qt Quick, a lot more code.
+* **A dependency:** `qt6-wayland`, not installed on the development
+  machine yet.
+* **Limits.** Copy and paste between Android and the desktop needs a
+  bridge, later. Portrait apps show narrow on the landscape screen. The
+  desktop's own menu entries for Android apps (Waydroid's) still start
+  Android on the desktop while zx-player's is off. Two windows would fight
+  over Android until one window only (later) is done.
+
+### Milestones
+
+* **F7a, a spike by hand:** a minimal compositor in QML, with a session
+  started on it. Android draws, the mouse taps and drags, the first
+  configure sets the size, and what happens when the compositor quits.
+  It needs `qt6-wayland` and the maintainer's go, since it restarts
+  Android.
+* **F7:** Android in the window: the daemon's `StartOn`, with the session
+  tied to its caller, the compositor, the tabs, the life cycle, and taps
+  and drags.
+* **F8:** button mapping: the profiles, the editor, the touches.
+
+### Checks
+
+* Daemon: unit tests of `StartOn` (the socket's rules, adoption, `Busy`)
+  and of stopping a session whose caller left, with fakes.
+* Frontend: the input mapping, from the mouse and the controls to touch
+  points, as plain C++ tested without a screen; the compositor against a
+  test client on a private socket that records the touches it gets; QML
+  tests of the tabs and the editor.
+* On hardware: `tst_e2e` opens an app in its tab and taps it, and, by
+  hand, a game with controls.
+
+### Open questions
+
+1. GPL-3.0-or-later for zx-player, for Qt Wayland Compositor?
+2. Closing the window stops Android, after asking while apps are open?
+3. Apps only inside the window, in tabs, and no longer in windows of
+   their own on the desktop?
+4. Android's screen at 1280×720 to start with, scaled to the window, and
+   a setting later?
+5. The mouse as a finger by default, with a switch per app?
+6. Tap, D-pad, Swipe and Repeat as the first controls?
 
 ## Resolved questions
 
