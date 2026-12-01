@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-01. Read this first in a new session, then `CLAUDE.md`,
+Last updated 2026-12-01 (F7 built). Read this first in a new session, then `CLAUDE.md`,
 `docs/api.md` and `docs/waydroid-integration.md` (§6 has the design rules, §7
 the hardware verification log), and for the frontend `docs/frontend.md`.
 
@@ -185,9 +185,15 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
    takes touches, with two lessons for F7 (keys as the desktop's scan
    codes, the viewporter from C++) and the need to stop the session with
    the window confirmed (compositor.md, F7a results; integration doc
-   §6.16, §7). **Next: build F7** as designed (frontend.md), from the
-   daemon's `StartOn` and the session tied to its caller, then the
-   compositor, the tabs, and taps and drags; then F8. zx-player's own
+   §6.16, §7). **F7 is built** (2026-12-01: `6e7642d` `b9e3705`
+   `397f150` `baeb171` `d8f81f7`, frontend.md "F7: as built") and checked
+   on hardware offscreen with the dev daemon, not installed. **Next:**
+   `./install.fish` (the maintainer's call: it also installs the daemon's
+   `StartOn`) and the maintainer's look at Android in the window; then
+   `tst_e2e` on hardware with its new F7 checks (as before, with the
+   dialogs answered over adb), the checks frontend.md lists as not done
+   (Ctrl and the wheel, "Restart it here", real keys), and F8, button
+   mapping. zx-player's own
    license is still to be chosen, compatible with GPL-3.0 (the frontend
    as built is under its terms).
 

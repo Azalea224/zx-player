@@ -969,3 +969,19 @@ installed daemon adopted it as external. Apps opened with `zxctl launch`.
 | Qt's gaps | `wl_subsurface.set_desync` logs as unimplemented (no visible effect with one layer). The QML `PresentationTime` doesn't attach to the compositor, so `wp_presentation` isn't offered: the hwcomposer then keeps its own 60 Hz vsync, which feedback would only re-time (`hwcomposer.cpp:286-300,734`). No `Viewporter` QML type: added in C++ |
 | The compositor quits under a running Android | ✅ as §6.16 says: `Wayland client was disconnected: socket error: Connection reset by peer` in the log and in `<waydroid_data>/waydroid_hwc_wayland_error.txt`, then the composer's abort. Android's init restarts the composer, which fails each time with `Couldn't open Wayland display`. SurfaceFlinger and system_server stay up, without a display, and the session stays `RUNNING` and `Ready`. `zxctl stop` stopped it |
 | Not checked | Buffer transforms and several layers (Android composes on the CPU here, into one layer), dmabufs (gralloc `default` here) |
+
+### Android in the window: F7 (2026-12-01, same machine)
+
+The dev daemon (`6e7642d` and later) in place of the installed one, and the
+real window from `d8f81f7`'s tree, offscreen with Qt Quick's software
+renderer, driven by a throwaway Qt Quick Test through `tst_e2e`'s binary
+(frontend.md, "F7: as built").
+
+| Check | Result |
+|---|---|
+| `StartOn` from the window's Start | ✅ The session on `zx-player-<pid>`, the window's socket (`Display`), `Ready` 13 s later |
+| Apps in tabs | ✅ Calculator and Settings, each a toplevel (`waydroid.<package>`) and a tab. A click on Calculator's tab brought it to the front again (`LaunchApp`) |
+| Touches through the view | ✅ 7 + 8 = 15 in Calculator, each tap a press and a release 80 ms apart. With both in the same frame, the `=` was lost |
+| The wheel | ✅ Settings' list scrolled, as pointer axis events from Qt's surface item |
+| Closing the window with apps open | ✅ The "Stop Android?" dialog |
+| The caller leaving the bus | ✅ `left the bus: stopping the session on zx-player-<pid>` in the daemon's log, `stopped` 0.7 s later |

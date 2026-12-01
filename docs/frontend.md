@@ -461,11 +461,12 @@ first when it is off (decided 2026-11-30, Resolved questions).
 
 ## F7 and F8: Android in the window
 
-Status: **proposed (2026-12-01)**, from the review. The maintainer wants
-Android inside zx-player's window, with button mapping, and with taps and
-drags. That replaces "What it is" above: the window becomes Android's
-screen, and apps no longer open in windows of their own on the desktop.
-The facts it builds on are in the integration doc, §6.16.
+Status: F7 **built (2026-12-01)**, as answered (Questions, below); F8
+proposed. From the review: the maintainer wants Android inside zx-player's
+window, with button mapping, and with taps and drags. That replaces "What
+it is" above: the window becomes Android's screen, and apps no longer open
+in windows of their own on the desktop. The facts it builds on are in the
+integration doc, §6.16, and compositor.md.
 
 ### What it looks like
 
@@ -561,7 +562,8 @@ The facts it builds on are in the integration doc, §6.16.
   (compositor.md, F7a results).
 * **F7:** Android in the window: the daemon's `StartOn`, with the session
   tied to its caller, the compositor, the tabs, the life cycle, and taps
-  and drags.
+  and drags. Built on 2026-12-01 (`6e7642d`, `b9e3705`, `397f150`,
+  `baeb171`, `d8f81f7`; "F7: as built", below).
 * **F8:** button mapping: the profiles, the editor, the touches.
 
 ### Checks
@@ -574,6 +576,43 @@ The facts it builds on are in the integration doc, §6.16.
   tests of the tabs and the editor.
 * On hardware: `tst_e2e` opens an app in its tab and taps it, and, by
   hand, a game with controls.
+
+### F7: as built
+
+* **The daemon:** `StartOn(s display)` and the `Display` property
+  (api.md). The session stops when its caller leaves the bus.
+* **The window:** `AndroidCompositor.qml` serves `zx-player-<pid>` in
+  `XDG_RUNTIME_DIR` (`AndroidDisplay`, which also adds the viewporter, fixes
+  the output at 1280×720 and holds the seat). `DaemonClient::start()` calls
+  `StartOn` there when the daemon has `display`, so Start and a click on a
+  tile while Android is off (F6) both start Android in the window. Each
+  toplevel is configured at 1280×720 and becomes a row of `AndroidWindows`
+  and a tab (`AppTabs.qml`); `AndroidView.qml` shows it scaled to fit and
+  makes the touches.
+* **The life cycle:** closing the window with Android in it stops Android,
+  after a "Stop and close" dialog while apps are open; Android running
+  elsewhere gets a banner with "Restart it here".
+* **Checked** with unit tests (the daemon's socket rules and the caller's
+  departure; `AndroidWindows`; `StartOn` in `DaemonClient`; the banner's
+  action) and on hardware, with the real window offscreen, driven by a
+  throwaway test through `tst_e2e`'s binary, and the dev daemon in place of
+  the installed one: Start went to the window's socket, Android was ready
+  in 13 s, Calculator and Settings opened in tabs, taps reached Calculator
+  (7 + 8 = 15), the wheel scrolled Settings' list, a click on Calculator's
+  tab brought it back to the front, closing the window with two apps open
+  asked first, and when the window's process left, the daemon stopped
+  Android 0.7 s later. `tst_e2e` checks the window's display and
+  Calculator's tab too, not yet run on hardware.
+* **Not checked yet:** the window on the desktop (it needs `./install.fish`,
+  which also installs the daemon's `StartOn`), Ctrl and the wheel, "Restart
+  it here", keys from a real keyboard (Qt Test's key events carry no scan
+  code), machines where Android uses the GPU (dmabufs).
+* **Limits:** in Waydroid's single-window mode, every Android window closes
+  when an app goes back to Android's launcher (§6.15), so the app tabs all
+  close together; the apps stay in Android's recents and open again from
+  Home. A tap whose press and release arrive in the same frame can be lost,
+  as Calculator's `=` was in a test; a mouse click always takes longer, and
+  tests should press, wait and release.
 
 ### Questions
 

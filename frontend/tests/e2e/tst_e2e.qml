@@ -4,8 +4,9 @@ import QtTest
 import ZxPlayer.Core
 
 // The window end to end against the real daemon (docs/frontend.md), with
-// simulated input on the real window: Start, launching Calculator,
-// uninstalling an app twice through Android's dialog, installing it again
+// simulated input on the real window: Start, on the window's own display
+// (F7), launching Calculator into a tab of its own, uninstalling an app
+// twice through Android's dialog, installing it again
 // from its APK, Stop, then opening Calculator while Android is off, which
 // starts it, and Stop again. Someone, or adb, must answer the two
 // uninstall dialogs: Cancel the first, OK the second. Run by tst_e2e
@@ -24,8 +25,13 @@ TestCase {
         return object;
     }
 
-    // The app's tile, scrolled into view.
+    // The app's tile, scrolled into view, on Home (F7: apps have tabs).
     function tileOf(packageName) {
+        const tabs = find("tabs");
+        if (tabs.currentIndex !== 0)
+            mouseClick(find("homeTab"));
+
+        tryCompare(tabs, "currentIndex", 0);
         const row = apps.rowOf(packageName);
         verify(row >= 0, packageName + " is not listed");
         grid.positionViewAtIndex(row, GridView.Contain);
@@ -80,6 +86,8 @@ TestCase {
         verify(apps.count > 0);
         verify(grid.visible);
         verify(grid.canLaunch);
+        // F7: on this window's display.
+        compare(DaemonClient.display, DaemonClient.ownDisplay);
     }
 
     // The daemon learns how Android renders shortly after Ready (Gpu), and
@@ -99,6 +107,15 @@ TestCase {
         compare(tile.busy, "opening");
         tryCompare(tile, "busy", "", 120000);
         verify(!find("failure").shown, "launching failed: " + find("failure").text);
+        // F7: Calculator in a tab of its own, which shows.
+        const windows = find("androidWindows");
+        tryVerify(() => {
+            return windows.rowOf("com.android.calculator2") >= 0;
+        }, 30000, "no window for Calculator");
+        tryCompare(find("tabs"), "currentIndex", windows.rowOf("com.android.calculator2") + 1, 5000);
+        tryVerify(() => {
+            return find("androidSurface").surface !== null;
+        }, 10000, "Calculator's tab shows no surface");
     }
 
     function test_3_uninstall_cancelled() {
