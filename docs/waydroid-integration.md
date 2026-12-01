@@ -689,10 +689,13 @@ different `XDG_DATA_HOME`.
       Android touches of its own making, from the mouse or from keys.
     * **Size.** Android's screen takes the size of the first `xdg_toplevel`
       configure, unless `persist.waydroid.width` and `height` are set
-      (`:138-156,202-216`), for the whole boot. Later configures only scale
-      the window's buffer, with `wp_viewporter` where offered (`:567-568`).
-      The density is `ro.sf.lcd_density`, or 180 × the output's scale
-      (`:158-171`).
+      (`:138-156,509-585`). That is the boot window's ("Waydroid", closed
+      again at once), before any app's. A later configure of another size
+      re-plugs Android's display at that size (`do_hotplug`,
+      `:174-199,202-227`): new `waydroid.display_width` and `height`, the
+      touch pipe made anew, and a hotplug for SurfaceFlinger. One of the
+      same size changes nothing. The density is `ro.sf.lcd_density`, or
+      180 × the output's scale (`:158-171`).
     * **Windows** follow §6.15: in single-window mode (the default) the
       composed screen goes into a toplevel for the bottom-most visible task,
       app id `waydroid.<package>`, and every window closes when the launcher
@@ -1002,7 +1005,27 @@ Calculator was open in its tab.
 |---|---|
 | Keys before any touch, the keyboard entered only as the window appeared | ❌ `RecentQueue` had the two `KeyEvent`s, but `FocusedWindows` was empty: dropped |
 | The keyboard entered again once the window had content | ✅ Calculator focused before any input |
-| The keyboard entered again just before a rail key | ❌ No `KeyEvent` reached the dispatcher afterwards; dropped from the rail since |
+| The keyboard entered again just before a rail key | ❌ No `KeyEvent` reached the dispatcher afterwards; dropped from the rail since. That test's waits never let the window send its events (next section), so the keys may only have been late |
 | The rail's Back | ✅ Closed Calculator's ⋮ menu. On Calculator's first screen it does nothing, and neither does adb's `input keyevent 4` |
 | The rail's Android home | ✅ The launcher came on top, the hwcomposer closed the window, and the tab went |
 | Android's power | `mWakefulness=Awake` throughout |
+
+### The window after the cleanup, installed (2026-12-01, same machine)
+
+`./install.fish` from `f725de7`, with the screen locked, so not on the
+desktop: the installed window headless in `cage`, and the frontend's
+tree offscreen through `tst_e2e`'s binary against the installed daemon,
+with adb.
+
+| Check | Result |
+|---|---|
+| The installed window, headless | ✅ The tidied Home: the 15 apps with Android's round icons, its socket, nothing started |
+| `tst_e2e` with F7's checks | ✅ 11 of 11 in 41 s: Android on the window's socket (`Display` 1.0 s after Start, Ready at 10.5 s), Calculator in its tab, both uninstall dialogs inside Calculator's window (Cancel, then OK, over adb), F-Droid back from its APK, and a launch while off (Ready 10.3 s after the click) |
+| The windows' sizes (`WAYLAND_DEBUG=server`) | The boot window (app id `Waydroid`, closed again at once) and Calculator's were both configured to 1052×656, so Android's screen was never re-plugged (§6.16, Size) |
+| The rail's volume keys | ✅ Android's music volume 5 → 6 → 5 for two presses up, then two down. Android's volume panel showed inside the app's window, without a tab of its own |
+| Ctrl and the wheel | ✅ Two fingers, from 120 to 200 px apart and back (Android's pointer location: "P: 0 / 2", two traces) |
+| Fullscreen from the rail, then Android home | ✅ No top bar, the screen fit beside the rail; Android home closed the tab, and the window left fullscreen, Home with its top bar |
+| "Restart it here" | ✅ With Android started by `zxctl start` on the desktop's display, the window's banner offered it; Android was ready in the window 11.0 s after the click, and Calculator opened in its tab. No Waydroid window was left on the desktop |
+| Taps from a test, before `71abd3d` | ❌ A tap after a quiet moment reached Android only with the next tap or screenshot: in Calculator, 7 showed with +, and 8 with =. `dumpsys input` had no motion event after the first tap, and both of its events once the second came. The window had sent them at once (`WAYLAND_DEBUG=server`), but Qt's compositor flushes its clients as its event loop is about to wait (it connects to `aboutToBlock`), which `TestCase.wait` never lets it do. The same with the window before the cleanup (`bc01deb`) |
+| Taps from a test, with `AndroidDisplay::flush` (`71abd3d`) | ✅ Each key at once: 7, 7+, 7+8, 15, 1, 1+, 1+2, 3 |
+| `tst_e2e` from `71abd3d`, installed the next day | ✅ 11 of 11 in 41 s, Ready at 10.4 s |

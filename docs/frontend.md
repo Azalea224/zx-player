@@ -378,6 +378,15 @@ menu, the GPU tooltip, a banner and the changes panel in that style, and
 `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding when
 set.
 
+After the cleanup of F7's window, on 2026-12-01, `./install.fish` from
+`f725de7`. The screen was locked, so the checks ran headless and
+offscreen: the installed window, in `cage`, showed the tidied Home, and
+`tst_e2e` passed against the installed daemon, 11 of 11 in 41 s, F7's
+checks included (the window's display, Calculator's tab). The checks
+around it found that a test's taps reached Android late, fixed in
+`71abd3d` ("The window after the review", below), installed the next
+day: `tst_e2e` passed again, 11 of 11 in 41 s.
+
 ## F6: apps while Android is off
 
 Status: **approved (2026-11-30)** as proposed: a new method rather than a
@@ -604,9 +613,10 @@ integration doc, §6.16, and compositor.md.
   Android 0.7 s later. `tst_e2e` checks the window's display and
   Calculator's tab too, not yet run on hardware.
 * **Not checked yet:** the window on the desktop (it needs `./install.fish`,
-  which also installs the daemon's `StartOn`), Ctrl and the wheel, "Restart
-  it here", keys from a real keyboard (Qt Test's key events carry no scan
-  code), machines where Android uses the GPU (dmabufs).
+  which also installs the daemon's `StartOn`), keys from a real keyboard
+  (Qt Test's key events carry no scan code), machines where Android uses
+  the GPU (dmabufs). Ctrl and the wheel, and "Restart it here", were
+  checked after the cleanup (below).
 * **Limits:** in Waydroid's single-window mode, every Android window closes
   when an app goes back to Android's launcher (§6.15), so the app tabs all
   close together; the apps stay in Android's recents and open again from
@@ -651,14 +661,24 @@ with the current tab in a rounded outline. Built the same day:
   window. Entering as the window appears is too early, so the view enters
   again once the window shows content and when its tab comes to the front
   (`AndroidDisplay::focus`). Rail keys go to the window that has the
-  keyboard; entering again just before a key had Android lose it.
+  keyboard.
+* **Sending at once:** Qt's compositor sends what it has queued for
+  Android as its event loop is about to wait, which a test's waits never
+  let it do: there, a tap reached Android only with the next one, and an
+  even number of taps hid it. So each group of touch points, each key and
+  each keyboard enter ends with `AndroidDisplay::flush()` (`71abd3d`).
 * **Checked** with unit tests (`tst_androiddisplay`: the screen size, file
   names, screenshots; search in `tst_applistmodel`; the badge's words in
   `tst_statusheader`) and on hardware, offscreen against the installed
   daemon: the screen fixed at the stage's 1052×656, a tap, a screenshot,
   the search, Android focused before any input, the rail's Back closing
   Calculator's menu, and Android home closing the app tabs. Without
-  Android: fullscreen ending as the app's tab goes.
+  Android: fullscreen ending as the app's tab goes. Installed from
+  `f725de7` and checked again offscreen, the screen being locked:
+  `tst_e2e` with F7's checks, the volume keys (Android's volume panel
+  shows inside the app's window), Ctrl and the wheel, fullscreen with an
+  app, and "Restart it here" (integration doc §7). Not yet on the
+  desktop.
 * **Limits:** Back on an app's first screen does nothing on this Android
   13 image, from adb (`input keyevent 4`) too, so it can't leave an app;
   the tab's close button can. Android home closes every app tab, as any
