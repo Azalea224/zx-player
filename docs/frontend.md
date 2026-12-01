@@ -570,16 +570,20 @@ The facts it builds on are in the integration doc, §6.16.
 * On hardware: `tst_e2e` opens an app in its tab and taps it, and, by
   hand, a game with controls.
 
-### Open questions
+### Questions
 
-1. GPL-3.0-or-later for zx-player, for Qt Wayland Compositor?
-2. Closing the window stops Android, after asking while apps are open?
-3. Apps only inside the window, in tabs, and no longer in windows of
-   their own on the desktop?
-4. Android's screen at 1280×720 to start with, scaled to the window, and
-   a setting later?
-5. The mouse as a finger by default, with a switch per app?
-6. Tap, D-pad, Swipe and Repeat as the first controls?
+Answered by the maintainer on 2026-12-01, as proposed except the first:
+
+1. What hosts Android's display, Qt Wayland Compositor or a compositor of
+   our own, is a structural decision to plan first: assessed in
+   [`compositor.md`](compositor.md), open.
+2. Closing the window stops Android, after asking while apps are open.
+3. Apps only inside the window, in tabs, and no longer in windows of their
+   own on the desktop.
+4. Android's screen at 1280×720 to start with, scaled to the window, and a
+   setting later.
+5. The mouse as a finger by default, with a switch per app.
+6. Tap, D-pad, Swipe and Repeat as the first controls.
 
 ## Resolved questions
 

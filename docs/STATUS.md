@@ -173,15 +173,18 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 1. **F7 and F8: Android in the window** (frontend.md), proposed on
    2026-12-01 after the review: the window as Android's display (a
-   Wayland compositor of its own, Qt Wayland Compositor), apps in tabs,
-   the mouse as a finger, and button mapping. It waits for the
-   maintainer's answers to its open questions: the license
-   (GPL-3.0-or-later, which Qt Wayland Compositor needs), closing the
-   window stopping Android, tabs only, the resolution, the mouse, the
-   first controls. Then F7a, a spike by hand, which needs `qt6-wayland`
-   installed (`sudo pacman -S qt6-wayland`, the maintainer's to run) and
-   their go, since it restarts Android. The facts: integration doc §6.16,
-   from the hwcomposer's source, not yet checked on hardware.
+   Wayland compositor of its own), apps in tabs, the mouse as a finger,
+   and button mapping. The maintainer answered its questions the same day
+   (closing the window stops Android, tabs only, 1280×720, the mouse as a
+   finger, the four first controls), except what hosts Android's display:
+   a structural decision to plan first. **`docs/compositor.md`** assesses
+   it: Qt Wayland Compositor (recommended if GPL-3.0 for the frontend as
+   built is acceptable), or our own, preferably on Smithay in a process of
+   its own. It waits for the maintainer's decision. Then F7a, a spike by
+   hand, which needs `qt6-wayland` installed (`sudo pacman -S
+   qt6-wayland`, the maintainer's to run) and their go, since it restarts
+   Android. The facts: integration doc §6.16, from the hwcomposer's
+   source, not yet checked on hardware.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
