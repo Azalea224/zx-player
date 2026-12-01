@@ -187,9 +187,9 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
    the window confirmed (compositor.md, F7a results; integration doc
    §6.16, §7). **F7 is built** (2026-12-01: `6e7642d` `b9e3705`
    `397f150` `baeb171` `d8f81f7`, frontend.md "F7: as built") and checked
-   on hardware offscreen with the dev daemon, not installed. **Next:**
-   `./install.fish` (the maintainer's call: it also installs the daemon's
-   `StartOn`) and the maintainer's look at Android in the window; then
+   on hardware offscreen with the dev daemon, and installed from
+   `13d79bd` the same day. **Next:** the maintainer's look at Android in
+   the window; then
    `tst_e2e` on hardware with its new F7 checks (as before, with the
    dialogs answered over adb), the checks frontend.md lists as not done
    (Ctrl and the wheel, "Restart it here", real keys), and F8, button
@@ -205,10 +205,10 @@ isn't approved: the maintainer asked for Android inside the window, with
 button mapping, and with taps and drags (F7 and F8).
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`,
-last on 2026-12-01 from `0b0d960`, with the look fix (the daemon
-unchanged since F6). Its restart found Android frozen, so `Gpu` (the
-header's "Software rendering") stays empty until something wakes Android
-(Known limits). Reinstall after changes that should reach the window
+last on 2026-12-01 from `13d79bd`, with F7: the daemon has `StartOn`
+(capability `display`), and the window is Android's display. Checked
+after the install: the daemon's capabilities, and the installed window
+headless, with its socket and nothing started. Reinstall after changes that should reach the window
 (the maintainer's call). Left for later in the design: one instance of
 the window only, a setting to start Android with the window, and
 `InstallApkFd` for sandboxed clients.
