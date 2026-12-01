@@ -34,6 +34,9 @@ class DaemonClient : public QObject
     /// How Android renders: `hardware`, `software`, `mixed`, `unknown`, or
     /// empty until known, and with a daemon older than the `Gpu` property.
     Q_PROPERTY(QString gpu READ gpu NOTIFY gpuChanged)
+    /// The display Android draws on, the session's Wayland socket (StartOn),
+    /// or empty without a session and with a daemon older than `Display`.
+    Q_PROPERTY(QString display READ display NOTIFY displayChanged)
     /// A Start or Stop asked for here has no answer yet.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
@@ -62,9 +65,14 @@ public:
     QStringList capabilities() const { return m_capabilities; }
     QString lastError() const { return m_lastError; }
     QString gpu() const { return m_gpu; }
+    QString display() const { return m_display; }
     bool busy() const { return m_busy > 0; }
 
     Q_INVOKABLE void start();
+    /// Start with Android drawing on the Wayland socket `display`, a name in
+    /// the runtime directory (StartOn, capability `display`). The session is
+    /// this connection's: the daemon stops it when the connection closes.
+    Q_INVOKABLE void startOn(const QString &display);
     Q_INVOKABLE void stop();
     /// Read every property again.
     Q_INVOKABLE void refresh();
@@ -88,6 +96,7 @@ signals:
     void capabilitiesChanged();
     void lastErrorChanged();
     void gpuChanged();
+    void displayChanged();
     void busyChanged();
     /// The installed apps may have changed (`AppsChanged`).
     void appsChanged();
@@ -103,7 +112,7 @@ private:
     void send(const QDBusMessage &message, int timeoutMs, OnReply onReply, OnFailure onFailure);
     void fetch(const QString &property);
     void apply(const QString &name, const QVariant &value);
-    void act(const QString &method);
+    void act(const QString &method, const QVariantList &args = { });
     void setAvailable(bool available);
     void setBusy(int busy);
 
@@ -125,6 +134,7 @@ private:
     QStringList m_capabilities;
     QString m_lastError;
     QString m_gpu;
+    QString m_display;
     /// Start and Stop calls without an answer yet.
     int m_busy = 0;
     /// A GetAll is running, and another one was asked for meanwhile.

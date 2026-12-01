@@ -55,6 +55,11 @@ void DaemonClient::start()
     act(u"Start"_s);
 }
 
+void DaemonClient::startOn(const QString &display)
+{
+    act(u"StartOn"_s, { display });
+}
+
 void DaemonClient::stop()
 {
     act(u"Stop"_s);
@@ -113,8 +118,9 @@ int DaemonClient::timeoutFor(const QString &method)
     // 25 s would cut most of these calls off.
     using namespace std::chrono_literals;
     static const QHash<QString, std::chrono::milliseconds> timeouts = {
-        { u"Start"_s, 2min },     { u"Stop"_s, 2min },        { u"ListApps"_s, 2min },
-        { u"LaunchApp"_s, 2min }, { u"InstallApk"_s, 10min }, { u"RemoveApp"_s, 15min },
+        { u"Start"_s, 2min },      { u"StartOn"_s, 2min },   { u"Stop"_s, 2min },
+        { u"ListApps"_s, 2min },   { u"LaunchApp"_s, 2min }, { u"InstallApk"_s, 10min },
+        { u"RemoveApp"_s, 15min },
     };
     return int(timeouts.value(method, 30s).count());
 }
@@ -200,13 +206,15 @@ void DaemonClient::apply(const QString &name, const QVariant &raw)
         update(m_lastError, value.toString(), &DaemonClient::lastErrorChanged);
     else if (name == "Gpu"_L1)
         update(m_gpu, value.toString(), &DaemonClient::gpuChanged);
+    else if (name == "Display"_L1)
+        update(m_display, value.toString(), &DaemonClient::displayChanged);
 }
 
-void DaemonClient::act(const QString &method)
+void DaemonClient::act(const QString &method, const QVariantList &args)
 {
     setBusy(m_busy + 1);
     call(
-            method, { }, [this](const QDBusMessage &) { setBusy(m_busy - 1); },
+            method, args, [this](const QDBusMessage &) { setBusy(m_busy - 1); },
             [this, method](const Failure &failure) {
                 setBusy(m_busy - 1);
                 emit failed(method, failure.name, failure.message);

@@ -20,6 +20,7 @@ class MockDaemon : public QObject, protected QDBusContext
     Q_PROPERTY(QStringList Capabilities READ capabilities)
     Q_PROPERTY(QString LastError READ lastError)
     Q_PROPERTY(QString Gpu READ gpu)
+    Q_PROPERTY(QString Display READ display)
 
 public:
     /// How a method answers: after a delay, maybe with an error.
@@ -53,6 +54,8 @@ public:
     /// What ListCachedApps answers. Only daemons with `cached-list` in
     /// their Capabilities are asked.
     void setCachedApps(const QList<QVariantMap> &apps) { m_cachedApps = apps; }
+    /// The displays StartOn was called with, in order.
+    QStringList startedOn() const { return m_startedOn; }
     /// The packages LaunchApp was called with, in order.
     QStringList launched() const { return m_launched; }
     /// The paths InstallApk was called with, in order. It answers with the
@@ -67,9 +70,11 @@ public:
     QStringList capabilities() const;
     QString lastError() const;
     QString gpu() const;
+    QString display() const;
 
 public slots:
     void Start();
+    void StartOn(const QString &display);
     void Stop();
     QList<QVariantMap> ListApps();
     QList<QVariantMap> ListCachedApps();
@@ -91,6 +96,7 @@ private:
     QStringList m_calls;
     QList<QVariantMap> m_apps;
     QList<QVariantMap> m_cachedApps;
+    QStringList m_startedOn;
     QStringList m_launched;
     QStringList m_installed;
     QStringList m_removed;

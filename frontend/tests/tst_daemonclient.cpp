@@ -78,6 +78,45 @@ private slots:
         QCOMPARE(gpu.count(), 2);
     }
 
+    void followsTheDisplay()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QCOMPARE(client.display(), QString());
+        QSignalSpy display(&client, &DaemonClient::displayChanged);
+
+        daemon.set({ { u"Display"_s, u"zx-player-1"_s } });
+        QTRY_COMPARE(client.display(), u"zx-player-1"_s);
+        daemon.set({ { u"Display"_s, QString() } });
+        QTRY_COMPARE(client.display(), QString());
+        QCOMPARE(display.count(), 2);
+    }
+
+    void startOnNamesItsDisplayAndIsBusyUntilAnswered()
+    {
+        MockDaemon daemon;
+        daemon.script(u"StartOn"_s, { .delayMs = 200 });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy failed(&client, &DaemonClient::failed);
+
+        client.startOn(u"zx-player-1"_s);
+        QVERIFY(client.busy());
+        QTRY_VERIFY(!client.busy());
+        QCOMPARE(daemon.startedOn(), (QStringList { u"zx-player-1"_s }));
+        QCOMPARE(failed.count(), 0);
+
+        daemon.script(u"StartOn"_s,
+                      { .error = api::errorPrefix() + u"Busy"_s, .message = u"on wayland-1"_s });
+        client.startOn(u"zx-player-1"_s);
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(0).toString(), u"StartOn"_s);
+        QCOMPARE(failed.at(0).at(1).toString(), u"Busy"_s);
+    }
+
     void readsInvalidatedPropertiesAgain()
     {
         MockDaemon daemon;
@@ -189,6 +228,7 @@ private slots:
         // ListApps and LaunchApp wait up to 60 s for Ready plus their CLI
         // calls, InstallApk takes up to about 5 min, RemoveApp about 7.5.
         QVERIFY(DaemonClient::timeoutFor(u"Start"_s) > 90'000);
+        QVERIFY(DaemonClient::timeoutFor(u"StartOn"_s) > 90'000);
         QVERIFY(DaemonClient::timeoutFor(u"Stop"_s) > 75'000);
         QVERIFY(DaemonClient::timeoutFor(u"ListApps"_s) > 75'000);
         QVERIFY(DaemonClient::timeoutFor(u"LaunchApp"_s) > 95'000);
