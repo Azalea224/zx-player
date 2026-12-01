@@ -63,6 +63,10 @@ public:
     /// Android's keys such as Back (158), Home (172) and the volume (114,
     /// 115). The hwcomposer drops codes from 239 up.
     Q_INVOKABLE void pressKey(int code, QWaylandSurface *surface);
+    /// Send Android now what the compositor has queued for it. Qt sends it
+    /// only as its event loop is about to wait, which a test's waits never
+    /// do: there, a tap reached Android only with the next one.
+    Q_INVOKABLE void flush();
     /// Save a grab of Android's screen (a QQuickItemGrabResult, read through
     /// its `image` property) as `<screenshotDir>/<name>-<time>.png`.
     Q_INVOKABLE void saveScreenshot(QObject *grab, const QString &name);
@@ -81,6 +85,7 @@ private:
     QString m_socketName;
     QSize m_screenSize { 1280, 720 };
     bool m_screenFixed = false;
+    QWaylandCompositor *m_compositor = nullptr;
     QWaylandSeat *m_seat = nullptr;
     QWaylandOutput *m_output = nullptr;
     QString m_screenshotDir;

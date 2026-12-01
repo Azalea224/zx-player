@@ -33,8 +33,8 @@ Item {
         return Qt.point(Math.max(0, Math.min(p.x, screenSize.width - 1)), Math.max(0, Math.min(p.y, screenSize.height - 1)));
     }
 
-    // A touch point going "down", "move" or "up". Android takes them once
-    // `frame()` ends the group.
+    // A touch point going "down", "move" or "up". `frame()` ends the group
+    // and sends it to Android.
     function touch(kind: string, id: int, p: point) {
         if (!seat || !surface)
             return ;
@@ -48,9 +48,11 @@ Item {
     }
 
     function frame() {
-        if (seat && surface)
-            seat.sendTouchFrameEvent(surface.client);
+        if (!seat || !surface)
+            return ;
 
+        seat.sendTouchFrameEvent(surface.client);
+        AndroidDisplay.flush();
     }
 
     // Two fingers, touch points 1 and 2, `distance` apart around `center`.
@@ -188,9 +190,11 @@ Item {
             view.frame();
         }
         onCanceled: {
-            if (view.seat && view.surface)
-                view.seat.sendTouchCancelEvent(view.surface.client);
+            if (!view.seat || !view.surface)
+                return ;
 
+            view.seat.sendTouchCancelEvent(view.surface.client);
+            AndroidDisplay.flush();
         }
         // A plain wheel goes on to the surface item, which sends it as a
         // wheel.

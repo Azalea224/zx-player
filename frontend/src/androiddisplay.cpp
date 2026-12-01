@@ -38,6 +38,7 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
     if (m_setUp || !compositor || !output)
         return;
     m_setUp = true;
+    m_compositor = compositor;
     auto *viewporter = new QWaylandViewporter(compositor);
     viewporter->initialize();
     m_output = output;
@@ -78,6 +79,7 @@ void AndroidDisplay::focus(QWaylandSurface *surface)
         return;
     m_seat->setKeyboardFocus(nullptr);
     m_seat->setKeyboardFocus(surface);
+    flush();
 }
 
 void AndroidDisplay::pressKey(int code, QWaylandSurface *surface)
@@ -93,6 +95,14 @@ void AndroidDisplay::pressKey(int code, QWaylandSurface *surface)
     // The seat takes xkb key codes: Linux's plus 8.
     m_seat->sendKeyPressEvent(uint(code + 8));
     m_seat->sendKeyReleaseEvent(uint(code + 8));
+    flush();
+}
+
+void AndroidDisplay::flush()
+{
+    // Also dispatches what clients sent, as Qt does before waiting.
+    if (m_compositor)
+        m_compositor->processWaylandEvents();
 }
 
 void AndroidDisplay::saveScreenshot(QObject *grab, const QString &name)
