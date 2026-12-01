@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-11-30. Read this first in a new session, then `CLAUDE.md`,
+Last updated 2026-12-01. Read this first in a new session, then `CLAUDE.md`,
 `docs/api.md` and `docs/waydroid-integration.md` (§6 has the design rules, §7
 the hardware verification log), and for the frontend `docs/frontend.md`.
 
@@ -27,7 +27,8 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   asynchronous calls with per-method timeouts), `src/applistmodel.*` (the
   app list, from the launcher entries or `ListApps`, and launching, also
   while Android is off), `src/changequeue.*` (installs and removals, one at
-  a time), `qml/` (the window: status header with the GPU warning, notices,
+  a time), `src/desktopstyle.*` (the Qt Quick style that gives the window
+  the desktop's look), `qml/` (the window: status header with the GPU warning, notices,
   banners, Start/Stop, the app grid with launching and a tile menu to
   uninstall, installing from a file dialog or by drag and drop, the changes
   panel), `data/` (the desktop entry's template and the icon), and `tests/`
@@ -64,6 +65,7 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | Frontend F1 to F4 on the proposed design: Qt project, `DaemonClient`, the window with Android's state, notices, banners and Start/Stop, the app list model and grid with launching, the change queue, installing (file dialog, drag and drop), uninstalling (tile menu) | `2b51ca9` (design), `0912af6` `8349674`, `391b5a3` `e659401` `bc886ac`, `ec93aa9` `73037fe`, `2fc0eb1`, then `5e4a3b0` (end-to-end test) and `cb35309` (desktop entry). `tst_e2e` passed on hardware 2026-11-30 against the dev daemon, 8 of 8: the window's Start, launching Calculator, Uninstall from a tile menu (Cancel, then OK, the dialog inside Calculator's window), reinstalling F-Droid, Stop (`docs/frontend.md`). Not on hardware: the file dialog and drag and drop |
 | Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`, `0898e77` (the GPU step in `tst_e2e`). Installed with `./install.fish` and verified 2026-11-30 against the installed daemon: `tst_e2e` 9 of 9 in 34 s, `Gpu` `software` 0.2 s after Ready and `""` again on stop (`zxctl watch`), and the installed `zx-player`, headless in `cage`, with "Software rendering" and the 15 apps (`docs/frontend.md`). Not on hardware: a failed app list, and the app launcher's entry (valid, not looked at) |
 | Frontend F6: apps while Android is off. `ListCachedApps` (daemon: the launcher apps from their entries, without asking Android, capability `cached-list`, `zxctl apps --cached`), the grid listing with it in every state, and a click while Android is off starting it, then opening the app | `261ba22` (design), `9b88703` `83029df` `3ca141c` `420ae6d`. Checked with unit tests, and with the dev daemon on a private bus while Android was off: `zxctl apps --cached` and the window, headless, listed the 15 launcher apps. Installed with `./install.fish` from `366a902` and verified 2026-11-30: the installed window, opened with Android off, showed the 15 apps and started nothing; `tst_e2e` passed 11 of 11 in 47 s, its new step clicking Calculator with Android off: Start, Ready 9.3 s later, and Android asked to launch it 9 ms after Ready (the daemon's log) |
+| Frontend, from the review: the desktop's look. The app is a `QApplication` and takes the Qt Quick style the environment chooses, otherwise KDE's `org.kde.desktop`, in which the desktop's widget style draws the controls (Darkly here), otherwise Fusion (frontend.md, Look) | `e9ec439`. Checked 2026-12-01 with unit tests, the view tests in both styles, and headless with the machine's own environment (`cage`, offscreen): the window, tile menu, tooltip, banner and changes panel drawn by Darkly, and `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding. Not installed yet, so the maintainer hasn't seen it |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -148,12 +150,20 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 - Android's `/data` is `~/.local/share/waydroid/data`, and Android's system
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
-- **Qt theming:** the `qtengine` platform theme (`~/.config/qtengine/`)
-  gives Qt apps Caelestia's colors, dark. Qt Quick apps get the Fusion
-  style with that palette, which is how the window looks (frontend.md,
-  Stack). To see what a Qt app gets, a QML probe run with
-  `QT_QPA_PLATFORM=offscreen` needs `QT_FORCE_STDERR_LOGGING=1`, or its
-  output goes to the journal.
+- **Qt theming:** `QT_QPA_PLATFORMTHEME=qtengine` everywhere (the shell,
+  the systemd user manager, the Caelestia shell that launches apps). Its
+  config (`~/.config/qtengine/config.json`) gives Qt apps Caelestia's
+  colors (dark, `caelestia.colors`), the Darkly widget style, Papirus-Dark
+  icons, `Sans Serif` 12 (Noto Sans) and LXQt's dialogs. It sets no Qt
+  Quick style (`theme.quickStyle`), so a Qt Quick app that picks none gets
+  Fusion in those colors. zx-player picks `org.kde.desktop`
+  (qqc2-desktop-style 6.32 is installed), in which Darkly draws the
+  controls (frontend.md, Look). `QTENGINE_CONFIG=<file>` points qtengine
+  at another config, e.g. one with a `quickStyle` to test. To see what a
+  Qt app gets, a probe run with `QT_QPA_PLATFORM=offscreen` needs
+  `QT_FORCE_STDERR_LOGGING=1`, or its output goes to the journal;
+  `QT_LOGGING_RULES="qt.quick.controls.style.debug=true"` shows how the
+  Qt Quick style was chosen.
 - The systemd user manager's `PATH` lacks `~/.local/bin` (the shell's has
   it), hence the full path in the installed desktop entry.
 - Qt 6.12, and no podman, docker or distrobox: an older Qt (the 6.8
@@ -161,17 +171,24 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **The rest of the maintainer's review:** approving the design as a
-   whole, and F1 to F6 themselves, now installed (zx-player should be in
-   the app launcher; its entry is valid, but nobody has looked). The
-   design's open questions were answered on 2026-11-30 (frontend.md,
-   Resolved questions).
+1. **The rest of the maintainer's review**, begun 2026-12-01 on the
+   installed F1 to F6: (1) the app launcher's entry is fine; (2) the
+   window looked like Qt's default instead of the desktop, fixed in
+   `e9ec439`, not installed yet, so the maintainer still has to look at
+   it; (3) installing with the file dialog and drag and drop, and (4)
+   approving the design as a whole (frontend.md is still "proposed"),
+   which the maintainer wants to come back to after (2). With `e9ec439`,
+   "Install APK…" should open LXQt's file dialog (qtengine's
+   `dialogTheme`), whose plugin checks for a `QApplication`, instead of Qt
+   Quick's own; not tried yet. (3) needs a copy of F-Droid's APK
+   (Environment, install tests).
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`
-on 2026-11-30, last from `366a902`, with F6. Reinstall after daemon
-changes that should reach the window (the maintainer's call). Left for
-later in the design: one instance of the window only, a setting to
-start Android with the window, and `InstallApkFd` for sandboxed clients.
+on 2026-11-30, last from `366a902`, with F6; `e9ec439` isn't installed.
+Reinstall after changes that should reach the window (the maintainer's
+call). Left for later in the design: one instance of the window only, a
+setting to start Android with the window, and `InstallApkFd` for
+sandboxed clients.
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
@@ -206,6 +223,8 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   (`ListApps` unchanged), the daemon's `XDG_DATA_HOME` while there is no
   session (the one exception to session paths from `GetSession`, now in
   CLAUDE.md), and the entries as the grid's source in every state.
+- 2026-12-01: on review, the window takes the desktop's style instead of
+  Fusion with the desktop's colors (frontend.md, Look; `e9ec439`).
 
 ## How changes are checked off hardware
 
@@ -222,6 +241,12 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   the system bus as usual, without starting anything, so e.g. `zxctl apps
   --cached` with Android off, or the window against it, headless in `cage`
   (frontend.md), work there.
+- **How the views look, without the daemon:** `tst_qml -input <file>.qml`
+  runs a scratch `TestCase` (with `visible: true`: a `TestCase` is
+  invisible by default) that creates the views from
+  `file:<repo>/frontend/qml` with plain inputs, behind a `Rectangle` in
+  `SystemPalette`'s window color, and saves `grabImage(testCase)`, popups
+  (menus, tooltips) included. `QT_QUICK_CONTROLS_STYLE` picks the style.
 - **install.fish without touching the machine:** a throwaway `HOME`, stub
   `systemctl` and `busctl` first on `PATH` that only log, `RUSTUP_HOME` and
   `CARGO_HOME` pointing at the real ones, `CARGO_NET_OFFLINE=true`, and
