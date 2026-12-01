@@ -218,8 +218,12 @@ verification log), and for the frontend `docs/frontend.md`.
 2. **GitHub:** `Azalea224/zx-player`, private, created on 2026-12-02 with
    `gh` at the maintainer's request; `origin` points at it. The same day,
    at their request, the history was rewritten to keep personal details
-   out (Decisions, 2026-12-02) and `main` pushed. Otherwise CLAUDE.md's
-   rule stands: push only when the maintainer asks.
+   out (Decisions, 2026-12-02) and `main` pushed. `origin` is HTTPS, and
+   this repository's git config has gh's login as the only credential
+   helper for github.com (`credential.https://github.com.helper`), so
+   pushes need no SSH key and open no browser; the global helpers are
+   untouched. Otherwise CLAUDE.md's rule stands: push only when the
+   maintainer asks.
 3. **The window after F7's review** (frontend.md, "The window after the
    review"): built from the mockup the maintainer approved on
    2026-12-01 (`682275b` `2cdc2f5`, then `ed0a344`), installed, checked
