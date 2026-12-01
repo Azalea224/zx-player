@@ -1,5 +1,6 @@
 import QtQuick
 import QtWayland.Compositor
+import ZxPlayer.Core
 
 // An Android window in its tab (docs/frontend.md, F7), scaled to fit with
 // its aspect ratio kept. The mouse is a finger, touch point 0. The wheel
@@ -15,7 +16,7 @@ Item {
     property bool current: visible
     readonly property var surface: shellSurface ? shellSurface.surface : null
     // The seat Android's input goes through.
-    readonly property var seat: surface ? surface.compositor.defaultSeat : null
+    readonly property WaylandSeat seat: AndroidDisplay.seat
     // Android's screen, fixed for the boot.
     readonly property size screenSize: AndroidDisplay.screenSize
     // How much Android's screen is scaled to fit.

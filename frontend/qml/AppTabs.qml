@@ -29,10 +29,15 @@ TabBar {
             required property string title
             required property var toplevel
             readonly property AppTabs tabs: TabBar.tabBar as AppTabs
+            // In the content with the close button, not as the button's text,
+            // which some styles draw a second time.
+            readonly property string label: title !== "" ? title : packageName
 
             objectName: "appTab"
+            // From the content: some styles size a tab by its text alone.
+            implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
             width: implicitWidth
-            text: title !== "" ? title : packageName
+            Accessible.name: label
             onClicked: {
                 if (tabs && packageName !== "")
                     tabs.openRequested(packageName);
@@ -44,7 +49,7 @@ TabBar {
 
                 Label {
                     Layout.maximumWidth: 200
-                    text: appTab.text
+                    text: appTab.label
                     elide: Text.ElideRight
                 }
 
@@ -53,7 +58,7 @@ TabBar {
                     text: "✕"
                     flat: true
                     focusPolicy: Qt.NoFocus
-                    Accessible.name: qsTr("Close %1").arg(appTab.text)
+                    Accessible.name: qsTr("Close %1").arg(appTab.label)
                     // Android closes the app, its task, and then the window.
                     onClicked: appTab.toplevel.sendClose()
                 }

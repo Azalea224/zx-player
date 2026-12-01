@@ -23,8 +23,11 @@ qt_add_library(zxplayer_core STATIC)
 qt_add_qml_module(zxplayer_core
     URI ZxPlayer.Core
     VERSION 1.0
+    # AndroidDisplay's seat is QtWayland.Compositor's WaylandSeat.
+    DEPENDENCIES QtWayland.Compositor
     SOURCES
         src/api.h
+        src/androiddisplay.h src/androiddisplay.cpp
         src/androidwindows.h src/androidwindows.cpp
         src/applistmodel.h src/applistmodel.cpp
         src/changequeue.h src/changequeue.cpp
@@ -32,7 +35,7 @@ qt_add_qml_module(zxplayer_core
         src/dbusvalue.h src/dbusvalue.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
-target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Qml)
+target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Qml Qt6::WaylandCompositor)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
 
 # The app: its window and views, the QML module ZxPlayer. A QApplication, for
@@ -41,8 +44,6 @@ qt_add_executable(zx-player src/main.cpp src/desktopstyle.h src/desktopstyle.cpp
 qt_add_qml_module(zx-player
     URI ZxPlayer
     VERSION 1.0
-    SOURCES
-        src/androiddisplay.h src/androiddisplay.cpp
     QML_FILES
         qml/Main.qml
         qml/AndroidCompositor.qml
@@ -55,7 +56,6 @@ qt_add_qml_module(zx-player
         qml/AppTile.qml
         qml/ChangesPanel.qml
 )
-target_include_directories(zx-player PRIVATE src)
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
                                         Qt6::WaylandCompositor zxplayer_coreplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)

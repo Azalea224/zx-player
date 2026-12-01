@@ -21,4 +21,6 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
     output->setSizeFollowsWindow(false);
     output->addMode(mode, true);
     output->setCurrentMode(mode);
+    m_seat = compositor->defaultSeat();
+    emit seatChanged();
 }
