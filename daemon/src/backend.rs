@@ -42,6 +42,11 @@ impl State {
 /// as the `Gpu` property.
 pub const GPU_DETAIL: &str = "gpu";
 
+/// The `Status::details` key for the display Android draws on (Waydroid: the
+/// session's Wayland socket, as the session was given it), missing while there
+/// is no session. The D-Bus layer also serves it as the `Display` property.
+pub const DISPLAY_DETAIL: &str = "wayland_display";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub state: State,
@@ -130,6 +135,14 @@ pub trait Backend: Send + Sync {
     async fn start(&self) -> Result<()>;
     async fn stop(&self) -> Result<()>;
     async fn list_apps(&self) -> Result<Vec<AppInfo>>;
+
+    /// `start`, with Android drawing on the Wayland socket `display`, a name in
+    /// the user's runtime directory, instead of the daemon's own display
+    /// (capability `display`). A session already on it is adopted; one on
+    /// another display is `Busy`.
+    async fn start_on(&self, _display: &str) -> Result<()> {
+        Err(Error::NotSupported)
+    }
 
     /// The launcher apps as last recorded, without asking Android, so in
     /// every state, also while Android is off (capability `cached-list`).

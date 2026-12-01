@@ -2,6 +2,8 @@
 //!
 //!     zxctl status
 //!     zxctl start [--timeout <s>]   # waits for Ready (default 60 s)
+//!     zxctl start --display <name>  # on a Wayland socket of the user's (StartOn),
+//!                                   # held until ^C: the session is the caller's
 //!     zxctl stop
 //!     zxctl apps [--json] [--cached]  # --cached: from the launcher entries, never waking Android
 //!     zxctl launch <package>
@@ -23,9 +25,9 @@ use zbus::Connection;
 
 use zxplayer::api::ManagerProxy;
 
-const USAGE: &str =
-    "usage: zxctl status | start [--timeout <s>] | stop | apps [--json] [--cached] \
-                     | launch <package> | install <apk> | remove <package> | watch";
+const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <name>] | stop \
+                     | apps [--json] [--cached] | launch <package> | install <apk> \
+                     | remove <package> | watch";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
@@ -37,6 +39,8 @@ struct Args {
     /// `apps` from ListCachedApps.
     cached: bool,
     timeout: Duration,
+    /// `start` on this Wayland socket (StartOn).
+    display: Option<String>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -44,6 +48,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut json = false;
     let mut cached = false;
     let mut timeout = DEFAULT_START_TIMEOUT;
+    let mut display = None;
     let mut it = raw.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -56,6 +61,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                     .map_err(|_| format!("--timeout: not a number of seconds: {v}"))?;
                 timeout = Duration::from_secs(secs);
             }
+            "--display" => {
+                let v = it.next().ok_or("--display needs a Wayland socket name")?;
+                display = Some(v.clone());
+            }
             flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
             word => words.push(word.to_owned()),
         }
@@ -66,6 +75,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     if let Some(extra) = words.next() {
         return Err(format!("unexpected argument {extra}"));
     }
+    if display.is_some() && cmd != "start" {
+        return Err("--display goes with start only".into());
+    }
     match (cmd.as_str(), &operand) {
         ("status" | "start" | "stop" | "apps" | "watch", None)
         | ("launch" | "install" | "remove", Some(_)) => Ok(Args {
@@ -74,6 +86,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             json,
             cached,
             timeout,
+            display,
         }),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
         ("install", None) => Err("install needs the path of an APK".into()),
@@ -113,13 +126,24 @@ async fn timed_out(proxy: &ManagerProxy<'_>, what: &str, limit: Duration) -> Fai
     ))
 }
 
-/// Start the session and wait until Android is Ready, all within `limit`.
-async fn start(proxy: &ManagerProxy<'_>, limit: Duration) -> Result<(), Failure> {
+/// Start the session, on `display` if given, and wait until Android is Ready,
+/// all within `limit`.
+async fn start(
+    proxy: &ManagerProxy<'_>,
+    limit: Duration,
+    display: Option<&str>,
+) -> Result<(), Failure> {
     let deadline = Instant::now() + limit;
     // Subscribe before Start so a Ready flip can't be missed.
     let mut ready_changes = proxy.receive_ready_changed().await;
 
-    match timeout_at(deadline, proxy.start()).await {
+    let call = async {
+        match display {
+            Some(d) => proxy.start_on(d).await,
+            None => proxy.start().await,
+        }
+    };
+    match timeout_at(deadline, call).await {
         Ok(res) => res?,
         Err(_) => return Err(timed_out(proxy, "session did not come up", limit).await),
     }
@@ -153,6 +177,7 @@ async fn watch(proxy: &ManagerProxy<'_>) -> Result<(), Failure> {
     let mut ready = proxy.receive_ready_changed().await;
     let mut error = proxy.receive_last_error_changed().await;
     let mut gpu = proxy.receive_gpu_changed().await;
+    let mut display = proxy.receive_display_changed().await;
     loop {
         let event = tokio::select! {
             Some(_) = apps.next() => "AppsChanged".to_owned(),
@@ -160,6 +185,7 @@ async fn watch(proxy: &ManagerProxy<'_>) -> Result<(), Failure> {
             Some(c) = ready.next() => format!("ready={}", c.get().await?),
             Some(c) = error.next() => format!("last_error={:?}", c.get().await?),
             Some(c) = gpu.next() => format!("gpu={:?}", c.get().await?),
+            Some(c) = display.next() => format!("display={:?}", c.get().await?),
             else => {
                 return Err(Failure::Bus(zbus::Error::Failure(
                     "daemon went away".into(),
@@ -245,8 +271,16 @@ async fn run(args: &Args) -> Result<(), Failure> {
             }
         }
         "start" => {
-            start(&proxy, args.timeout).await?;
+            start(&proxy, args.timeout, args.display.as_deref()).await?;
             println!("running, ready");
+            if let Some(d) = &args.display {
+                // StartOn's session is ours: it stops when this connection closes.
+                eprintln!("zxctl: Android draws on {d} while zxctl runs; ^C stops it");
+                tokio::signal::ctrl_c()
+                    .await
+                    .map_err(|e| Failure::Local(e.to_string()))?;
+                eprintln!("zxctl: leaving, so the daemon stops Android");
+            }
         }
         "stop" => {
             proxy.stop().await?;
@@ -366,6 +400,18 @@ mod tests {
         let a = args(&["apps", "--cached"]).unwrap();
         assert!(a.cached && !a.json);
         assert!(!args(&["apps"]).unwrap().cached);
+    }
+
+    #[test]
+    fn parses_start_display() {
+        assert_eq!(args(&["start"]).unwrap().display, None);
+        let a = args(&["start", "--display", "zx-player-1", "--timeout", "30"]).unwrap();
+        assert_eq!(
+            (a.display.as_deref(), a.timeout),
+            (Some("zx-player-1"), Duration::from_secs(30))
+        );
+        assert!(args(&["start", "--display"]).is_err());
+        assert!(args(&["stop", "--display", "zx-player-1"]).is_err());
     }
 
     #[test]

@@ -22,6 +22,8 @@ pub const ERROR_PREFIX: &str = "io.github.Azalea224.ZxPlayer.Error";
 pub trait Manager {
     fn get_status(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     fn start(&self) -> zbus::Result<()>;
+    /// The session draws on `display`, and stops when this connection closes.
+    fn start_on(&self, display: &str) -> zbus::Result<()>;
     fn stop(&self) -> zbus::Result<()>;
     fn list_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
     fn list_cached_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
@@ -45,4 +47,6 @@ pub trait Manager {
     fn backend(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn gpu(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn display(&self) -> zbus::Result<String>;
 }

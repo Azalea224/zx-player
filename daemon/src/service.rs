@@ -2,15 +2,21 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use futures_util::StreamExt;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
+use tracing::{info, warn};
+use zbus::fdo::DBusProxy;
+use zbus::message::Header;
+use zbus::names::{BusName, OwnedUniqueName};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::{interface, Connection};
 
 use crate::api::OBJECT_PATH;
-use crate::backend::{self, AppInfo, Backend, Status, GPU_DETAIL};
+use crate::backend::{self, AppInfo, Backend, State, Status, DISPLAY_DETAIL, GPU_DETAIL};
 
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "io.github.Azalea224.ZxPlayer.Error")]
@@ -49,13 +55,81 @@ impl From<backend::Error> for ApiError {
 pub struct Manager {
     backend: Arc<dyn Backend>,
     rx: watch::Receiver<Status>,
+    /// Stops the session once the caller of the last successful `StartOn`
+    /// has left the bus (`stop_with_caller`).
+    owner: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Manager {
     pub fn new(backend: Arc<dyn Backend>) -> Self {
         let rx = backend.subscribe();
-        Self { backend, rx }
+        Self {
+            backend,
+            rx,
+            owner: Mutex::new(None),
+        }
     }
+}
+
+/// A session `StartOn` started draws on its caller's display, so it can't
+/// outlive the caller (integration doc §6.16): once the caller has left the
+/// bus, stop the session if it is still on `socket`.
+async fn stop_with_caller(
+    backend: Arc<dyn Backend>,
+    conn: Connection,
+    caller: OwnedUniqueName,
+    socket: String,
+) {
+    if let Err(e) = caller_gone(&conn, &caller).await {
+        warn!("can't follow {caller}, the caller of StartOn: {e}");
+        return;
+    }
+    let st = backend.subscribe().borrow().clone();
+    if should_stop(&st, &socket) {
+        info!("{caller} left the bus: stopping the session on {socket}");
+        if let Err(e) = backend.stop().await {
+            warn!("stopping the session on {socket}: {e}");
+        }
+    }
+}
+
+/// Resolves once `name` has no owner.
+async fn caller_gone(conn: &Connection, name: &OwnedUniqueName) -> zbus::Result<()> {
+    let dbus = DBusProxy::new(conn).await?;
+    let mut changes = dbus
+        .receive_name_owner_changed_with_args(&[(0, name.as_str())])
+        .await?;
+    // Subscribed first, so a departure in between isn't missed.
+    if !dbus
+        .name_has_owner(BusName::try_from(name.as_str())?)
+        .await?
+    {
+        return Ok(());
+    }
+    while let Some(change) = changes.next().await {
+        if change.args().is_ok_and(|args| args.new_owner().is_none()) {
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+/// Whether the caller of `StartOn` for `display` leaving the bus stops the
+/// session: one coming up or up on that display. A session still starting may
+/// not report its display yet; it is taken to be the caller's.
+fn should_stop(st: &Status, display: &str) -> bool {
+    if !matches!(st.state, State::Starting | State::Running | State::Frozen) {
+        return false;
+    }
+    match st.details.get(DISPLAY_DETAIL) {
+        Some(d) => d == display,
+        None => st.state == State::Starting,
+    }
+}
+
+/// The `Display` property: the display the session draws on, empty without one.
+fn display_of(st: &Status) -> String {
+    st.details.get(DISPLAY_DETAIL).cloned().unwrap_or_default()
 }
 
 fn ov<'a>(v: impl Into<Value<'a>>) -> OwnedValue {
@@ -110,6 +184,43 @@ impl Manager {
 
     async fn start(&self) -> Result<(), ApiError> {
         Ok(self.backend.start().await?)
+    }
+
+    /// The session belongs to the caller: it stops when the caller leaves the
+    /// bus. The watch starts before the session, for a caller that leaves
+    /// while it starts, and replaces the previous owner's only on success, so
+    /// a `Busy` caller doesn't take over another's session.
+    async fn start_on(
+        &self,
+        display: String,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> Result<(), ApiError> {
+        let watcher = header.sender().map(|caller| {
+            tokio::spawn(stop_with_caller(
+                self.backend.clone(),
+                conn.clone(),
+                OwnedUniqueName::from(caller.to_owned()),
+                display.clone(),
+            ))
+        });
+        match self.backend.start_on(&display).await {
+            Ok(()) => {
+                if let Some(watcher) = watcher {
+                    let old = self.owner.lock().unwrap().replace(watcher);
+                    if let Some(old) = old {
+                        old.abort();
+                    }
+                }
+                Ok(())
+            }
+            Err(e) => {
+                if let Some(watcher) = watcher {
+                    watcher.abort();
+                }
+                Err(e.into())
+            }
+        }
     }
 
     async fn stop(&self) -> Result<(), ApiError> {
@@ -187,6 +298,11 @@ impl Manager {
     fn gpu(&self) -> String {
         gpu_of(&self.rx.borrow())
     }
+
+    #[zbus(property)]
+    fn display(&self) -> String {
+        display_of(&self.rx.borrow())
+    }
 }
 
 /// Turn backend status changes into `PropertiesChanged`, and app-set changes
@@ -224,6 +340,9 @@ pub async fn forward_changes(
                 }
                 if gpu_of(&cur) != gpu_of(&prev) {
                     iface.gpu_changed(emitter).await?;
+                }
+                if display_of(&cur) != display_of(&prev) {
+                    iface.display_changed(emitter).await?;
                 }
                 prev = cur;
             }
@@ -273,6 +392,39 @@ mod tests {
         assert_eq!(d["session_pid"].downcast_ref::<&str>().unwrap(), "42");
         assert_eq!(d["state"].downcast_ref::<&str>().unwrap(), "running");
         assert!(d["ready"].downcast_ref::<bool>().unwrap());
+    }
+
+    fn on(state: State, display: Option<&str>) -> Status {
+        let mut st = Status {
+            state,
+            ..Default::default()
+        };
+        if let Some(d) = display {
+            st.details.insert(DISPLAY_DETAIL.into(), d.into());
+        }
+        st
+    }
+
+    #[test]
+    fn a_leaving_caller_stops_only_a_session_on_its_display() {
+        for state in [State::Starting, State::Running, State::Frozen] {
+            assert!(should_stop(&on(state, Some("zx-player-1")), "zx-player-1"));
+            assert!(!should_stop(&on(state, Some("wayland-1")), "zx-player-1"));
+        }
+        // Still starting, before the session reports its display.
+        assert!(should_stop(&on(State::Starting, None), "zx-player-1"));
+        for state in [State::Stopped, State::Stopping, State::Unavailable] {
+            assert!(!should_stop(&on(state, None), "zx-player-1"));
+        }
+    }
+
+    #[test]
+    fn display_property_is_the_status_detail() {
+        assert_eq!(display_of(&on(State::Stopped, None)), "");
+        assert_eq!(
+            display_of(&on(State::Running, Some("zx-player-1"))),
+            "zx-player-1"
+        );
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod readiness;
 
 use std::collections::{BTreeMap, HashMap};
 use std::net::Ipv4Addr;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -32,7 +33,7 @@ use zbus::proxy::CacheProperties;
 use zbus::zvariant::Value;
 use zbus::Connection;
 
-use crate::backend::{AppInfo, Backend, Error, Result, State, Status};
+use crate::backend::{AppInfo, Backend, Error, Result, State, Status, DISPLAY_DETAIL};
 use proxies::*;
 use readiness::{
     proc_start_usec, session_key, CliProps, PropReader, SESSION_PID, SESSION_START_USEC,
@@ -238,6 +239,7 @@ impl Backend for WaydroidBackend {
             "install".into(),
             "remove".into(),
             "cached-list".into(),
+            "display".into(),
         ]
     }
 
@@ -246,19 +248,12 @@ impl Backend for WaydroidBackend {
     }
 
     async fn start(&self) -> Result<()> {
-        let inner = &self.inner;
-        let _guard = inner.op_lock.lock().await;
-        let st = inner.refresh_now().await;
-        match st.state {
-            State::Running | State::Frozen => return Ok(()),
-            State::Unavailable => return Err(Error::Unavailable(st.last_error)),
-            State::Uninitialized => return Err(not_initialized()),
-            State::Stopping => return Err(Error::Busy("session is stopping".into())),
-            // A session is already coming up (ours or external): just wait for it.
-            State::Starting => {}
-            State::Stopped => inner.spawn_session().await?,
-        }
-        inner.wait_until_up().await
+        self.inner.start_session(None).await
+    }
+
+    async fn start_on(&self, display: &str) -> Result<()> {
+        check_display(&runtime_dir()?, display, nix::unistd::getuid().as_raw())?;
+        self.inner.start_session(Some(display)).await
     }
 
     async fn stop(&self) -> Result<()> {
@@ -622,10 +617,29 @@ impl Inner {
         })
     }
 
-    async fn spawn_session(&self) -> Result<()> {
+    /// `Start` and `StartOn`: adopt a session that is up or coming up, or start
+    /// ours, on `display` if given (docs/api.md).
+    async fn start_session(&self, display: Option<&str>) -> Result<()> {
+        let _guard = self.op_lock.lock().await;
+        let st = self.refresh_now().await;
+        match st.state {
+            State::Running | State::Frozen => return on_display(&st, display),
+            State::Unavailable => return Err(Error::Unavailable(st.last_error)),
+            State::Uninitialized => return Err(not_initialized()),
+            State::Stopping => return Err(Error::Busy("session is stopping".into())),
+            // A session is already coming up (ours or external): just wait for it.
+            State::Starting => {}
+            State::Stopped => self.spawn_session(display).await?,
+        }
+        self.wait_until_up().await?;
+        let st = self.tx.borrow().clone();
+        on_display(&st, display)
+    }
+
+    async fn spawn_session(&self, display: Option<&str>) -> Result<()> {
         self.set_error(String::new());
         let waydroid = self.waydroid()?.display().to_string();
-        let env = match spawn_env() {
+        let env = match spawn_env(display) {
             Ok(env) => env,
             Err(e) => {
                 self.set_error(e.to_string());
@@ -936,20 +950,75 @@ async fn is_activatable(conn: &Connection, name: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn runtime_dir() -> Result<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            Error::Failed("XDG_RUNTIME_DIR is not set in the daemon's environment".into())
+        })
+}
+
+/// `StartOn`'s display: a plain socket name in the user's runtime directory,
+/// a socket there and the user's, which Waydroid requires before it mounts it
+/// into the container (lxc.py:188-193). Not a symlink: Waydroid would mount
+/// whatever it points to.
+fn check_display(runtime: &Path, display: &str, uid: u32) -> Result<()> {
+    let bad = |why: String| {
+        Err(Error::InvalidArgument(format!(
+            "display {display:?}: {why}"
+        )))
+    };
+    if display.is_empty()
+        || display == "."
+        || display == ".."
+        || display.contains('/')
+        || display.chars().any(char::is_control)
+    {
+        return bad("not a socket name in the runtime directory".into());
+    }
+    let path = runtime.join(display);
+    let meta = match std::fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(e) => return bad(format!("{}: {e}", path.display())),
+    };
+    if !meta.file_type().is_socket() {
+        return bad(format!("{} is not a socket", path.display()));
+    }
+    if meta.uid() != uid {
+        return bad(format!("{} is not the user's", path.display()));
+    }
+    Ok(())
+}
+
+/// `StartOn` adopts a session only on its own display; `Start` any.
+fn on_display(st: &Status, display: Option<&str>) -> Result<()> {
+    match (display, st.details.get(DISPLAY_DETAIL)) {
+        (Some(want), Some(have)) if have != want => Err(Error::Busy(format!(
+            "Android is already running on another display ({have}); stop it first"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// Environment for the transient session unit. Waydroid reads these at import
 /// (config/__init__.py:63-66) and the user manager's own env may lack them.
-fn spawn_env() -> Result<Vec<String>> {
+/// `display` (`StartOn`) replaces the daemon's own `WAYLAND_DISPLAY`.
+fn spawn_env(display: Option<&str>) -> Result<Vec<String>> {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let runtime = var("XDG_RUNTIME_DIR").ok_or_else(|| {
         Error::Failed("XDG_RUNTIME_DIR is not set in the daemon's environment".into())
     })?;
-    let display = var("WAYLAND_DISPLAY").ok_or_else(|| {
-        Error::Failed(
-            "WAYLAND_DISPLAY is not set in the daemon's environment; is it running inside the \
-             graphical session? (`systemctl --user import-environment WAYLAND_DISPLAY`)"
-                .into(),
-        )
-    })?;
+    let display = match display {
+        Some(d) => d.to_owned(),
+        None => var("WAYLAND_DISPLAY").ok_or_else(|| {
+            Error::Failed(
+                "WAYLAND_DISPLAY is not set in the daemon's environment; is it running inside \
+                 the graphical session? (`systemctl --user import-environment WAYLAND_DISPLAY`)"
+                    .into(),
+            )
+        })?,
+    };
     let socket = if display.starts_with('/') {
         PathBuf::from(&display)
     } else {
@@ -1068,6 +1137,57 @@ mod tests {
         let rebooting = merge_status(&cur, st(State::Starting, "1"));
         assert!(!rebooting.ready);
         assert!(!rebooting.details.contains_key(gpu::GPU));
+    }
+
+    #[test]
+    fn start_on_takes_only_a_socket_of_the_users_in_the_runtime_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let uid = nix::unistd::getuid().as_raw();
+        let socket = dir.path().join("zx-player-1");
+        let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        assert!(check_display(dir.path(), "zx-player-1", uid).is_ok());
+
+        std::fs::write(dir.path().join("plain"), "").unwrap();
+        std::os::unix::fs::symlink(&socket, dir.path().join("link")).unwrap();
+        for bad in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "/abs",
+            "missing",
+            "plain",
+            "link",
+            "new\nline",
+        ] {
+            assert!(
+                matches!(
+                    check_display(dir.path(), bad, uid),
+                    Err(Error::InvalidArgument(_))
+                ),
+                "{bad:?} accepted"
+            );
+        }
+        assert!(
+            matches!(
+                check_display(dir.path(), "zx-player-1", uid + 1),
+                Err(Error::InvalidArgument(_))
+            ),
+            "someone else's socket accepted"
+        );
+    }
+
+    #[test]
+    fn start_on_adopts_only_a_session_on_its_display() {
+        let mut up = st(State::Running, "1");
+        up.details
+            .insert(DISPLAY_DETAIL.into(), "zx-player-1".into());
+        assert!(on_display(&up, Some("zx-player-1")).is_ok());
+        assert!(matches!(
+            on_display(&up, Some("wayland-1")),
+            Err(Error::Busy(_))
+        ));
+        assert!(on_display(&up, None).is_ok(), "Start adopts any session");
     }
 
     #[test]

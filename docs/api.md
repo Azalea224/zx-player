@@ -18,7 +18,7 @@ paths, except icon file paths, which are plain files.
 
 ## Properties (read-only)
 
-`State`, `Ready`, `LastError` and `Gpu` emit `PropertiesChanged`. `Backend` and
+`State`, `Ready`, `LastError`, `Gpu` and `Display` emit `PropertiesChanged`. `Backend` and
 `Capabilities` never change while the daemon runs (introspection annotates
 them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 
@@ -27,9 +27,10 @@ them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove` and `cached-list`. |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list` and `display`. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 | `Gpu` | `s` | How Android renders: `GetStatus`'s `gpu`, i.e. `hardware`, `software`, `mixed` or `unknown`, and `""` until known (it is fetched once per session, shortly after the session is first `running` and `Ready`). GUIs should warn on `software` and `mixed`: apps render on the CPU. |
+| `Display` | `s` | The display Android draws on: `GetStatus`'s `wayland_display` for Waydroid, the session's Wayland socket as it was given (a name in the user's runtime directory, or a path), and `""` while there is no session. A window that started Android with `StartOn` sees whether the session draws on its own socket. |
 
 `State` mapping for Waydroid. The checks are evaluated top to bottom, and the
 root container service is **never** D-Bus-activated by a status check.
@@ -72,6 +73,7 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 |---|---|---|---|
 | `GetStatus` | `() → a{sv}` | ✅ | Snapshot with a **fixed key set: every key is always present**, whatever the state. Core: `backend` s, `state` s, `ready` b, `last_error` s. Waydroid details, all `s` and `""` when unknown: `session_unit`, `session_owner` (`"zx-player"`/`"external"`), `session_user`, `session_pid`, `session_start_usec`, `wayland_display`, `xdg_data_home`, `waydroid_data`, `lcd_density`, `ip_address`, `gpu`, `gpu_egl`, `gpu_vulkan`. Meant for CLIs and debugging. GUIs should use properties. **GPU:** `gpu_egl`/`gpu_vulkan` are Android's runtime `ro.hardware.egl`/`ro.hardware.vulkan`. `gpu` is `hardware`, `software` (CPU rendering: `swiftshader`, `pastel`, `lavapipe` or `llvmpipe` on the GLES path; with `egl=angle` GLES runs on Vulkan, so the Vulkan driver decides), `mixed` (GLES on the GPU, Vulkan on the CPU) or `unknown`. They are fetched **once per session, the first time it is `running` and `Ready`**, never while frozen and never polled. So they stay `""` until then, e.g. for a session discovered frozen until something thaws it. Frontends should warn on `software`/`mixed`, from the `Gpu` property. |
 | `Start` | `() → ()` | ✅ | Idempotent. If a session already exists, ours or external, it is adopted. Otherwise it starts the transient unit. Returns once `State == running` (Android may not be `Ready` yet), or errors after 90 s. |
+| `StartOn` | `(s display) → ()` | ✅ | `Start`, with Android drawing on the Wayland socket `display` instead of the daemon's own display: a window that is a compositor shows Android inside itself (frontend.md, F7). `display` must be a plain name in the user's runtime directory (`XDG_RUNTIME_DIR`), there a socket and the user's, otherwise `InvalidArgument`. A session already on it is adopted; one on another display gives `Busy`, saying which. **The session belongs to the caller:** when the caller's bus connection closes, the daemon stops it if it still draws on `display`, since Android's display ends with the compositor (integration doc §6.16). A later successful `StartOn` takes the session over. Capability `display`. |
 | `Stop` | `() → ()` | ✅ | Idempotent. Stops the session, ours or adopted, which also stops the container. Returns once `State == stopped`. |
 | `Freeze` / `Unfreeze` | `() → ()` | | `ContainerManager.Freeze/Unfreeze`. |
 | `ListApps` | `() → aa{sv}` | ✅ | One dict per app. Keys: `package` s, `name` s, `categories` as, `launchable` b, `icon` s (absolute path from the session's `waydroid_data`, empty if missing). Requires `running` or `frozen` (a frozen container is unfrozen for the duration by the CLI and re-frozen). Otherwise `NotRunning`. **If `running && !Ready`, it waits for `Ready` (up to 60 s, then `Timeout`)** instead of listing. Before boot completes, Android returns a partial list (seen on hardware: 1 app vs 15). If the state leaves `running` while waiting, the normal rules apply. Clients should raise their method timeout above 60 s. |
@@ -88,7 +90,7 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | Signal | Args | When |
 |---|---|---|
 | `AppsChanged` | `()` | The installed apps may have changed: the client re-calls `ListApps`. Debounced: one signal per burst of changes, 300 ms after the last one (at most 2 s after the first). It may come twice for one change. **Waydroid:** the session keeps a launcher entry, `<xdg_data_home>/applications/waydroid.<pkg>.desktop`, for every launcher app, and writes or deletes it when a launcher app is installed, updated or removed, by us or by anyone else (an app store inside Android, `waydroid app install`). The session rewrites all entries when Android unlocks the user at boot, so **expect one signal per boot**, around the time `Ready` turns true. `InstallApk` and `RemoveApp` also emit it for packages without a launcher entry. Changes to apps without a launcher entry made outside zx-player go unseen. Details: integration doc §6.14. |
-| (`PropertiesChanged`) | std | `State`, `Ready`, `LastError`, `Gpu` transitions |
+| (`PropertiesChanged`) | std | `State`, `Ready`, `LastError`, `Gpu`, `Display` transitions |
 
 ## Errors
 
@@ -131,6 +133,7 @@ pub trait Backend: Send + Sync {
     async fn list_apps(&self) -> Result<Vec<AppInfo>>;
 
     async fn list_cached_apps(&self) -> Result<Vec<AppInfo>> { Err(Error::NotSupported) }
+    async fn start_on(&self, display: &str) -> Result<()>    { Err(Error::NotSupported) }
 
     // default impls return Error::NotSupported
     async fn freeze(&self) -> Result<()>                     { Err(Error::NotSupported) }
@@ -157,6 +160,13 @@ Waydroid implementation:
   start), then wait for the owner and
   `state == RUNNING`. On unit failure, `LastError` is set from the unit `Result`
   and the journal hint.
+* **start_on**: checks the socket (a plain name, a socket under the daemon's
+  `XDG_RUNTIME_DIR`, the user's, not a symlink), then as **start**, with
+  `WAYLAND_DISPLAY=<display>` in the unit's environment, and `Busy` if the
+  session that is up (`GetSession`'s `wayland_display`) is on another
+  display. The tie to the caller is the D-Bus layer's (`service.rs`): it
+  watches the caller's unique name with `NameOwnerChanged` and calls `stop`
+  once it is gone, if the session is still on that display.
 * **stop**: `id.waydro.SessionManager.Stop`. Fallback when the unit is ours:
   `StopUnit`. Then wait for the name and unit to go.
 * **list_apps**: `waydroid app list`, own process group, 15 s timeout, parsed.
@@ -218,17 +228,19 @@ hand-written from their published signatures. No Waydroid code is copied.
 
 ## Manual-test CLI (`zxctl`)
 
-`zxctl status | start [--timeout <s>] | stop | apps [--json] [--cached] |
+`zxctl status | start [--timeout <s>] [--display <name>] | stop | apps [--json] [--cached] |
 launch <package> | install <apk> | remove <package> | watch`. It is a thin
 zbus client of the interface above, with no backend logic. `apps --cached`
 lists with `ListCachedApps` instead of `ListApps`. `start` returns once Android is
 **Ready**, not merely `running`. Its default `--timeout` is 60 s. On timeout it
-exits 1 with "Android may still be booting". `install` makes a relative path
+exits 1 with "Android may still be booting". `start --display <name>` calls
+`StartOn` and then stays until interrupted, since the session is zxctl's: it
+stops when zxctl exits. `install` makes a relative path
 absolute before sending it, because the daemon runs in another directory, and
 prints the package name the daemon returns. `remove` says on stderr that it
 waits for the answer in Android's uninstall dialog. It sets no method timeout
 of its own, so it waits for the daemon's. `watch` prints `State`, `Ready`,
-`LastError` and `Gpu` (the current values first, then each change) and every
+`LastError`, `Gpu` and `Display` (the current values first, then each change) and every
 `AppsChanged`, one line each, prefixed with the seconds since it started,
 until interrupted.
 
@@ -245,3 +257,4 @@ until interrupted.
 | Session process | systemd transient user unit `zx-waydroid-session.service`, logs in the journal |
 | GPU info for GUIs | A read-only `Gpu` property (`s`: `GetStatus`'s `gpu`, empty until known) with `PropertiesChanged` (approved 2026-11-30) |
 | Apps without waking Android, also while it is off | `ListCachedApps() → aa{sv}`, the launcher apps from Waydroid's launcher entries, with capability `cached-list`; with no session, the entries under the daemon's `XDG_DATA_HOME`. `ListApps` unchanged (approved 2026-11-30, frontend.md "F6") |
+| Android in the window | `StartOn(s display)`: the session on the caller's Wayland socket, stopped when the caller leaves the bus, with capability `display` and a `Display` property (frontend.md, F7; decided 2026-12-01 with F7's answers) |
