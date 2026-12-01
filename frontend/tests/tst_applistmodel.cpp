@@ -121,6 +121,36 @@ private slots:
         QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
     }
 
+    void theSearchShowsMatchingNamesAndPackages()
+    {
+        MockDaemon daemon;
+        daemon.set(kRunning);
+        daemon.setApps({
+                app(u"com.android.calculator2"_s, u"Calculator"_s, true, u"/icons/calc.png"_s),
+                app(u"com.android.deskclock"_s, u"Clock"_s),
+                app(u"org.fdroid.fdroid"_s, u"F-Droid"_s),
+        });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+
+        model.setFilterText(u"cl"_s);
+        QCOMPARE(names(model), (QStringList { u"Clock"_s }));
+        // The package counts too, in any case.
+        model.setFilterText(u" ANDROID "_s);
+        QCOMPARE(names(model), (QStringList { u"Calculator"_s, u"Clock"_s }));
+        model.setFilterText(u"nothing like it"_s);
+        QCOMPARE(model.count(), 0);
+        // Its icon, also while hidden.
+        QCOMPARE(model.iconUrlOf(u"com.android.calculator2"_s).toLocalFile(), u"/icons/calc.png"_s);
+        QCOMPARE(model.iconUrlOf(u"org.example.none"_s), QUrl());
+        model.setFilterText(QString());
+        QCOMPARE(model.count(), 3);
+        QCOMPARE(daemon.callsOf(u"ListApps"_s), 1);
+    }
+
     void appsChangedUpdatesTheRowsInPlace()
     {
         MockDaemon daemon;

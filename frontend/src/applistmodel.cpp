@@ -226,6 +226,22 @@ QString AppListModel::nameOf(const QString &package) const
     return it != m_all.cend() ? it->name : package;
 }
 
+QUrl AppListModel::iconUrlOf(const QString &package) const
+{
+    const auto it = std::find_if(m_all.cbegin(), m_all.cend(),
+                                 [&](const App &app) { return app.package == package; });
+    return it != m_all.cend() ? it->icon : QUrl();
+}
+
+void AppListModel::setFilterText(const QString &text)
+{
+    if (m_filterText == text)
+        return;
+    m_filterText = text;
+    show();
+    emit filterTextChanged();
+}
+
 int AppListModel::rowOf(const QString &package) const
 {
     for (qsizetype i = 0; i < m_rows.size(); ++i) {
@@ -306,9 +322,14 @@ void AppListModel::listDone()
 void AppListModel::show()
 {
     QList<App> next;
+    const QString needle = m_filterText.trimmed();
     for (const App &app : std::as_const(m_all)) {
-        if (m_showAll || app.launchable)
-            next << app;
+        if (!m_showAll && !app.launchable)
+            continue;
+        if (!needle.isEmpty() && !app.name.contains(needle, Qt::CaseInsensitive)
+            && !app.package.contains(needle, Qt::CaseInsensitive))
+            continue;
+        next << app;
     }
     std::sort(next.begin(), next.end(),
               [this](const App &a, const App &b) { return before(a, b); });

@@ -32,6 +32,9 @@ class AppListModel : public QAbstractListModel
     Q_PROPERTY(DaemonClient *client READ client WRITE setClient NOTIFY clientChanged)
     /// Also show packages without a launcher entry.
     Q_PROPERTY(bool showAll READ showAll WRITE setShowAll NOTIFY showAllChanged)
+    /// Only the apps whose name or package contains this, ignoring case, or
+    /// every one while it is empty: the search on Home.
+    Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
     /// A ListApps call is running.
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     /// The apps have been listed at least once.
@@ -79,6 +82,8 @@ public:
     void setClient(DaemonClient *client);
     bool showAll() const { return m_showAll; }
     void setShowAll(bool showAll);
+    QString filterText() const { return m_filterText; }
+    void setFilterText(const QString &text);
     bool loading() const { return m_listing; }
     bool loaded() const { return m_loaded; }
     QString listError() const { return m_listError; }
@@ -97,6 +102,8 @@ public:
     Q_INVOKABLE QString nameOf(const QString &package) const;
     /// The app's row, or -1 if it isn't shown.
     Q_INVOKABLE int rowOf(const QString &package) const;
+    /// The app's icon (`iconUrl`), also while a filter hides it, or empty.
+    Q_INVOKABLE QUrl iconUrlOf(const QString &package) const;
 
     /// One app from a dict of ListApps.
     static App fromDict(const QVariantMap &dict);
@@ -104,6 +111,7 @@ public:
 signals:
     void clientChanged();
     void showAllChanged();
+    void filterTextChanged();
     void loadingChanged();
     void loadedChanged();
     void listErrorChanged();
@@ -143,6 +151,7 @@ private:
     QHash<QString, QString> m_busy;
     QCollator m_collator;
     bool m_showAll = false;
+    QString m_filterText;
     /// listMethod() when last looked at.
     QString m_method;
     bool m_listing = false;
