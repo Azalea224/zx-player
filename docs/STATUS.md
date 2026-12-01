@@ -1,8 +1,7 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-02 (the tidied window checked on the desktop, and
-why the screen locked with the idle inhibitor on). Read this first in a
-new session, then `CLAUDE.md`, `docs/api.md` and
+Last updated 2026-12-02 (F8, button mapping, built; the private GitHub
+repository created, not pushed). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
 verification log), and for the frontend `docs/frontend.md`.
 
@@ -168,7 +167,16 @@ verification log), and for the frontend `docs/frontend.md`.
   inhibitor with a window on every screen: a Quickshell config with an
   `IdleInhibitor` on a 1×1 transparent `PanelWindow` per
   `Quickshell.screens`, run with `qs -p <file> -n -d`, stopped with
-  `qs -p <file> kill`.
+  `qs -p <file> kill`. Since 2026-12-02 one runs as a stand-in, at the
+  maintainer's request: `~/.config/quickshell/idle-inhibit/shell.qml`,
+  started with `qs -c idle-inhibit -n -d` (not at login), switched with
+  `qs -c idle-inhibit ipc call inhibitor toggle`, stopped with `qs -c
+  idle-inhibit kill`. **It doesn't hold the session awake while the screen
+  is locked:** with it on, a throwaway idle monitor honouring inhibitors
+  went idle in 3 s on the locked screen (2026-12-02). Whether it holds the
+  lock off while unlocked is still to check (the same probe, 10 s without
+  input on an unlocked screen). The screen locked again that morning with
+  it on, maybe by hand.
 - **Monitors:** DP-3 (left, 2560×1440) stays connected when turned off;
   DP-1 (right, ASUS PG27AQDM) drops off, and Hyprland moves its
   workspaces to DP-3. The maintainer turns both off when away. Run test
@@ -200,18 +208,30 @@ verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **The window after F7's review** (frontend.md, "The window after the
+1. **F8, button mapping** (frontend.md, "F8: as built"): built on
+   2026-12-02 (`9e3db9b` `af2e529`), checked with unit and QML tests and
+   offscreen on hardware, **not installed** (the installed window is from
+   `71abd3d`). **Next:** on the desktop with real keys (the screen was
+   locked as it was built), the maintainer's look, and a game with
+   controls by hand.
+2. **GitHub:** `Azalea224/zx-player`, private, created on 2026-12-02 with
+   `gh` at the maintainer's request; `origin` already pointed at it.
+   **Not pushed:** seven commits carry personal email addresses as their
+   author, and the old D-Bus identifier, with the maintainer's personal
+   domain, is in the history (Open questions). Pushing as it is, or after
+   the maintainer rewrites it, is their call.
+3. **The window after F7's review** (frontend.md, "The window after the
    review"): built from the mockup the maintainer approved on
    2026-12-01 (`aff577f` `73458f9`, then `71abd3d`), installed, checked
    offscreen on hardware and, on 2026-12-02, on the desktop, driven with
    ydotool while the maintainer was away (integration doc §7, "The
-   installed window on the desktop"). **Next:** the maintainer's look;
-   two small things seen on the desktop (a banner shrinks Android's
-   screen while it shows; leaving fullscreen from the rail leaves the
-   window maximized in Hyprland); then F8, button mapping. zx-player's
-   own license is still to be chosen, compatible with GPL-3.0 (the
-   frontend as built is under its terms). How F7 came about: proposed
-   after the first review, its questions answered,
+   installed window on the desktop"). Two small things seen on the
+   desktop are still open: a banner shrinks Android's screen while it
+   shows, and leaving fullscreen from the rail leaves the window
+   maximized in Hyprland. zx-player's own license is still to be
+   chosen, compatible with GPL-3.0 (the frontend as built is under its
+   terms). How F7 came about: proposed after the first review, its
+   questions answered,
    Qt Wayland Compositor chosen after `docs/compositor.md`, and the spike
    F7a (compositor.md, F7a results; integration doc §6.16, §7).
 
@@ -458,5 +478,7 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   sooner, but it would be a contribution from the maintainer's account, so
   it's their call.
 - **Git history:** the old D-Bus identifier is still in history at `e32ce52`
-  (added) and `a133c04` (removed). The maintainer handles history rewrites;
-  never rewrite or push.
+  (added) and `a133c04` (removed), and seven commits have personal email
+  addresses as their author's (the rest use GitHub's noreply address).
+  The maintainer handles history rewrites; never rewrite or push unless
+  they ask. The private GitHub repository exists since 2026-12-02, empty.

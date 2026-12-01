@@ -295,7 +295,12 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
 * **The style** the window takes (Stack, Look) with Qt Test, on temporary
   import directories (`tst_desktopstyle`).
 * **Android's windows** as the tabs' model (F7), with stand-in toplevels
-  (`tst_androidwindows`).
+  (`tst_androidwindows`), and Android's screen, file names and
+  screenshots (`tst_androiddisplay`).
+* **Button mapping** (F8): the profiles and their files (`tst_controls`),
+  and the touches from keys on a fake clock: fingers, the D-pad, swipes,
+  repeats, the limit of ten (`tst_touchmapper`). The editor is a QML test
+  (`tst_controlsoverlay`), with the core's types linked in.
 * **QML** with Qt Quick Test, the views fed by plain inputs, in Qt's
   default style and, where `org.kde.desktop` is installed, again in that one
   (`tst_qml_desktop_style`).
@@ -472,8 +477,8 @@ first when it is off (decided 2026-11-30, Resolved questions).
 
 ## F7 and F8: Android in the window
 
-Status: F7 **built (2026-12-01)**, as answered (Questions, below); F8
-proposed. From the review: the maintainer wants Android inside zx-player's
+Status: F7 **built (2026-12-01)** and F8 **built (2026-12-02)**, as
+answered (Questions, below). From the review: the maintainer wants Android inside zx-player's
 window, with button mapping, and with taps and drags. That replaces "What
 it is" above: the window becomes Android's screen, and apps no longer open
 in windows of their own on the desktop. The facts it builds on are in the
@@ -575,7 +580,8 @@ integration doc, §6.16, and compositor.md.
   tied to its caller, the compositor, the tabs, the life cycle, and taps
   and drags. Built on 2026-12-01 (`6e7642d`, `b9e3705`, `397f150`,
   `baeb171`, `d8f81f7`; "F7: as built", below).
-* **F8:** button mapping: the profiles, the editor, the touches.
+* **F8:** button mapping: the profiles, the editor, the touches. Built on
+  2026-12-02 (`9e3db9b`, `af2e529`; "F8: as built", below).
 
 ### Checks
 
@@ -691,6 +697,53 @@ with the current tab in a rounded outline. Built the same day:
   it shows. Leaving fullscreen from the rail leaves the window maximized
   in Hyprland (its fullscreen state 1); leaving it as the app tabs close
   doesn't (state 0).
+
+### F8: as built (2026-12-02)
+
+* **Profiles** (`ControlsModel`, `src/controls.*`): an app's controls, each
+  a type, a place as fractions of Android's screen, and Qt keys
+  (`Qt::Key`: the key with that label in the desktop's layout, so Z on an
+  AZERTY keyboard where QWERTY has W). A D-pad has four keys (W, A, S and
+  D when added) and a reach as a fraction of the screen's height, a swipe
+  an end and a duration (200 ms), a repeat a rate (10 a second). Per app
+  too: the mouse as a finger or as a mouse, and the controls shown faintly
+  while playing or not at all. Saved on every change in
+  `$XDG_CONFIG_HOME/zx-player/controls/<package>.json` (version 1, keys as
+  Qt's numbers); only package names become file names. A file that can't
+  be read leaves the app without controls, and the editor says so.
+* **Touches** (`TouchMapper`, `src/touchmapper.*`): while a control's key
+  is held, a finger of its own, 3 to 9, beside the mouse's 0 and the
+  pinch's 1 and 2, so together they stay within Android's 10; an eighth
+  control at once waits. A Tap holds its finger. A D-pad lands on its
+  center and slides toward the held keys (diagonals at the same reach,
+  opposite keys cancelling), and lifts when none is held. A Swipe runs
+  from its start to its end once a press, released or not. A Repeat taps
+  for 40 ms of every 100. Each point is a touch frame of its own, sent at
+  once.
+* **Keys:** the tab looks at each key before the surface item sends it on
+  (`Keys.onPressed`): a key a control uses becomes touches, its
+  auto-repeats swallowed, and the rest goes to Android as before. Leaving
+  the tab, losing the keyboard or starting to edit lifts every finger.
+* **The editor:** the rail's Controls button. A bar over the stage adds a
+  Tap, D-pad, Swipe or Repeat in the middle of the screen (waiting for its
+  key, except a D-pad), deletes the selected one (also Delete), holds the
+  app's two switches, and Done (also Escape). Markers are dragged into
+  place, a D-pad's handle sets its reach and a swipe's end where it goes;
+  a click on a key waits for a new one, and Escape keeps the old. Android
+  gets no input while editing. The markers' drags follow the pointer in
+  the scene, since they move as they're dragged.
+* **The mouse as a mouse:** with the switch off, the mouse area steps
+  aside, and the surface item sends the mouse to Android as a pointer (no
+  pinch then).
+* **Checked** with the unit and QML tests (Tests), and on hardware,
+  offscreen, with Calculator's profile in a scratch `XDG_CONFIG_HOME`: the
+  controls showed faintly, Q pressed twice tapped Calculator's 7 twice
+  ("77"), the editor opened from the rail, added a Tap and took E as its
+  key, the mouse switched to a mouse and still clicked 8 ("778"), and the
+  file held all of it.
+* **Not yet:** on the desktop with real keys (the screen was locked), a
+  game with controls by hand, and changing a swipe's duration or a
+  repeat's rate (as when added). Later: gamepads, mouse look.
 
 ### Questions
 
