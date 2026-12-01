@@ -31,11 +31,14 @@ qt_add_qml_module(zxplayer_core
         src/androidwindows.h src/androidwindows.cpp
         src/applistmodel.h src/applistmodel.cpp
         src/changequeue.h src/changequeue.cpp
+        src/controls.h src/controls.cpp
         src/daemonclient.h src/daemonclient.cpp
         src/dbusvalue.h src/dbusvalue.cpp
+        src/touchmapper.h src/touchmapper.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
-target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Qml Qt6::WaylandCompositor)
+target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
+                                           Qt6::WaylandCompositor)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
 
 # The app: its window and views, the QML module ZxPlayer. A QApplication, for
