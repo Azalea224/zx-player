@@ -22,8 +22,8 @@ icon file, whose path `ListApps` returns.
 
 | | |
 |---|---|
-| Toolkit | Qt 6.8 or later, the LTS (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus |
-| Look | Qt Quick Controls' default style, Fusion on Linux, with the desktop's palette: no style of our own |
+| Toolkit | Qt 6.8 or later, the LTS (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus, and Qt Widgets for the desktop's widget style |
+| Look | The desktop's, with no style of our own: a Qt Quick Controls style the environment chooses (`QT_QUICK_CONTROLS_STYLE`, or the platform theme's), otherwise KDE's `org.kde.desktop` (qqc2-desktop-style) where it is installed, which draws the controls with the desktop's widget style and needs a `QApplication`, otherwise Qt's default, Fusion. Colors and fonts come from the platform theme either way (`src/desktopstyle.h`) |
 | Languages | C++20 for everything that talks to the daemon or holds state, QML for the views |
 | Build | CMake (`qt_standard_project_setup`, `qt_add_qml_module`) with Ninja |
 | Tests | Qt Test and Qt Quick Test, run by CTest under `dbus-run-session` |
@@ -225,13 +225,14 @@ the header then says "booting" until `Ready`.
 ```
 frontend/
   CMakeLists.txt
-  src/      main.cpp, api.h, daemonclient.*, dbusvalue.*, applistmodel.*, changequeue.*
+  src/      main.cpp, desktopstyle.*, api.h, daemonclient.*, dbusvalue.*, applistmodel.*,
+            changequeue.*
   qml/      Main.qml, StatusHeader.qml, Notice.qml, Banner.qml, AppGrid.qml,
             AppTile.qml, ChangesPanel.qml
   data/     io.github.Azalea224.ZxPlayer.desktop.in (the desktop entry, which CMake
             gives the binary's full path) and .svg (the app icon)
   tests/    tst_daemonclient.cpp, tst_applistmodel.cpp, tst_changequeue.cpp,
-            mockdaemon.*, session.conf, fakedaemon.cpp (zx-fake-daemon),
+            tst_desktopstyle.cpp, mockdaemon.*, session.conf, fakedaemon.cpp (zx-fake-daemon),
             tst_qml.cpp with qml/, tst_e2e.cpp with e2e/
 ```
 
@@ -287,13 +288,18 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   bus has no service directories (`tests/session.conf`), so nothing on it
   can D-Bus-activate the real daemon, and the tests refuse to run on a bus
   where the daemon's name is taken or activatable.
-* **QML** with Qt Quick Test, the views fed by plain inputs.
+* **The style** the window takes (Stack, Look) with Qt Test, on temporary
+  import directories (`tst_desktopstyle`).
+* **QML** with Qt Quick Test, the views fed by plain inputs, in Qt's
+  default style and, where `org.kde.desktop` is installed, again in that one
+  (`tst_qml_desktop_style`).
 * **The desktop entry and the icon** with `desktop-file-validate` and
   `xmllint`, where they are installed (`desktop_file` and `icon_file` in
   ctest).
-* **End to end, on hardware:** `tst_e2e` creates the real window offscreen
-  and drives it with simulated clicks against the real daemon on the session
-  bus: Start, the GPU warning once the daemon knows the GPU, launching
+* **End to end, on hardware:** `tst_e2e` creates the real window offscreen,
+  in the style the app gives it, and drives it with simulated clicks
+  against the real daemon on the session bus: Start, the GPU warning once
+  the daemon knows the GPU, launching
   Calculator, uninstalling an app twice through Android's dialog (Cancel,
   then OK), installing it again from its APK, Stop, then opening Calculator
   with Android off, which starts it (F6), and Stop again. It needs a daemon
@@ -354,6 +360,17 @@ passed against the installed daemon, 11 of 11 in 47 s: after Stop, a
 click on Calculator started Android, it was ready 9.3 s later, and the
 daemon asked Android to launch Calculator 9 ms after Ready. The test
 stopped Android 0.2 s later, so whether that window showed wasn't seen.
+
+On review, on 2026-12-01, the window looked like Qt's default rather than
+the desktop. The `qtengine` platform theme gives Qt apps the Darkly widget
+style and Caelestia's colors, but a Qt Quick app gets only the colors, and
+Fusion when nothing picks a Qt Quick style (qtengine would, with
+`theme.quickStyle` in its config). So the window now takes the desktop's
+style (Stack, Look): here `org.kde.desktop`, in which Darkly draws the
+controls. Checked headless, in `cage` and offscreen: the window, the tile
+menu, the GPU tooltip, a banner and the changes panel in that style, and
+`QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding when
+set.
 
 ## F6: apps while Android is off
 
@@ -446,7 +463,7 @@ Answered by the maintainer on 2026-11-30.
 | Listing wakes Android (each `ListApps` on a frozen container thaws it for the CLI call) | Accepted until F6, which lists from the launcher entries |
 | Auto-start, as BlueStacks does | No: opening the window doesn't start Android. A setting may come later |
 | Apps shown | Launcher apps by default, including the stock apps Waydroid hides from the desktop's app menu (Settings, Calculator, …); every package behind the "All packages" switch. As built |
-| Look | Qt's default style, Fusion, with the desktop's palette, instead of the proposed Material |
+| Look | The desktop's style (Stack), since the review on 2026-12-01 found Qt's default instead. First Fusion with the desktop's palette, instead of the proposed Material |
 | Launching while Android is off | A click starts Android, then launches the app (F6, with the list from the launcher entries) |
 | Minimum Qt version | 6.8, the LTS, instead of the proposed 6.5, which leaves out Debian 12 and Ubuntu 24.04 (Qt 6.4) all the same |
 | Packaging | `install.fish` builds and installs the frontend too, into `~/.local` (F5) |

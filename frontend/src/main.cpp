@@ -1,14 +1,20 @@
+#include "desktopstyle.h"
+
+#include <QApplication>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
+#include <QQuickStyle>
 #include <QtQml/QQmlExtensionPlugin>
 
 Q_IMPORT_QML_PLUGIN(ZxPlayer_CorePlugin)
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication app(argc, argv);
+    // A QApplication, not a QGuiApplication, so that the desktop's widget
+    // style can draw the controls (desktopstyle.h).
+    QApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("zx-player"));
     // The Wayland app id, and the name of the desktop file (docs/frontend.md).
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.Azalea224.ZxPlayer"));
@@ -18,6 +24,12 @@ int main(int argc, char *argv[])
             QIcon(QStringLiteral(":/icons/io.github.Azalea224.ZxPlayer.svg")));
 
     QQmlApplicationEngine engine;
+    // The desktop's look, set before any QML imports Qt Quick Controls.
+    const QString style = desktopstyle::quickStyle(qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE"),
+                                                   QQuickStyle::name(), engine.importPathList());
+    if (!style.isEmpty())
+        QQuickStyle::setStyle(style);
+
     QObject::connect(
             &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
             [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

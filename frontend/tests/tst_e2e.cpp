@@ -1,5 +1,9 @@
+#include "desktopstyle.h"
+
+#include <QApplication>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQuickStyle>
 #include <QtQml/QQmlExtensionPlugin>
 #include <QtQuickTest>
 
@@ -30,6 +34,13 @@ public slots:
 
     void qmlEngineAvailable(QQmlEngine *engine)
     {
+        // The window in the style the app gives it (src/main.cpp).
+        const QString style =
+                desktopstyle::quickStyle(qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE"),
+                                         QQuickStyle::name(), engine->importPathList());
+        if (!style.isEmpty())
+            QQuickStyle::setStyle(style);
+
         auto *context = engine->rootContext();
         context->setContextProperty(u"e2eApk"_s, qEnvironmentVariable("ZX_E2E_APK"));
         context->setContextProperty(u"e2ePackage"_s,
@@ -37,5 +48,13 @@ public slots:
     }
 };
 
-QUICK_TEST_MAIN_WITH_SETUP(zxplayer_e2e, Setup)
+int main(int argc, char **argv)
+{
+    // A QApplication, like the app's, for its style (src/desktopstyle.h).
+    QApplication app(argc, argv);
+    QTEST_SET_MAIN_SOURCE_PATH
+    Setup setup;
+    return quick_test_main_with_setup(argc, argv, "zxplayer_e2e", QUICK_TEST_SOURCE_DIR, &setup);
+}
+
 #include "tst_e2e.moc"

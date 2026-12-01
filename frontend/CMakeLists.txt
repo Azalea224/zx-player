@@ -11,7 +11,7 @@ include(GNUInstallDirs)
 
 # Qt 6.8, the LTS, is the minimum (docs/frontend.md). REQUIRES also turns on
 # its behavior for QML files in subdirectories (qml/), policy QTP0004.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 Widgets)
 qt_standard_project_setup(REQUIRES 6.8)
 # One root for the QML modules, at their URI paths, for qmllint and friends.
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
@@ -33,8 +33,9 @@ target_include_directories(zxplayer_core PUBLIC src)
 target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Qml)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
 
-# The app: its window and views, the QML module ZxPlayer.
-qt_add_executable(zx-player src/main.cpp)
+# The app: its window and views, the QML module ZxPlayer. A QApplication, for
+# the desktop's widget style (src/desktopstyle.h).
+qt_add_executable(zx-player src/main.cpp src/desktopstyle.h src/desktopstyle.cpp)
 qt_add_qml_module(zx-player
     URI ZxPlayer
     VERSION 1.0
@@ -47,7 +48,8 @@ qt_add_qml_module(zx-player
         qml/AppTile.qml
         qml/ChangesPanel.qml
 )
-target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 zxplayer_coreplugin)
+target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
+                                        zxplayer_coreplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
 # The icon, also inside the binary as the window's icon (src/main.cpp).
 qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)
