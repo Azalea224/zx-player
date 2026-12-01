@@ -614,6 +614,56 @@ integration doc, §6.16, and compositor.md.
   as Calculator's `=` was in a test; a mouse click always takes longer, and
   tests should press, wait and release.
 
+### The window after the review (2026-12-01)
+
+The maintainer found F7 bare, the resolution low, and Android's home out
+of reach, and approved a cleanup from a mockup: the same design, tighter,
+with the current tab in a rounded outline. Built the same day:
+
+* **One top bar** (`StatusHeader.qml` with `AppTabs.qml` in it): Home
+  and the app tabs, each with its icon (Android's own, from
+  `AppListModel::iconUrlOf`), the current one in a rounded outline of the
+  desktop's highlight (`TabFrame.qml`), a close button on app tabs; then
+  a "Software rendering" badge, Android's state as a word with a dot
+  (the sentence in its tooltip), and one power button. Hidden while an
+  app's tab is fullscreen; as that app goes, the window leaves
+  fullscreen, so Home always has it.
+* **Home:** "Your apps" with the count, a search (`AppListModel`'s
+  `filterText`, names and packages, ignoring case; "No apps match" with
+  "Clear search" when nothing does), All packages, Install APK as the
+  one highlighted button. Tiles show Android's icons as Android shapes
+  them (round on this image, third-party apps included) at 48 px, with
+  one-line names.
+* **An app's tab:** Android's screen, scaled to fit with its aspect ratio
+  kept, on the desktop's base color, and a 1 px outline of the highlight
+  while the keyboard goes to Android.
+  **Android's screen matches the window:** its size is fixed from the
+  stage beside the rail, in device pixels, when Android's first window
+  comes (`AndroidDisplay::fixScreenSize`), and scaled after a resize until
+  Android restarts.
+* **The control rail** (`RailButton.qml`), on the right: Back and Android
+  home (Android's keys, Linux codes 158 and 172), volume down and up (114,
+  115), a screenshot (`Pictures/zx-player/<app>-<time>.png`, with a
+  banner saying where), and fullscreen. Button mapping comes with F8. No
+  Recents: the tabs stand for it.
+* **The keyboard:** the hwcomposer focuses an Android task as the keyboard
+  enters its window, and Android drops keys while it has no focused
+  window. Entering as the window appears is too early, so the view enters
+  again once the window shows content and when its tab comes to the front
+  (`AndroidDisplay::focus`). Rail keys go to the window that has the
+  keyboard; entering again just before a key had Android lose it.
+* **Checked** with unit tests (`tst_androiddisplay`: the screen size, file
+  names, screenshots; search in `tst_applistmodel`; the badge's words in
+  `tst_statusheader`) and on hardware, offscreen against the installed
+  daemon: the screen fixed at the stage's 1052×656, a tap, a screenshot,
+  the search, Android focused before any input, the rail's Back closing
+  Calculator's menu, and Android home closing the app tabs. Without
+  Android: fullscreen ending as the app's tab goes.
+* **Limits:** Back on an app's first screen does nothing on this Android
+  13 image, from adb (`input keyevent 4`) too, so it can't leave an app;
+  the tab's close button can. Android home closes every app tab, as any
+  return to the launcher does (integration doc §6.15).
+
 ### Questions
 
 Answered by the maintainer on 2026-12-01, as proposed except the first:
@@ -641,7 +691,9 @@ Answered by the maintainer on 2026-11-30.
 | Listing wakes Android (each `ListApps` on a frozen container thaws it for the CLI call) | Accepted until F6, which lists from the launcher entries |
 | Auto-start, as BlueStacks does | No: opening the window doesn't start Android. A setting may come later |
 | Apps shown | Launcher apps by default, including the stock apps Waydroid hides from the desktop's app menu (Settings, Calculator, …); every package behind the "All packages" switch. As built |
-| Look | The desktop's style (Stack), since the review on 2026-12-01 found Qt's default instead. First Fusion with the desktop's palette, instead of the proposed Material |
+| Look | The desktop's style (Stack), since the review on 2026-12-01 found Qt's default instead. First Fusion with the desktop's palette, instead of the proposed Material. After F7, a tidier window from an approved mockup: one top bar, a fuller Home, the control rail on the right, the current tab in a rounded outline (2026-12-01) |
+| Android's screen size | Matches the window when Android starts, rather than a fixed 1280×720 (2026-12-01) |
+| Android's own home screen | Not shown: zx-player's Home is the home screen, and Android's home key returns there (2026-12-01) |
 | Launching while Android is off | A click starts Android, then launches the app (F6, with the list from the launcher entries) |
 | Minimum Qt version | 6.8, the LTS, instead of the proposed 6.5, which leaves out Debian 12 and Ubuntu 24.04 (Qt 6.4) all the same |
 | Packaging | `install.fish` builds and installs the frontend too, into `~/.local` (F5) |

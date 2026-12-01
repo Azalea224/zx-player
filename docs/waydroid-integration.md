@@ -698,6 +698,12 @@ different `XDG_DATA_HOME`.
       app id `waydroid.<package>`, and every window closes when the launcher
       comes on top. A compositor's `close` on a toplevel removes that task
       (`:233-262`), which closes the app.
+    * **Keyboard focus.** As the keyboard enters a window, the hwcomposer
+      asks Android to focus its task (`setFocusedTask`, `:797-830`), and
+      Android drops keys while it has no focused window. An enter as the
+      toplevel appears, before Android's window exists, leaves it without
+      one; an enter once the window shows content works (§7, F7's
+      window).
 
 ---
 
@@ -985,3 +991,18 @@ renderer, driven by a throwaway Qt Quick Test through `tst_e2e`'s binary
 | The wheel | ✅ Settings' list scrolled, as pointer axis events from Qt's surface item |
 | Closing the window with apps open | ✅ The "Stop Android?" dialog |
 | The caller leaving the bus | ✅ `left the bus: stopping the session on zx-player-<pid>` in the daemon's log, `stopped` 0.7 s later |
+
+### The window after the review: keys (2026-12-01, same machine)
+
+The frontend from the cleanup's tree, offscreen against the installed
+daemon (`bc01deb`), with adb's `dumpsys input` and `dumpsys power` while
+Calculator was open in its tab.
+
+| Check | Result |
+|---|---|
+| Keys before any touch, the keyboard entered only as the window appeared | ❌ `RecentQueue` had the two `KeyEvent`s, but `FocusedWindows` was empty: dropped |
+| The keyboard entered again once the window had content | ✅ Calculator focused before any input |
+| The keyboard entered again just before a rail key | ❌ No `KeyEvent` reached the dispatcher afterwards; dropped from the rail since |
+| The rail's Back | ✅ Closed Calculator's ⋮ menu. On Calculator's first screen it does nothing, and neither does adb's `input keyevent 4` |
+| The rail's Android home | ✅ The launcher came on top, the hwcomposer closed the window, and the tab went |
+| Android's power | `mWakefulness=Awake` throughout |

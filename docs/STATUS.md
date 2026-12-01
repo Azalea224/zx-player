@@ -1,8 +1,9 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-01 (F7 built). Read this first in a new session, then `CLAUDE.md`,
-`docs/api.md` and `docs/waydroid-integration.md` (§6 has the design rules, §7
-the hardware verification log), and for the frontend `docs/frontend.md`.
+Last updated 2026-12-01 (the window tidied after F7's review). Read this
+first in a new session, then `CLAUDE.md`, `docs/api.md` and
+`docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
+verification log), and for the frontend `docs/frontend.md`.
 
 ## Where things are
 
@@ -22,16 +23,23 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
   (`cmake --install` into `~/.local`, data files into `$XDG_DATA_HOME`).
 - `frontend/`: the Qt 6 app `zx-player`, built on the design in
   `docs/frontend.md` (proposed; its open questions answered and F6
-  approved 2026-11-30). F1 to F6 are done, and installed:
-  `src/daemonclient.*` (the D-Bus client: properties, AppsChanged,
-  asynchronous calls with per-method timeouts), `src/applistmodel.*` (the
-  app list, from the launcher entries or `ListApps`, and launching, also
-  while Android is off), `src/changequeue.*` (installs and removals, one at
-  a time), `src/desktopstyle.*` (the Qt Quick style that gives the window
-  the desktop's look), `qml/` (the window: status header with the GPU warning, notices,
-  banners, Start/Stop, the app grid with launching and a tile menu to
-  uninstall, installing from a file dialog or by drag and drop, the changes
-  panel), `data/` (the desktop entry's template and the icon), and `tests/`
+  approved 2026-11-30, F7's on 2026-12-01). F1 to F7 are done and
+  installed; the window's cleanup after F7's review is committed, not
+  installed: `src/daemonclient.*` (the D-Bus client: properties,
+  AppsChanged, asynchronous calls with per-method timeouts),
+  `src/applistmodel.*` (the app list, from the launcher entries or
+  `ListApps`, its search, and launching, also while Android is off),
+  `src/changequeue.*` (installs and removals, one at a time),
+  `src/desktopstyle.*` (the Qt Quick style that gives the window the
+  desktop's look), `src/androidwindows.*` (Android's windows, one tab
+  each) and `src/androiddisplay.*` (Android's screen, seat, keys and
+  screenshots), `qml/` (the window, also Android's display through
+  `AndroidCompositor.qml`: a top bar with the tabs, Android's state and
+  its power button, notices, banners, Home with the app grid, its search,
+  launching and a tile menu to uninstall, installing from a file dialog or
+  by drag and drop, the changes panel, and an app's tab with Android's
+  screen and the control rail), `data/` (the desktop entry's template and
+  the icon), and `tests/`
   (Qt Test against a mock daemon on a private bus, Qt Quick Test for the
   views, `zx-fake-daemon` to run the frontend without Waydroid, and
   `tst_e2e`, the window end to end on hardware, by hand).
@@ -66,6 +74,8 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 | Frontend F5: the daemon's `Gpu` property and the window's GPU warning, error texts that say what happened (daemon messages for any client, shown as they are, and a failed app list with Try again), the app icon, `install.fish` installing the frontend (its desktop entry with the binary's full path), Qt 6.8 as the minimum | `47d3883` `3ceba71` `267d52e` `3534936` `8b221a8` `2725c52` `8ef02ba`, `0898e77` (the GPU step in `tst_e2e`). Installed with `./install.fish` and verified 2026-11-30 against the installed daemon: `tst_e2e` 9 of 9 in 34 s, `Gpu` `software` 0.2 s after Ready and `""` again on stop (`zxctl watch`), and the installed `zx-player`, headless in `cage`, with "Software rendering" and the 15 apps (`docs/frontend.md`). Not on hardware: a failed app list, and the app launcher's entry (valid, not looked at) |
 | Frontend F6: apps while Android is off. `ListCachedApps` (daemon: the launcher apps from their entries, without asking Android, capability `cached-list`, `zxctl apps --cached`), the grid listing with it in every state, and a click while Android is off starting it, then opening the app | `261ba22` (design), `9b88703` `83029df` `3ca141c` `420ae6d`. Checked with unit tests, and with the dev daemon on a private bus while Android was off: `zxctl apps --cached` and the window, headless, listed the 15 launcher apps. Installed with `./install.fish` from `366a902` and verified 2026-11-30: the installed window, opened with Android off, showed the 15 apps and started nothing; `tst_e2e` passed 11 of 11 in 47 s, its new step clicking Calculator with Android off: Start, Ready 9.3 s later, and Android asked to launch it 9 ms after Ready (the daemon's log) |
 | Frontend, from the review: the desktop's look. The app is a `QApplication` and takes the Qt Quick style the environment chooses, otherwise KDE's `org.kde.desktop`, in which the desktop's widget style draws the controls (Darkly here), otherwise Fusion (frontend.md, Look) | `e9ec439`. Checked 2026-12-01 with unit tests, the view tests in both styles, and headless with the machine's own environment (`cage`, offscreen): the window, tile menu, tooltip, banner and changes panel drawn by Darkly, and `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding. Installed with `./install.fish` from `0b0d960` the same day: the installed window, headless, picked `org.kde.desktop`, and the maintainer confirmed the look |
+| Frontend F7: Android in the window. The window is a Wayland compositor (Qt Wayland Compositor) that the daemon starts Android's session on (`StartOn`, capability `display`, the session stopping as the window leaves the bus); Android's windows in tabs, the mouse as a finger, the wheel, Ctrl and the wheel to pinch, the keyboard | `6e7642d` `b9e3705` `397f150` `baeb171` `d8f81f7`. Checked on hardware offscreen with the dev daemon (frontend.md, "F7: as built"), installed from `13d79bd` on 2026-12-01. The maintainer's look the same day: it works, but the window looked bare, the resolution low, controls were missing, and Android's home was out of reach, hence the cleanup |
+| Frontend, the window after F7's review: one top bar (tabs with icons, the current one in a rounded outline, Android's state, a power button), Home with a heading, the count, a search and Install APK, smaller tiles, the control rail (Back, Android home, volume, screenshot, fullscreen), Android's screen matching the window, and the keyboard focused once Android's window shows (frontend.md, "The window after the review") | `aff577f` `73458f9`. Checked 2026-12-01 with unit tests and on hardware, offscreen against the installed daemon: the screen fixed at the stage's 1052×656, a tap, a screenshot, the search, Android focused before any input, the rail's Back and Android home (§7). Not installed |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -173,45 +183,43 @@ the hardware verification log), and for the frontend `docs/frontend.md`.
 
 ## Next
 
-1. **F7 and F8: Android in the window** (frontend.md), proposed on
-   2026-12-01 after the review: the window as Android's display (a
-   Wayland compositor of its own), apps in tabs, the mouse as a finger,
-   and button mapping. The maintainer answered its questions the same day
-   (closing the window stops Android, tabs only, 1280×720, the mouse as a
-   finger, the four first controls), except what hosts Android's display:
-   a structural decision to plan first. **`docs/compositor.md`** assesses
-   it, and the maintainer chose Qt Wayland Compositor the same day. The
-   spike F7a checked it on hardware the same day: Android draws in it and
-   takes touches, with two lessons for F7 (keys as the desktop's scan
-   codes, the viewporter from C++) and the need to stop the session with
-   the window confirmed (compositor.md, F7a results; integration doc
-   §6.16, §7). **F7 is built** (2026-12-01: `6e7642d` `b9e3705`
-   `397f150` `baeb171` `d8f81f7`, frontend.md "F7: as built") and checked
-   on hardware offscreen with the dev daemon, and installed from
-   `13d79bd` the same day. **Next:** the maintainer's look at Android in
-   the window; then
-   `tst_e2e` on hardware with its new F7 checks (as before, with the
-   dialogs answered over adb), the checks frontend.md lists as not done
-   (Ctrl and the wheel, "Restart it here", real keys), and F8, button
-   mapping. zx-player's own
-   license is still to be chosen, compatible with GPL-3.0 (the frontend
-   as built is under its terms).
+1. **The window after F7's review** (frontend.md, "The window after the
+   review"): built from the mockup the maintainer approved on
+   2026-12-01, committed the same day (`aff577f` `73458f9`) and checked
+   offscreen on hardware, **not installed**. **Next:** reinstall (the
+   maintainer's call) and the maintainer's look; then `tst_e2e` on
+   hardware with its F7 checks (as before, with the dialogs answered over
+   adb), the checks frontend.md lists as not done (Ctrl and the wheel,
+   "Restart it here", real keys typed into an app, and on the desktop
+   rather than offscreen: fullscreen and the volume keys), and F8, button
+   mapping. zx-player's own license is still to be chosen, compatible
+   with GPL-3.0 (the frontend as built is under its terms). How F7 came
+   about: proposed after the first review, its questions answered,
+   Qt Wayland Compositor chosen after `docs/compositor.md`, and the spike
+   F7a (compositor.md, F7a results; integration doc §6.16, §7).
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
 desktop, fixed in `e9ec439`, installed and confirmed; installing an APK
 from the window works (the maintainer, by hand); the design as a whole
 isn't approved: the maintainer asked for Android inside the window, with
-button mapping, and with taps and drags (F7 and F8).
+button mapping, and with taps and drags (F7 and F8). Their look at the
+installed F7, the same day: it works, but the window looked bare, the
+resolution low, controls were missing, and Android's own home was out of
+reach (zx-player's Home is just a tab away). They approved a cleanup
+from a mockup: the control rail on the right, Android's screen matching
+the window, zx-player's Home as the home screen, the same design
+tightened, the current tab in a rounded outline.
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`,
 last on 2026-12-01 from `13d79bd`, with F7: the daemon has `StartOn`
 (capability `display`), and the window is Android's display. Checked
 after the install: the daemon's capabilities, and the installed window
-headless, with its socket and nothing started. Reinstall after changes that should reach the window
-(the maintainer's call). Left for later in the design: one instance of
-the window only, a setting to start Android with the window, and
-`InstallApkFd` for sandboxed clients.
+headless, with its socket and nothing started. The cleanup after it
+changes only the frontend, and isn't installed. Reinstall after changes
+that should reach the window (the maintainer's call). Left for later in
+the design: one instance of the window only, a setting to start Android
+with the window, and `InstallApkFd` for sandboxed clients.
 
 **What the frontend must get right** is in `docs/api.md`: raise method
 timeouts (`ListApps` waits up to 60 s for Ready, `InstallApk` ≥ 5 min,
@@ -255,6 +263,12 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   tabs only, 1280×720, the mouse as a finger, the four first controls),
   and, after an assessment (compositor.md), Qt Wayland Compositor to host
   Android's display, to be checked by the spike F7a.
+- 2026-12-01: after the look at F7, a cleanup from an approved mockup:
+  the control rail on the right, Android's screen matching the window
+  when Android starts (instead of 1280×720), zx-player's Home as the
+  home screen (Android's own stays hidden), and the current tab in a
+  rounded outline rather than a shadow (frontend.md, "The window after
+  the review").
 
 ## How changes are checked off hardware
 
@@ -301,6 +315,22 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   answered the two uninstall dialogs (Cancel, then OK) with `uiautomator
   dump` and `input tap`. Every time, after Android stopped, `adb
   kill-server` hung: kill the adb server process by PID.
+- **The window with Android, offscreen** (F7 and its cleanup,
+  2026-12-01): a throwaway Qt Quick Test run by `tst_e2e`'s binary,
+  `tst_e2e -input <file>.qml`, with `ZX_E2E=1 ZX_E2E_APK=/nonexistent.apk
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+  QT_FORCE_STDERR_LOGGING=1`. It creates `Main` from
+  `file:<repo>/frontend/qml`, starts Android with the window's power
+  button against the installed daemon (it has `StartOn` since
+  `13d79bd`), and saves `grabImage` screenshots. Android draws on the
+  window's own socket, so nothing shows on the maintainer's screen; stop
+  it at the end and wait for `stopped` before the next run, or two runs
+  stop each other's Android. `findChild` doesn't reach into the tabs'
+  pages: search `children` (`tst_e2e`'s `findItem`). Under
+  `dbus-run-session --config-file=frontend/tests/session.conf` the same
+  runs without any daemon or Android, for the window's own behavior.
+  Screenshots from the rail go to `~/Pictures/zx-player`: delete them
+  afterwards.
 - **Android in a compositor of our own** (the spike F7a, 2026-12-01): a
   throwaway Qt Wayland Compositor nested in a headless `cage`, so nothing
   shows on the maintainer's screen, commands and screenshots through a
@@ -309,10 +339,11 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   how it runs"). Android's pointer location overlay (`settings put system
   pointer_location 1` over adb, then `settings delete`) shows the touches
   Android gets.
-- The 2026-12-01 session left the machine as it found it, apart from the
-  reinstall (from `0b0d960`) and `qt6-wayland`: Android stopped, the
-  daemon running, no adb server, the idle inhibitor untouched, F-Droid
-  installed. The spike's quit test left
+- The 2026-12-01 sessions left the machine as they found it, apart from
+  the reinstalls (from `0b0d960`, then `13d79bd`) and `qt6-wayland`:
+  Android stopped, the daemon running, no adb server, the idle inhibitor
+  untouched, F-Droid installed, nothing left in `~/Pictures`. The
+  spike's quit test left
   `~/.local/share/waydroid/data/waydroid_hwc_wayland_error.txt` behind,
   the hwcomposer's own log of lost compositors.
 
@@ -366,6 +397,10 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   `install.fish`). The frontend's desktop entry gets the binary's full path
   from `CMAKE_INSTALL_PREFIX` as configured, so `cmake --install --prefix`
   somewhere else leaves it pointing at the old place.
+- **Back** on an app's first screen does nothing on this Android 13
+  image (adb's `input keyevent 4` neither), so the rail's Back can't leave
+  an app; the tab's close button can. Android home closes every app tab,
+  as any return to the launcher does (§6.15).
 - `tst_e2e` stops Android 0.2 s after its launch-while-off step, so it
   doesn't see whether that app's window shows. (The earlier launch in the
   same run leaves Calculator on top in Android, under both uninstall
