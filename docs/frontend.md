@@ -385,7 +385,9 @@ offscreen: the installed window, in `cage`, showed the tidied Home, and
 checks included (the window's display, Calculator's tab). The checks
 around it found that a test's taps reached Android late, fixed in
 `71abd3d` ("The window after the review", below), installed the next
-day: `tst_e2e` passed again, 11 of 11 in 41 s.
+day: `tst_e2e` passed again, 11 of 11 in 41 s. Then the installed window
+ran on the desktop, on a workspace of its own, driven with ydotool and
+Hyprland's dispatchers (integration doc §7).
 
 ## F6: apps while Android is off
 
@@ -612,11 +614,10 @@ integration doc, §6.16, and compositor.md.
   asked first, and when the window's process left, the daemon stopped
   Android 0.7 s later. `tst_e2e` checks the window's display and
   Calculator's tab too, not yet run on hardware.
-* **Not checked yet:** the window on the desktop (it needs `./install.fish`,
-  which also installs the daemon's `StartOn`), keys from a real keyboard
-  (Qt Test's key events carry no scan code), machines where Android uses
-  the GPU (dmabufs). Ctrl and the wheel, and "Restart it here", were
-  checked after the cleanup (below).
+* **Not checked yet:** machines where Android uses the GPU (dmabufs).
+  Ctrl and the wheel, and "Restart it here", were checked after the
+  cleanup (below), and the window on the desktop with keys from a real
+  keyboard on 2026-12-02 (integration doc §7).
 * **Limits:** in Waydroid's single-window mode, every Android window closes
   when an app goes back to Android's launcher (§6.15), so the app tabs all
   close together; the apps stay in Android's recents and open again from
@@ -677,12 +678,19 @@ with the current tab in a rounded outline. Built the same day:
   `f725de7` and checked again offscreen, the screen being locked:
   `tst_e2e` with F7's checks, the volume keys (Android's volume panel
   shows inside the app's window), Ctrl and the wheel, fullscreen with an
-  app, and "Restart it here" (integration doc §7). Not yet on the
-  desktop.
+  app, and "Restart it here" (integration doc §7). On the desktop on
+  2026-12-02, driven with ydotool: the search typed, taps, keys typed into
+  Calculator, the wheel, a drag, the rail, fullscreen through Hyprland, a
+  tab's close button, and closing the window (integration doc §7).
 * **Limits:** Back on an app's first screen does nothing on this Android
   13 image, from adb (`input keyevent 4`) too, so it can't leave an app;
   the tab's close button can. Android home closes every app tab, as any
   return to the launcher does (integration doc §6.15).
+* **Seen on the desktop, not fixed yet:** a banner (a screenshot's, for
+  one) pushes the stage down, so Android's screen is scaled smaller while
+  it shows. Leaving fullscreen from the rail leaves the window maximized
+  in Hyprland (its fullscreen state 1); leaving it as the app tabs close
+  doesn't (state 0).
 
 ### Questions
 

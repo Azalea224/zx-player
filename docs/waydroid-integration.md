@@ -1029,3 +1029,27 @@ with adb.
 | Taps from a test, before `71abd3d` | ❌ A tap after a quiet moment reached Android only with the next tap or screenshot: in Calculator, 7 showed with +, and 8 with =. `dumpsys input` had no motion event after the first tap, and both of its events once the second came. The window had sent them at once (`WAYLAND_DEBUG=server`), but Qt's compositor flushes its clients as its event loop is about to wait (it connects to `aboutToBlock`), which `TestCase.wait` never lets it do. The same with the window before the cleanup (`bc01deb`) |
 | Taps from a test, with `AndroidDisplay::flush` (`71abd3d`) | ✅ Each key at once: 7, 7+, 7+8, 15, 1, 1+, 1+2, 3 |
 | `tst_e2e` from `71abd3d`, installed the next day | ✅ 11 of 11 in 41 s, Ready at 10.4 s |
+
+### The installed window on the desktop (2026-12-02, same machine)
+
+The window installed from `71abd3d`, launched by Hyprland on a workspace
+of its own on a 2560×1440 monitor at scale 1, and driven like a user
+with ydotool (the pointer placed with Hyprland's `cursor.move`), while
+the maintainer was away. Screenshots of the window only (`grim -g`).
+
+| Check | Result |
+|---|---|
+| The search, typed | ✅ "cal" left Calculator and Calendar ("Your apps 2"); Ctrl+A and Backspace cleared it |
+| Start from the power button | ✅ Ready, Android on the window's socket |
+| Android's screen | ✅ 2400×1334, the stage of the 2448×1378 window |
+| Taps with the mouse | ✅ Each at once: 7, 7+, 7+8, then = gave 15 |
+| Keys from the keyboard | ✅ "-6" typed into Calculator showed 15−6, and Enter gave 9: the desktop's scan codes reach Android |
+| The wheel | ✅ Settings' list scrolled |
+| A drag | ✅ With real motion while the button was down, Settings' list scrolled to its end. Hyprland's cursor warps while it was down sent no motion, so nothing scrolled, and the press was a long one |
+| The rail's Back | ✅ The first press went to the search field of Settings' search page (its input method), the second left the page |
+| The rail's volume keys | ✅ Android's volume panel inside the window, up then down |
+| The rail's screenshot | ✅ A banner with the path, and a 2400×1334 PNG. The banner pushed the stage down, so Android's screen was scaled smaller while it showed |
+| Fullscreen from the rail | ✅ Hyprland's fullscreen (state 2, 2560×1440), no top bar, the screen fit beside the rail. Leaving it from the rail gave Hyprland's state 1 (maximized), not 0 |
+| Android home while fullscreen | ✅ The app tabs closed, the window left fullscreen (state 0), Home with its top bar |
+| A tab's close button | ✅ Calculator closed in Android, and its tab went |
+| Closing the window with an app open | ✅ "Stop Android?" first; "Stop and close" stopped Android and quit within 2 s, the socket removed |

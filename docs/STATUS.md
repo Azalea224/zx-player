@@ -1,8 +1,8 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-02 (the tidied window installed and checked
-offscreen; a test's taps now reach Android at once). Read this first in
-a new session, then `CLAUDE.md`, `docs/api.md` and
+Last updated 2026-12-02 (the tidied window checked on the desktop, and
+why the screen locked with the idle inhibitor on). Read this first in a
+new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
 verification log), and for the frontend `docs/frontend.md`.
 
@@ -76,7 +76,7 @@ verification log), and for the frontend `docs/frontend.md`.
 | Frontend F6: apps while Android is off. `ListCachedApps` (daemon: the launcher apps from their entries, without asking Android, capability `cached-list`, `zxctl apps --cached`), the grid listing with it in every state, and a click while Android is off starting it, then opening the app | `261ba22` (design), `9b88703` `83029df` `3ca141c` `420ae6d`. Checked with unit tests, and with the dev daemon on a private bus while Android was off: `zxctl apps --cached` and the window, headless, listed the 15 launcher apps. Installed with `./install.fish` from `366a902` and verified 2026-11-30: the installed window, opened with Android off, showed the 15 apps and started nothing; `tst_e2e` passed 11 of 11 in 47 s, its new step clicking Calculator with Android off: Start, Ready 9.3 s later, and Android asked to launch it 9 ms after Ready (the daemon's log) |
 | Frontend, from the review: the desktop's look. The app is a `QApplication` and takes the Qt Quick style the environment chooses, otherwise KDE's `org.kde.desktop`, in which the desktop's widget style draws the controls (Darkly here), otherwise Fusion (frontend.md, Look) | `e9ec439`. Checked 2026-12-01 with unit tests, the view tests in both styles, and headless with the machine's own environment (`cage`, offscreen): the window, tile menu, tooltip, banner and changes panel drawn by Darkly, and `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding. Installed with `./install.fish` from `0b0d960` the same day: the installed window, headless, picked `org.kde.desktop`, and the maintainer confirmed the look |
 | Frontend F7: Android in the window. The window is a Wayland compositor (Qt Wayland Compositor) that the daemon starts Android's session on (`StartOn`, capability `display`, the session stopping as the window leaves the bus); Android's windows in tabs, the mouse as a finger, the wheel, Ctrl and the wheel to pinch, the keyboard | `6e7642d` `b9e3705` `397f150` `baeb171` `d8f81f7`. Checked on hardware offscreen with the dev daemon (frontend.md, "F7: as built"), installed from `13d79bd` on 2026-12-01. The maintainer's look the same day: it works, but the window looked bare, the resolution low, controls were missing, and Android's home was out of reach, hence the cleanup |
-| Frontend, the window after F7's review: one top bar (tabs with icons, the current one in a rounded outline, Android's state, a power button), Home with a heading, the count, a search and Install APK, smaller tiles, the control rail (Back, Android home, volume, screenshot, fullscreen), Android's screen matching the window, and the keyboard focused once Android's window shows (frontend.md, "The window after the review") | `aff577f` `73458f9`. Checked 2026-12-01 with unit tests and on hardware, offscreen against the installed daemon: the screen fixed at the stage's 1052×656, a tap, a screenshot, the search, Android focused before any input, the rail's Back and Android home (§7). Then `71abd3d`: a test's taps reached Android late, and now go at once. Installed from `f725de7` on 2026-12-01 and from `71abd3d` the next day, and checked with the screen locked, headless and offscreen (§7): `tst_e2e` 11 of 11 twice, the volume keys, Ctrl and the wheel, fullscreen with an app, "Restart it here". Not yet on the desktop |
+| Frontend, the window after F7's review: one top bar (tabs with icons, the current one in a rounded outline, Android's state, a power button), Home with a heading, the count, a search and Install APK, smaller tiles, the control rail (Back, Android home, volume, screenshot, fullscreen), Android's screen matching the window, and the keyboard focused once Android's window shows (frontend.md, "The window after the review") | `aff577f` `73458f9`. Checked 2026-12-01 with unit tests and on hardware, offscreen against the installed daemon: the screen fixed at the stage's 1052×656, a tap, a screenshot, the search, Android focused before any input, the rail's Back and Android home (§7). Then `71abd3d`: a test's taps reached Android late, and now go at once. Installed from `f725de7` on 2026-12-01 and from `71abd3d` the next day, and checked with the screen locked, headless and offscreen (§7): `tst_e2e` 11 of 11 twice, the volume keys, Ctrl and the wheel, fullscreen with an app, "Restart it here". On the desktop on 2026-12-02, driven with ydotool (§7) |
 | Freeze again after an `InstallApk`/`RemoveApp` that woke Android, whatever the result, unless an app window is open (`waydroid.open_windows`, Android's own suspend condition) or a `LaunchApp` overlapped (§6.5) | `b9f36b8`, verified 2026-11-28 (§7) |
 
 ## Environment (the maintainer's machine)
@@ -152,12 +152,28 @@ verification log), and for the frontend `docs/frontend.md`.
   tap` (`android:id/button1` is OK, `button2` Cancel); `input keyevent
   KEYCODE_BACK` cancels it, and `KEYCODE_HOME` puts the launcher on top,
   which closes every Waydroid window. `logcat -c` fails while frozen.
-- **Idle:** the Caelestia shell's built-in idle daemon locks the screen after
-  210 s idle and turns the displays off after 240 s. Before an unattended run,
-  turn on its idle inhibitor so screenshots and Android's rendering keep
-  working, and afterwards restore what it was (normally off):
-  `qs -c caelestia ipc call idleInhibitor isEnabled` / `enable` / `disable`.
-  (A `hypridle` process also runs, but Caelestia's daemon is the one in use.)
+- **Idle:** the Caelestia shell locks the screen after 210 s idle and turns
+  the displays off after 240 s (`~/.config/caelestia/shell.json`,
+  `general.idle`), and `hypridle` also turns them off after 240 s. Both
+  honour Wayland idle inhibitors. Caelestia's toggle
+  (`qs -c caelestia ipc call idleInhibitor isEnabled` / `enable` /
+  `disable`) attaches its inhibitor to an invisible panel window with no
+  screen set, which lands on DP-1. **When DP-1 is turned off, it drops off
+  DisplayPort and takes that window with it, and the shell doesn't make
+  it again:** the toggle still says on, but nothing inhibits, and the
+  screen locks (found 2026-12-02: DP-1 dropped at 21:20:40 the day
+  before, and `hyprctl layers -j` showed no such window on either
+  monitor). Restarting the shell (`caelestia shell -d`) brings it back
+  until DP-1 drops again. So for an unattended run, start a throwaway
+  inhibitor with a window on every screen: a Quickshell config with an
+  `IdleInhibitor` on a 1×1 transparent `PanelWindow` per
+  `Quickshell.screens`, run with `qs -p <file> -n -d`, stopped with
+  `qs -p <file> kill`.
+- **Monitors:** DP-3 (left, 2560×1440) stays connected when turned off;
+  DP-1 (right, ASUS PG27AQDM) drops off, and Hyprland moves its
+  workspaces to DP-3. The maintainer turns both off when away. Run test
+  windows on a free workspace (3, 4, …; there are 15), never 1 or 2,
+  which hold the maintainer's windows.
 - Android's `/data` is `~/.local/share/waydroid/data`, and Android's system
   uid is 1000, the maintainer's uid. So `data/system/packages.xml` and
   `users/0/package-restrictions.xml` are readable (Android Binary XML).
@@ -186,17 +202,16 @@ verification log), and for the frontend `docs/frontend.md`.
 
 1. **The window after F7's review** (frontend.md, "The window after the
    review"): built from the mockup the maintainer approved on
-   2026-12-01 (`aff577f` `73458f9`, then `71abd3d`), installed, and
-   checked offscreen on hardware (integration doc §7, "The window after
-   the cleanup, installed"). The maintainer allowed a run on the desktop
-   with ydotool and hyprctl while they were away (2026-12-01), but the
-   screen was locked and the display off, so it didn't happen. **Next:**
-   that run, with the screen unlocked and the idle inhibitor on: the
-   installed window driven like a user (real keys typed into an app,
-   taps and drags, fullscreen through Hyprland, the rail), and the
-   maintainer's look; then F8, button mapping. zx-player's own license
-   is still to be chosen, compatible with GPL-3.0 (the frontend as built
-   is under its terms). How F7 came about: proposed after the first review, its questions answered,
+   2026-12-01 (`aff577f` `73458f9`, then `71abd3d`), installed, checked
+   offscreen on hardware and, on 2026-12-02, on the desktop, driven with
+   ydotool while the maintainer was away (integration doc §7, "The
+   installed window on the desktop"). **Next:** the maintainer's look;
+   two small things seen on the desktop (a banner shrinks Android's
+   screen while it shows; leaving fullscreen from the rail leaves the
+   window maximized in Hyprland); then F8, button mapping. zx-player's
+   own license is still to be chosen, compatible with GPL-3.0 (the
+   frontend as built is under its terms). How F7 came about: proposed
+   after the first review, its questions answered,
    Qt Wayland Compositor chosen after `docs/compositor.md`, and the spike
    F7a (compositor.md, F7a results; integration doc §6.16, §7).
 
@@ -334,11 +349,26 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   Screenshots from the rail go to `~/Pictures/zx-player`: delete them
   afterwards. Before `71abd3d`, a tap from such a test reached Android
   only with the next tap or screenshot (frontend.md, "Sending at once").
-- **The desktop:** before driving it with ydotool, check that the screen
-  is unlocked (`qs -c caelestia ipc call lock isLocked`) and the display
-  on (`hyprctl monitors -j`, `dpmsStatus`). On a locked screen ydotool
-  would type into the lock screen. Never unlock it: tell the maintainer
-  and run what can run offscreen instead.
+- **The desktop** (2026-12-02): before driving it with ydotool, check that
+  the screen is unlocked (`qs -c caelestia ipc call lock isLocked`) and the
+  display on (`hyprctl monitors -j`, `dpmsStatus`). On a locked screen
+  ydotool would type into the lock screen. Never unlock it: tell the
+  maintainer and run what can run offscreen instead. Launch the window
+  on a free workspace with `hyprctl dispatch 'hl.dsp.exec_cmd("<script>",
+  { workspace = 3 })'` (or move it there, `hl.dsp.window.move({ workspace
+  = 3 })`), and show it with `hl.dsp.focus({ workspace = 3 })`; screenshot
+  only its geometry (`grim -g`). Position the pointer with
+  `hl.dsp.cursor.move({ x =, y = })` (layout coordinates) and click with
+  `ydotool click 0xC0`. **Check every click first:** screen unlocked, the
+  same monitors as at the start, the window's workspace showing, the
+  point inside the window with nothing floating over it, and zx-player
+  focused afterwards. On 2026-12-02 DP-1 dropped mid-run, the window's
+  workspace moved behind the maintainer's, and a click computed from the
+  window's new place landed in Firefox, which opened a file upload
+  dialog (cancelled, nothing uploaded). Keys and text only while
+  zx-player is focused. A drag needs real motion while the button is
+  down (`ydotool mousemove -x 0 -y -40`): Hyprland's cursor warps send
+  none. Afterwards, show the maintainer's workspace again.
 - **Android in a compositor of our own** (the spike F7a, 2026-12-01): a
   throwaway Qt Wayland Compositor nested in a headless `cage`, so nothing
   shows on the maintainer's screen, commands and screenshots through a
@@ -350,9 +380,10 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 - The 2026-12-01 and 12-02 sessions left the machine as they found it,
   apart from the reinstalls (from `0b0d960`, `13d79bd`, `f725de7`, then
   `71abd3d`) and `qt6-wayland`: Android stopped, the daemon running, no
-  adb server, the idle inhibitor as it was (on, the last time), Android's
-  pointer location off again, F-Droid installed, nothing left in
-  `~/Pictures`. The
+  adb server, Caelestia's idle inhibitor toggle as it was (on, without
+  its window), the throwaway inhibitor stopped, workspace 2 showing on
+  DP-3, Android's pointer location off again, F-Droid installed,
+  nothing left in `~/Pictures`. The
   spike's quit test left
   `~/.local/share/waydroid/data/waydroid_hwc_wayland_error.txt` behind,
   the hwcomposer's own log of lost compositors.
