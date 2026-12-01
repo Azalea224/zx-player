@@ -43,8 +43,8 @@ GridView {
 
     }
 
-    cellWidth: 128
-    cellHeight: 136
+    cellWidth: 112
+    cellHeight: 112
     clip: true
     focus: true
     keyNavigationEnabled: true

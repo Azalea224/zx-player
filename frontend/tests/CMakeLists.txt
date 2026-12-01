@@ -15,6 +15,7 @@ zx_add_test(tst_daemonclient tst_daemonclient.cpp mockdaemon.h mockdaemon.cpp)
 zx_add_test(tst_applistmodel tst_applistmodel.cpp mockdaemon.h mockdaemon.cpp)
 zx_add_test(tst_changequeue tst_changequeue.cpp mockdaemon.h mockdaemon.cpp)
 zx_add_test(tst_androidwindows tst_androidwindows.cpp)
+zx_add_test(tst_androiddisplay tst_androiddisplay.cpp)
 zx_add_test(tst_desktopstyle tst_desktopstyle.cpp ${PROJECT_SOURCE_DIR}/src/desktopstyle.h
                              ${PROJECT_SOURCE_DIR}/src/desktopstyle.cpp)
 

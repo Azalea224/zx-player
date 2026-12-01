@@ -49,6 +49,9 @@ qt_add_qml_module(zx-player
         qml/AndroidCompositor.qml
         qml/AndroidView.qml
         qml/AppTabs.qml
+        qml/TabFrame.qml
+        qml/RailButton.qml
+        qml/RailSeparator.qml
         qml/StatusHeader.qml
         qml/Notice.qml
         qml/Banner.qml

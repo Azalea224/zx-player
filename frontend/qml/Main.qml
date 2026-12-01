@@ -63,6 +63,11 @@ ApplicationWindow {
         "empty": {
             "title": qsTr("No apps yet"),
             "body": qsTr("Apps installed in Android show up here.")
+        },
+        "noMatch": {
+            "title": qsTr("No apps match “%1”").arg(apps.filterText.trim()),
+            "body": qsTr("Try another name, or turn on All packages while Android is up."),
+            "action": qsTr("Clear search")
         }
     })
     // Situations with nothing to show but a notice.
@@ -87,7 +92,12 @@ ApplicationWindow {
     property bool quitting: false
     // Android outside this window, stopped to start here.
     property bool restarting: false
+    // Device pixels per window unit, for Android's screen in pixels.
+    readonly property real pixelRatio: Screen.devicePixelRatio
     readonly property var content: {
+        if (!blocked && apps.filterText.trim() !== "" && apps.count === 0)
+            return contents.noMatch;
+
         if (situation !== "ready")
             return contents[situation] ?? contents.loading;
 
@@ -167,6 +177,15 @@ ApplicationWindow {
             timeout: 10000
         }
 
+        // Where a screenshot went (F7).
+        Banner {
+            id: notice
+
+            objectName: "notice"
+            Layout.fillWidth: true
+            timeout: 6000
+        }
+
         // Android started outside this window draws on the desktop (F7).
         Banner {
             objectName: "elsewhere"
@@ -176,44 +195,59 @@ ApplicationWindow {
             onActionRequested: window.restartHere()
         }
 
-        // Home: the app grid, and one tab per open Android app (F7).
-        AppTabs {
-            id: tabs
-
-            objectName: "tabs"
-            Layout.fillWidth: true
-            visible: androidWindows.count > 0
-            windows: androidWindows
-            onOpenRequested: (packageName) => {
-                apps.launch(packageName);
-            }
-        }
-
         StackLayout {
+            id: pages
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: tabs.currentIndex
+            // Fullscreen is for an app's tab: as the app goes, Home comes
+            // back in the window, with the top bar.
+            onCurrentIndexChanged: {
+                if (currentIndex === 0 && window.visibility === Window.FullScreen)
+                    window.showNormal();
+
+            }
 
             ColumnLayout {
                 spacing: 0
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 16
-                    Layout.rightMargin: 12
-                    Layout.topMargin: 4
+                    Layout.leftMargin: 20
+                    Layout.rightMargin: 20
+                    Layout.topMargin: 16
+                    Layout.bottomMargin: 4
+                    spacing: 12
                     visible: window.showToolbar
 
                     Label {
+                        text: qsTr("Your apps")
+                        font.pointSize: Application.font.pointSize * 1.25
+                        font.weight: Font.DemiBold
+                    }
+
+                    Label {
                         Layout.fillWidth: true
-                        text: apps.count === 0 ? "" : apps.count === 1 ? qsTr("1 app") : qsTr("%1 apps").arg(apps.count)
-                        opacity: 0.7
+                        Layout.alignment: Qt.AlignBaseline
+                        text: apps.count
+                        color: window.palette.placeholderText
+                    }
+
+                    TextField {
+                        id: search
+
+                        objectName: "search"
+                        Layout.preferredWidth: 200
+                        visible: apps.count > 0 || apps.filterText !== ""
+                        placeholderText: qsTr("Search apps")
+                        onTextChanged: apps.filterText = text
                     }
 
                     // Every package comes from Android: on only while it is up, but
                     // it can always go off again.
                     Switch {
-                        visible: apps.count > 0
+                        visible: apps.count > 0 || apps.filterText !== ""
                         enabled: apps.showAll || window.situation === "ready"
                         text: qsTr("All packages")
                         checked: apps.showAll
@@ -223,6 +257,8 @@ ApplicationWindow {
                     Button {
                         visible: window.canInstall
                         enabled: window.situation === "ready"
+                        highlighted: true
+                        icon.name: "list-add-symbolic"
                         text: qsTr("Install APK…")
                         onClicked: fileDialog.open()
                     }
@@ -237,8 +273,13 @@ ApplicationWindow {
                     body: window.content.body ?? ""
                     command: window.content.command ?? ""
                     action: window.content.action ?? ""
-                    // The one notice with an action: listing failed.
-                    onActionRequested: apps.refresh()
+                    // Listing failed, or the search found nothing.
+                    onActionRequested: {
+                        if (window.content === window.contents.noMatch)
+                            search.clear();
+                        else
+                            apps.refresh();
+                    }
                 }
 
                 AppGrid {
@@ -247,7 +288,11 @@ ApplicationWindow {
                     objectName: "grid"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.margins: 8
+                    // Tiles in line with the heading, 20 from the edge.
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+                    Layout.topMargin: 8
+                    Layout.bottomMargin: 8
                     visible: window.showGrid
                     model: apps
                     // While Android is off or coming up too: the app then waits for
@@ -381,6 +426,20 @@ ApplicationWindow {
     AndroidCompositor {
         outputWindow: window
         windows: androidWindows
+        // Android's screen when Android starts: the stage beside the rail.
+        stageSize: Qt.size(Math.round((pages.width - AndroidDisplay.railWidth) * window.pixelRatio), Math.round(pages.height * window.pixelRatio))
+    }
+
+    Connections {
+        function onScreenshotSaved(path: string) {
+            notice.show(qsTr("Screenshot saved to %1").arg(path));
+        }
+
+        function onScreenshotFailed(reason: string) {
+            failure.show(qsTr("Couldn't save the screenshot: %1").arg(reason));
+        }
+
+        target: AndroidDisplay
     }
 
     AppListModel {
@@ -424,6 +483,8 @@ ApplicationWindow {
             if (DaemonClient.state !== "stopped")
                 return ;
 
+            // The next boot's screen matches the window then.
+            AndroidDisplay.releaseScreenSize();
             if (window.quitting) {
                 Qt.quit();
             } else if (window.restarting) {
@@ -466,6 +527,8 @@ ApplicationWindow {
     }
 
     header: StatusHeader {
+        // Hidden while an app's tab is fullscreen.
+        visible: window.visibility !== Window.FullScreen || tabs.currentIndex === 0
         available: DaemonClient.available
         daemonState: DaemonClient.state
         ready: DaemonClient.ready
@@ -473,6 +536,21 @@ ApplicationWindow {
         gpu: DaemonClient.gpu
         onStartRequested: DaemonClient.start()
         onStopRequested: DaemonClient.stop()
+
+        // Home, the app grid, and one tab per open Android app (F7).
+        AppTabs {
+            id: tabs
+
+            objectName: "tabs"
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width)
+            windows: androidWindows
+            appModel: apps
+            onOpenRequested: (packageName) => {
+                apps.launch(packageName);
+            }
+        }
+
     }
 
 }

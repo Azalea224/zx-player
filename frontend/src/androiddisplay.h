@@ -19,29 +19,70 @@ class AndroidDisplay : public QObject
     /// The compositor's socket in XDG_RUNTIME_DIR, this process's own, which
     /// Android's session is started on (StartOn).
     Q_PROPERTY(QString socketName READ socketName CONSTANT)
-    /// Android's screen: the size of its windows' first configure, which
-    /// fixes it for the whole boot (integration doc §6.16).
-    Q_PROPERTY(QSize screenSize READ screenSize CONSTANT)
+    /// Android's screen: the size of its first window's configure, which
+    /// fixes it for the whole boot (integration doc §6.16). It matches the
+    /// window when Android starts (fixScreenSize), 1280×720 until then.
+    Q_PROPERTY(QSize screenSize READ screenSize NOTIFY screenSizeChanged)
+    /// The screen size is fixed for this boot of Android.
+    Q_PROPERTY(bool screenFixed READ screenFixed NOTIFY screenSizeChanged)
     /// The compositor's seat, which Android's input goes through, once set up.
     Q_PROPERTY(QWaylandSeat *seat READ seat NOTIFY seatChanged)
+    /// The control rail beside Android's screen, in the window's units: the
+    /// screen's size leaves it out.
+    Q_PROPERTY(int railWidth READ railWidth CONSTANT)
+    /// Where screenshots go: Pictures/zx-player.
+    Q_PROPERTY(QString screenshotDir READ screenshotDir WRITE setScreenshotDir NOTIFY
+                       screenshotDirChanged)
 
 public:
     explicit AndroidDisplay(QObject *parent = nullptr);
 
     QString socketName() const { return m_socketName; }
-    QSize screenSize() const { return { 1280, 720 }; }
+    QSize screenSize() const { return m_screenSize; }
+    bool screenFixed() const { return m_screenFixed; }
     QWaylandSeat *seat() const { return m_seat; }
+    int railWidth() const { return 48; }
+    QString screenshotDir() const { return m_screenshotDir; }
+    void setScreenshotDir(const QString &dir);
 
     /// Once the compositor exists, before Android connects: the viewporter,
     /// through which Android crops and scales its layers (no QML type), and
     /// the output at Android's screen size rather than the window's.
     Q_INVOKABLE void setUp(QWaylandCompositor *compositor, QWaylandOutput *output);
+    /// Fix Android's screen for this boot at `size` in pixels, kept even and
+    /// at least 640×360, unless it is fixed already.
+    Q_INVOKABLE void fixScreenSize(const QSize &size);
+    /// Android stopped: the next boot gets a size of its own.
+    Q_INVOKABLE void releaseScreenSize();
+    /// The keyboard leaves and enters `surface` again. The hwcomposer
+    /// focuses an Android task as the keyboard enters its window, and while
+    /// Android has no focused window it drops keys; entering as the window
+    /// appears comes too early for Android.
+    Q_INVOKABLE void focus(QWaylandSurface *surface);
+    /// A key press and release with the Linux key code `code` to `surface`:
+    /// Android's keys such as Back (158), Home (172) and the volume (114,
+    /// 115). The hwcomposer drops codes from 239 up.
+    Q_INVOKABLE void pressKey(int code, QWaylandSurface *surface);
+    /// Save a grab of Android's screen (a QQuickItemGrabResult, read through
+    /// its `image` property) as `<screenshotDir>/<name>-<time>.png`.
+    Q_INVOKABLE void saveScreenshot(QObject *grab, const QString &name);
+
+    /// `name` made fit for a file name.
+    static QString fileNameOf(const QString &name);
 
 signals:
+    void screenSizeChanged();
     void seatChanged();
+    void screenshotDirChanged();
+    void screenshotSaved(const QString &path);
+    void screenshotFailed(const QString &reason);
 
 private:
     QString m_socketName;
+    QSize m_screenSize { 1280, 720 };
+    bool m_screenFixed = false;
     QWaylandSeat *m_seat = nullptr;
+    QWaylandOutput *m_output = nullptr;
+    QString m_screenshotDir;
     bool m_setUp = false;
 };

@@ -1,0 +1,95 @@
+#include "androiddisplay.h"
+
+#include <QDir>
+#include <QImage>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+/// Stands in for QQuickItemGrabResult: its image.
+class FakeGrab : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QImage image READ image CONSTANT)
+
+public:
+    explicit FakeGrab(QImage image)
+        : m_image(std::move(image))
+    {
+    }
+    QImage image() const { return m_image; }
+
+private:
+    QImage m_image;
+};
+
+} // namespace
+
+class TestAndroidDisplay : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void theScreenIsFixedOncePerBoot()
+    {
+        AndroidDisplay display;
+        QCOMPARE(display.screenSize(), QSize(1280, 720));
+        QVERIFY(!display.screenFixed());
+        QSignalSpy changed(&display, &AndroidDisplay::screenSizeChanged);
+
+        // Even sizes, as the window's stage was when Android started.
+        display.fixScreenSize(QSize(1601, 899));
+        QCOMPARE(display.screenSize(), QSize(1600, 898));
+        QVERIFY(display.screenFixed());
+        // Fixed until Android stops.
+        display.fixScreenSize(QSize(1920, 1080));
+        QCOMPARE(display.screenSize(), QSize(1600, 898));
+        QCOMPARE(changed.count(), 1);
+
+        display.releaseScreenSize();
+        QVERIFY(!display.screenFixed());
+        // At least 640×360, even for a tiny window.
+        display.fixScreenSize(QSize(300, 200));
+        QCOMPARE(display.screenSize(), QSize(640, 360));
+    }
+
+    void appNamesBecomeFileNames()
+    {
+        QCOMPARE(AndroidDisplay::fileNameOf(u"Clash of Clans"_s), u"Clash-of-Clans"_s);
+        QCOMPARE(AndroidDisplay::fileNameOf(u"F-Droid"_s), u"F-Droid"_s);
+        QCOMPARE(AndroidDisplay::fileNameOf(u"../etc/passwd"_s), u"etcpasswd"_s);
+        QCOMPARE(AndroidDisplay::fileNameOf(u"  "_s), u"android"_s);
+    }
+
+    void savesScreenshotsInItsDirectory()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        AndroidDisplay display;
+        display.setScreenshotDir(dir.filePath(u"shots"_s));
+        QSignalSpy saved(&display, &AndroidDisplay::screenshotSaved);
+        QSignalSpy failed(&display, &AndroidDisplay::screenshotFailed);
+
+        QImage image(64, 36, QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        FakeGrab grab(image);
+        display.saveScreenshot(&grab, u"Clock"_s);
+        QCOMPARE(saved.count(), 1);
+        const QString path = saved.at(0).at(0).toString();
+        QVERIFY(path.startsWith(dir.filePath(u"shots/Clock-"_s)));
+        QVERIFY(path.endsWith(u".png"_s));
+        QCOMPARE(QImage(path).size(), QSize(64, 36));
+
+        FakeGrab empty { QImage() };
+        display.saveScreenshot(&empty, u"Clock"_s);
+        display.saveScreenshot(nullptr, u"Clock"_s);
+        QCOMPARE(failed.count(), 2);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestAndroidDisplay)
+#include "tst_androiddisplay.moc"

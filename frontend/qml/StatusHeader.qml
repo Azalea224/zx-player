@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Android's state across the top of the window, with Start or Stop
-// (docs/frontend.md, "States"). `frozen` is Android's normal idle state,
-// never "off".
+// The window's top bar (docs/frontend.md, "States", F7): the tabs, given as
+// its content, then how Android renders, Android's state, and Start or
+// Stop. `frozen` is Android's normal idle state, never "off".
 ToolBar {
     id: header
 
@@ -14,7 +14,9 @@ ToolBar {
     required property bool busy
     // How Android renders, the daemon's Gpu (docs/api.md).
     required property string gpu
-    // A word in the header when apps render on the CPU, the details in its
+    // The tabs, on the left.
+    default property alias tabArea: tabSlot.data
+    // A word in the bar when apps render on the CPU, the details in its
     // tooltip. Empty on the GPU, and while it isn't known.
     readonly property string gpuWarning: {
         if (!available)
@@ -37,6 +39,7 @@ ToolBar {
         }
         return "";
     }
+    // Android's state as a sentence, the status badge's tooltip.
     readonly property string headline: {
         if (!available)
             return qsTr("zx-player service not available");
@@ -59,6 +62,30 @@ ToolBar {
         }
         return daemonState;
     }
+    // The same in a word or two, the badge itself.
+    readonly property string status: {
+        if (!available)
+            return qsTr("Service not available");
+
+        switch (daemonState) {
+        case "unavailable":
+            return qsTr("Waydroid not installed");
+        case "uninitialized":
+            return qsTr("Waydroid not set up");
+        case "stopped":
+            return qsTr("Off");
+        case "starting":
+            return qsTr("Starting");
+        case "running":
+            return ready ? qsTr("Running") : qsTr("Booting");
+        case "frozen":
+            return qsTr("Idle");
+        case "stopping":
+            return qsTr("Stopping");
+        }
+        return daemonState;
+    }
+    readonly property bool up: available && (daemonState === "running" || daemonState === "frozen")
     readonly property bool canStart: available && daemonState === "stopped"
     readonly property bool canStop: available && (daemonState === "running" || daemonState === "frozen")
     readonly property bool working: available && (busy || daemonState === "starting" || daemonState === "stopping" || (daemonState === "running" && !ready))
@@ -66,34 +93,32 @@ ToolBar {
     signal startRequested()
     signal stopRequested()
 
+    implicitHeight: 44
+    leftPadding: 6
+    rightPadding: 6
+
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 6
         spacing: 8
 
-        Label {
-            Layout.fillWidth: true
-            text: header.headline
-            elide: Text.ElideRight
-            font.bold: true
-        }
+        Item {
+            id: tabSlot
 
-        BusyIndicator {
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
-            running: header.working
-            visible: running
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
         }
 
         Label {
             objectName: "gpuWarning"
             visible: header.gpuWarning !== ""
             text: header.gpuWarning
-            leftPadding: 8
-            rightPadding: 8
-            topPadding: 2
-            bottomPadding: 2
+            font.pointSize: Application.font.pointSize * 0.9
+            leftPadding: 10
+            rightPadding: 10
+            topPadding: 3
+            bottomPadding: 3
+            color: header.palette.placeholderText
             ToolTip.text: header.gpuDetail
             ToolTip.visible: gpuHover.hovered
             ToolTip.delay: 500
@@ -105,16 +130,67 @@ ToolBar {
 
             background: Rectangle {
                 radius: height / 2
-                color: Qt.rgba(header.palette.highlight.r, header.palette.highlight.g, header.palette.highlight.b, 0.25)
+                color: header.palette.button
             }
 
         }
 
-        Button {
+        Label {
+            objectName: "status"
+            text: header.status
+            font.pointSize: Application.font.pointSize * 0.9
+            leftPadding: 24
+            rightPadding: 10
+            topPadding: 3
+            bottomPadding: 3
+            ToolTip.text: header.headline
+            ToolTip.visible: statusHover.hovered
+            ToolTip.delay: 500
+            Accessible.name: header.headline
+
+            HoverHandler {
+                id: statusHover
+            }
+
+            background: Rectangle {
+                radius: height / 2
+                color: header.palette.button
+
+                // Up: the highlight; down: a muted dot; in between: a spinner.
+                Rectangle {
+                    x: 11
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 6
+                    height: 6
+                    radius: 3
+                    visible: !header.working
+                    color: header.up ? header.palette.highlight : header.palette.placeholderText
+                }
+
+                BusyIndicator {
+                    x: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 16
+                    height: 16
+                    padding: 0
+                    running: header.working
+                    visible: running
+                }
+
+            }
+
+        }
+
+        ToolButton {
             objectName: "action"
             visible: header.canStart || header.canStop
             enabled: !header.busy
             text: header.canStart ? qsTr("Start Android") : qsTr("Stop Android")
+            icon.name: "system-shutdown-symbolic"
+            display: AbstractButton.IconOnly
+            ToolTip.text: text
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
             onClicked: header.canStart ? header.startRequested() : header.stopRequested()
         }
 

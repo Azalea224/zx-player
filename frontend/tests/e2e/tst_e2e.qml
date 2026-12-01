@@ -25,6 +25,24 @@ TestCase {
         return object;
     }
 
+    // An item inside the visual tree, such as in an Android tab, where
+    // findChild doesn't look (F7).
+    function findItem(item, name) {
+        if (!item)
+            return null;
+
+        if (item.objectName === name)
+            return item;
+
+        for (let i = 0; i < item.children.length; ++i) {
+            const found = findItem(item.children[i], name);
+            if (found)
+                return found;
+
+        }
+        return null;
+    }
+
     // The app's tile, scrolled into view, on Home (F7: apps have tabs).
     function tileOf(packageName) {
         const tabs = find("tabs");
@@ -114,7 +132,8 @@ TestCase {
         }, 30000, "no window for Calculator");
         tryCompare(find("tabs"), "currentIndex", windows.rowOf("com.android.calculator2") + 1, 5000);
         tryVerify(() => {
-            return find("androidSurface").surface !== null;
+            const surface = findItem(window.contentItem, "androidSurface");
+            return surface !== null && surface.surface !== null;
         }, 10000, "Calculator's tab shows no surface");
     }
 

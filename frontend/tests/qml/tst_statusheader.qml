@@ -121,6 +121,53 @@ TestCase {
         compare(header.working, data.working);
     }
 
+    // The badge's word for each state; the sentence is its tooltip.
+    function test_status_data() {
+        return [{
+            "tag": "no daemon",
+            "props": {
+                "available": false
+            },
+            "status": "Service not available"
+        }, {
+            "tag": "stopped",
+            "props": {
+                "daemonState": "stopped"
+            },
+            "status": "Off"
+        }, {
+            "tag": "booting",
+            "props": {
+                "daemonState": "running",
+                "ready": false
+            },
+            "status": "Booting"
+        }, {
+            "tag": "running",
+            "props": {
+                "daemonState": "running",
+                "ready": true
+            },
+            "status": "Running"
+        }, {
+            "tag": "frozen",
+            "props": {
+                "daemonState": "frozen",
+                "ready": true
+            },
+            "status": "Idle"
+        }];
+    }
+
+    function test_status(data) {
+        const header = makeHeader(data.props);
+        compare(header.status, data.status);
+        const badge = findChild(header, "status");
+        verify(badge);
+        compare(badge.text, data.status);
+        compare(badge.Accessible.name, header.headline);
+    }
+
     // docs/frontend.md, "Other notices".
     function test_gpu_warning_data() {
         return [{

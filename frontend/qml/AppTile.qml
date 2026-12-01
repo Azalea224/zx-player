@@ -25,9 +25,12 @@ AbstractButton {
     text: name
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
-    padding: 8
-    implicitWidth: 120
-    implicitHeight: 128
+    topPadding: 12
+    bottomPadding: 10
+    leftPadding: 4
+    rightPadding: 4
+    implicitWidth: 104
+    implicitHeight: 104
     opacity: enabled ? 1 : 0.5
 
     TapHandler {
@@ -49,17 +52,18 @@ AbstractButton {
     contentItem: ColumnLayout {
         spacing: 6
 
+        // Android's own icon, shaped by Android (round on this image).
         Item {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 64
-            Layout.preferredHeight: 64
+            Layout.preferredWidth: 48
+            Layout.preferredHeight: 48
 
             Image {
                 id: image
 
                 anchors.fill: parent
                 source: tile.iconUrl
-                sourceSize: Qt.size(128, 128)
+                sourceSize: Qt.size(96, 96)
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 visible: tile.hasIcon
@@ -75,7 +79,7 @@ AbstractButton {
                 Label {
                     anchors.centerIn: parent
                     text: tile.name.charAt(0).toUpperCase()
-                    font.pointSize: Application.font.pointSize * 2
+                    font.pointSize: Application.font.pointSize * 1.5
                 }
 
             }
@@ -89,14 +93,13 @@ AbstractButton {
 
         }
 
+        // One line: long names end in an ellipsis.
         Label {
             Layout.fillWidth: true
             Layout.fillHeight: true
             text: tile.name
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignTop
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
             elide: Text.ElideRight
         }
 
@@ -105,7 +108,7 @@ AbstractButton {
     background: Rectangle {
         radius: 8
         color: tile.down ? tile.palette.mid : tile.flashing ? Qt.rgba(tile.palette.highlight.r, tile.palette.highlight.g, tile.palette.highlight.b, 0.35) : tile.hovered ? tile.palette.alternateBase : "transparent"
-        border.width: tile.current ? 2 : 0
+        border.width: tile.current ? 1 : 0
         border.color: tile.palette.highlight
     }
 

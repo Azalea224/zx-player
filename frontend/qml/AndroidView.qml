@@ -1,17 +1,20 @@
 import QtQuick
+import QtQuick.Layouts
 import QtWayland.Compositor
 import ZxPlayer.Core
 
-// An Android window in its tab (docs/frontend.md, F7), scaled to fit with
-// its aspect ratio kept. The mouse is a finger, touch point 0. The wheel
-// stays a wheel, so lists scroll, and Ctrl and the wheel pinch with two
-// fingers. The keyboard goes to Android with the desktop's scan codes, which
-// the surface item sends (compositor.md, F7a results).
+// An Android window in its tab (docs/frontend.md, F7): Android's screen,
+// scaled to fit with its aspect ratio kept, and the control rail beside it.
+// The mouse is a finger, touch point 0. The wheel stays a wheel, so lists
+// scroll, and Ctrl and the wheel pinch with two fingers. The keyboard goes
+// to Android with the desktop's scan codes, which the surface item sends
+// (compositor.md, F7a results); an outline shows while it does.
 Item {
     id: view
 
-    // The window's xdg surface.
+    // The window's xdg surface, and its title, the app's label.
     required property var shellSurface
+    required property string title
     // Showing: the keyboard then goes to Android.
     property bool current: visible
     readonly property var surface: shellSurface ? shellSurface.surface : null
@@ -19,8 +22,10 @@ Item {
     readonly property WaylandSeat seat: AndroidDisplay.seat
     // Android's screen, fixed for the boot.
     readonly property size screenSize: AndroidDisplay.screenSize
-    // How much Android's screen is scaled to fit.
-    readonly property real fit: Math.min(width / screenSize.width, height / screenSize.height)
+    // The stage left of the rail, and how much the screen is scaled to fit.
+    readonly property real stageWidth: width - AndroidDisplay.railWidth
+    readonly property real fit: Math.min(stageWidth / screenSize.width, height / screenSize.height)
+    readonly property bool fullScreen: Window.window !== null && Window.window.visibility === Window.FullScreen
 
     // A point in the view on Android's screen, kept on it.
     function toScreen(x: real, y: real) : point {
@@ -31,7 +36,7 @@ Item {
     // A touch point going "down", "move" or "up". Android takes them once
     // `frame()` ends the group.
     function touch(kind: string, id: int, p: point) {
-        if (!seat)
+        if (!seat || !surface)
             return ;
 
         if (kind === "down")
@@ -43,7 +48,7 @@ Item {
     }
 
     function frame() {
-        if (seat)
+        if (seat && surface)
             seat.sendTouchFrameEvent(surface.client);
 
     }
@@ -73,12 +78,68 @@ Item {
 
     }
 
-    onCurrentChanged: takeKeyboard()
-    onSurfaceChanged: takeKeyboard()
+    // One of Android's keys, by its Linux key code.
+    function key(code: int) {
+        takeKeyboard();
+        AndroidDisplay.pressKey(code, surface);
+    }
 
+    function screenshot() {
+        surfaceItem.grabToImage((result) => {
+            AndroidDisplay.saveScreenshot(result, view.title);
+        });
+    }
+
+    function toggleFullScreen() {
+        const window = Window.window;
+        if (!window)
+            return ;
+
+        if (fullScreen)
+            window.showNormal();
+        else
+            window.showFullScreen();
+    }
+
+    // As this view comes to the front, the keyboard enters Android's
+    // window, and again a moment later, once Android can focus it.
+    onCurrentChanged: {
+        takeKeyboard();
+        refocus.restart();
+    }
+    onSurfaceChanged: {
+        takeKeyboard();
+        refocus.restart();
+    }
+
+    // Compositors give a window the keyboard once it shows: Android focuses
+    // its window then.
+    Connections {
+        function onHasContentChanged() {
+            if (view.surface.hasContent)
+                refocus.restart();
+
+        }
+
+        target: view.surface
+    }
+
+    Timer {
+        id: refocus
+
+        interval: 300
+        onTriggered: {
+            if (view.current && view.surface)
+                AndroidDisplay.focus(view.surface);
+
+        }
+    }
+
+    // The stage: behind the screen, where its aspect ratio leaves room.
     Rectangle {
-        anchors.fill: parent
-        color: "black"
+        width: view.stageWidth
+        height: view.height
+        color: view.palette.base
     }
 
     WaylandQuickItem {
@@ -91,14 +152,28 @@ Item {
         focusOnClick: false
         transformOrigin: Item.TopLeft
         scale: view.fit
-        x: Math.round((view.width - view.screenSize.width * view.fit) / 2)
+        x: Math.round((view.stageWidth - view.screenSize.width * view.fit) / 2)
         y: Math.round((view.height - view.screenSize.height * view.fit) / 2)
+    }
+
+    // The keyboard goes to Android.
+    Rectangle {
+        objectName: "keyboardOutline"
+        x: surfaceItem.x
+        y: surfaceItem.y
+        width: Math.round(view.screenSize.width * view.fit)
+        height: Math.round(view.screenSize.height * view.fit)
+        visible: surfaceItem.activeFocus && view.current
+        color: "transparent"
+        border.width: 1
+        border.color: view.palette.highlight
     }
 
     MouseArea {
         id: input
 
-        anchors.fill: parent
+        width: view.stageWidth
+        height: view.height
         onPressed: (mouse) => {
             view.touch("down", 0, view.toScreen(mouse.x, mouse.y));
             view.frame();
@@ -113,7 +188,7 @@ Item {
             view.frame();
         }
         onCanceled: {
-            if (view.seat)
+            if (view.seat && view.surface)
                 view.seat.sendTouchCancelEvent(view.surface.client);
 
         }
@@ -126,6 +201,76 @@ Item {
             }
             view.pinch(view.toScreen(wheel.x, wheel.y), wheel.angleDelta.y > 0);
         }
+    }
+
+    // The control rail: Android's keys, then the window's own controls.
+    Rectangle {
+        objectName: "rail"
+        anchors.right: parent.right
+        width: AndroidDisplay.railWidth
+        height: view.height
+        color: view.palette.window
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            color: view.palette.mid
+        }
+
+        ColumnLayout {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 8
+            spacing: 4
+
+            RailButton {
+                objectName: "back"
+                text: qsTr("Back")
+                icon.name: "go-previous-symbolic"
+                onClicked: view.key(158)
+            }
+
+            RailButton {
+                objectName: "androidHome"
+                text: qsTr("Android home")
+                icon.name: "go-home-symbolic"
+                onClicked: view.key(172)
+            }
+
+            RailSeparator {
+            }
+
+            RailButton {
+                text: qsTr("Volume down")
+                icon.name: "audio-volume-low-symbolic"
+                onClicked: view.key(114)
+            }
+
+            RailButton {
+                text: qsTr("Volume up")
+                icon.name: "audio-volume-high-symbolic"
+                onClicked: view.key(115)
+            }
+
+            RailSeparator {
+            }
+
+            RailButton {
+                objectName: "screenshot"
+                text: qsTr("Screenshot")
+                icon.name: "camera-photo-symbolic"
+                onClicked: view.screenshot()
+            }
+
+            RailButton {
+                objectName: "fullScreen"
+                text: view.fullScreen ? qsTr("Leave fullscreen") : qsTr("Fullscreen")
+                icon.name: view.fullScreen ? "view-restore-symbolic" : "view-fullscreen-symbolic"
+                onClicked: view.toggleFullScreen()
+            }
+
+        }
+
     }
 
     Timer {

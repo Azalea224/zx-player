@@ -14,6 +14,9 @@ WaylandCompositor {
     // The window that shows Android's windows.
     required property Window outputWindow
     required property AndroidWindows windows
+    // The stage beside the control rail, in pixels: Android's screen when
+    // Android starts (F7, "Match the window").
+    required property size stageSize
 
     socketName: AndroidDisplay.socketName
     Component.onCompleted: AndroidDisplay.setUp(waylandCompositor, output)
@@ -26,8 +29,12 @@ WaylandCompositor {
     }
 
     XdgShell {
-        // Android's screen takes the first configure's size for the boot.
+        // Android's screen takes the first configure's size for the boot:
+        // the stage's, as Android's first window comes.
         onToplevelCreated: (toplevel, xdgSurface) => {
+            if (!AndroidDisplay.screenFixed)
+                AndroidDisplay.fixScreenSize(waylandCompositor.stageSize);
+
             toplevel.sendMaximized(AndroidDisplay.screenSize);
             waylandCompositor.windows.add(toplevel, xdgSurface);
         }
