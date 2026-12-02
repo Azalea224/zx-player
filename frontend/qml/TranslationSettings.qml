@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // The Settings tab's ARM apps section (docs/frontend.md): the translation
 // layer that lets Android on an x86 machine run apps built only for ARM,
@@ -88,7 +89,7 @@ ColumnLayout {
                 objectName: "translationNote"
                 Layout.fillWidth: true
                 text: qsTr("Most Android games are built only for ARM processors. A translation layer lets Android run them on this computer, and makes app stores list them as compatible.")
-                color: palette.placeholderText
+                color: Theme.subtext
                 wrapMode: Text.Wrap
             }
 
@@ -110,7 +111,7 @@ ColumnLayout {
 
                     objectName: "translationLayer"
                     Accessible.name: qsTr("Translation layer")
-                    Layout.preferredWidth: 340
+                    Layout.fillWidth: true
                     enabled: !section.busy
                     model: section.layers.map((layer) => {
                         return layer.id === section.recommended ? qsTr("%1 (recommended here)").arg(layer.name) : layer.name;
@@ -149,7 +150,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: section.supported && section.picked !== null && section.pickedId !== section.installed
                 wrapMode: Text.Wrap
-                color: palette.placeholderText
+                color: Theme.subtext
                 text: section.picked ? qsTr("Installing downloads %1 MB from %2. It is proprietary software that zx-player doesn't ship or check beyond its checksum. Android stops while it is installed, and you are asked for your password.").arg(section.megabytes(section.picked.size)).arg(section.picked.source) : ""
             }
 

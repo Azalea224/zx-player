@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -12,11 +13,12 @@
 #include <QtQml/QQmlExtensionPlugin>
 
 Q_IMPORT_QML_PLUGIN(ZxPlayer_CorePlugin)
+Q_IMPORT_QML_PLUGIN(ZxPlayer_StylePlugin)
 
 int main(int argc, char *argv[])
 {
-    // A QApplication, not a QGuiApplication, so that the desktop's widget
-    // style can draw the controls (desktopstyle.h).
+    // A QApplication, not a QGuiApplication, so that a widget-drawn style
+    // from the environment (org.kde.desktop) still works (desktopstyle.h).
     QApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("zx-player"));
     // The Wayland app id, and the name of the desktop file (docs/frontend.md).
@@ -25,6 +27,9 @@ int main(int argc, char *argv[])
     // one is for the others, and for runs from the build directory.
     QGuiApplication::setWindowIcon(
             QIcon(QStringLiteral(":/icons/io.github.Azalea224.ZxPlayer.svg")));
+    QFont font = QGuiApplication::font();
+    font.setFamilies(desktopstyle::fontFamilies(font.family()));
+    QGuiApplication::setFont(font);
     // The icon-only buttons need an icon theme with the desktop's symbolic
     // icons, which Qt learns from the platform theme. Without one, look
     // for an installed theme.
@@ -50,9 +55,8 @@ int main(int argc, char *argv[])
         qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", integration);
 
     QQmlApplicationEngine engine;
-    // The desktop's look, set before any QML imports Qt Quick Controls.
-    const QString style = desktopstyle::quickStyle(qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE"),
-                                                   QQuickStyle::name(), engine.importPathList());
+    // The window's own style, set before any QML imports Qt Quick Controls.
+    const QString style = desktopstyle::quickStyle(qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE"));
     if (!style.isEmpty())
         QQuickStyle::setStyle(style);
 

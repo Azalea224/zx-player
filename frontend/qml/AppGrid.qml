@@ -43,8 +43,8 @@ GridView {
 
     }
 
-    cellWidth: 112
-    cellHeight: 112
+    cellWidth: 126
+    cellHeight: 126
     clip: true
     focus: true
     keyNavigationEnabled: true
@@ -94,8 +94,8 @@ GridView {
         required property int index
         readonly property AppGrid view: GridView.view as AppGrid
 
-        width: view.cellWidth - 8
-        height: view.cellHeight - 8
+        width: view.cellWidth - 10
+        height: view.cellHeight - 10
         enabled: view.canLaunch
         current: GridView.isCurrentItem && view.activeFocus && view.keyboardNavigating
         flashing: packageName === view.flashPackage

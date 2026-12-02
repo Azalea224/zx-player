@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.impl
 import QtQuick.Layouts
 import ZxPlayer.Core
+import ZxPlayer.Style
 
 // The window's tabs (docs/frontend.md, F7): Home, the app grid, then one
 // per open Android app, with its icon, which a click brings to the front in
@@ -28,15 +29,18 @@ TabBar {
     TabButton {
         id: homeTab
 
+        readonly property color tabInk: checked ? Theme.accentText : Theme.text
+
         objectName: "homeTab"
         width: implicitWidth
         height: 32
-        leftPadding: 10
-        rightPadding: 12
+        leftPadding: 12
+        rightPadding: 14
         text: qsTr("Home")
         icon.name: "view-grid-symbolic"
         icon.width: 16
         icon.height: 16
+        icon.color: tabInk
         display: AbstractButton.TextBesideIcon
 
         // Its own content: some styles draw a tab's text with its
@@ -47,7 +51,7 @@ TabBar {
             icon: homeTab.icon
             text: homeTab.text
             font: homeTab.font
-            color: homeTab.palette.buttonText
+            color: homeTab.tabInk
         }
 
         background: TabFrame {
@@ -69,11 +73,12 @@ TabBar {
             // In the content with the icon and the close button, not as the
             // button's text, which some styles draw a second time.
             readonly property string label: title !== "" ? title : packageName
+            readonly property color tabInk: checked ? Theme.accentText : Theme.text
 
             objectName: "appTab"
             height: 32
-            leftPadding: 8
-            rightPadding: 4
+            leftPadding: 10
+            rightPadding: 5
             // From the content: some styles size a tab by its text alone.
             implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
             width: implicitWidth
@@ -99,6 +104,7 @@ TabBar {
                 Label {
                     Layout.maximumWidth: 180
                     text: appTab.label
+                    color: appTab.tabInk
                     elide: Text.ElideRight
                 }
 
@@ -110,6 +116,7 @@ TabBar {
                     icon.name: "window-close-symbolic"
                     icon.width: 14
                     icon.height: 14
+                    icon.color: appTab.tabInk
                     display: AbstractButton.IconOnly
                     focusPolicy: Qt.NoFocus
                     text: qsTr("Close %1").arg(appTab.label)
@@ -133,17 +140,20 @@ TabBar {
     TabButton {
         id: settingsTab
 
+        readonly property color tabInk: checked ? Theme.accentText : Theme.text
+
         objectName: "settingsTab"
         visible: bar.settingsOpen
         width: visible ? implicitWidth : 0
         height: 32
-        leftPadding: 10
-        rightPadding: 4
+        leftPadding: 12
+        rightPadding: 5
         implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
         text: qsTr("Settings")
         icon.name: "preferences-system-symbolic"
         icon.width: 16
         icon.height: 16
+        icon.color: tabInk
         Accessible.name: text
 
         contentItem: RowLayout {
@@ -155,7 +165,7 @@ TabBar {
                 icon: settingsTab.icon
                 text: settingsTab.text
                 font: settingsTab.font
-                color: settingsTab.palette.buttonText
+                color: settingsTab.tabInk
             }
 
             ToolButton {
@@ -166,6 +176,7 @@ TabBar {
                 icon.name: "window-close-symbolic"
                 icon.width: 14
                 icon.height: 14
+                icon.color: settingsTab.tabInk
                 display: AbstractButton.IconOnly
                 focusPolicy: Qt.NoFocus
                 text: qsTr("Close Settings")

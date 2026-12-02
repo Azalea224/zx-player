@@ -385,6 +385,12 @@ verification log), and for the frontend `docs/frontend.md`.
    against the real daemon. **Not checked:** any layout in its game
    (most need item 9 first). Real per-game layouts
    can replace a `"template"` with a `"profile"` once a game runs here.
+12. **The window's own look** (asked for on 2026-12-03; frontend.md,
+   "The look"): a Qt Quick Controls style of our own instead of the
+   desktop's, after Material You, Catppuccin and Luciole: Catppuccin
+   Mocha surfaces in layers, a green accent, rounded cards and pills,
+   Rubik. Seen offscreen only, against the real daemon. **Next:** the
+   maintainer's eyes on it; the accent and a light variant are open.
 10. **Stores to add, for 0.2.0** (asked for on 2026-12-03; a plan,
    nothing built): other app stores and APK sources as optional
    one-click installs, since Play alone doesn't cover everything.

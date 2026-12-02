@@ -74,9 +74,6 @@ qt_add_resources(zxplayer_core presets PREFIX /
         presets/twin-stick.json
 )
 
-# The app: its window and views, the QML module ZxPlayer. A QApplication, for
-# the desktop's widget style (src/desktopstyle.h).
-qt_add_executable(zx-player src/main.cpp src/desktopstyle.h src/desktopstyle.cpp)
 # qmlcachegen compiles the QML ahead of time, and finds its errors at build
 # time. Its code calls more of Qt's private API than the viewporter does, so
 # the package builds without it (packaging/build.sh), and Qt compiles the
@@ -86,6 +83,10 @@ set(zx_cachegen)
 if(NOT ZX_QML_CACHEGEN)
     set(zx_cachegen NO_CACHEGEN)
 endif()
+add_subdirectory(style)
+
+# The app: its window and views, the QML module ZxPlayer.
+qt_add_executable(zx-player src/main.cpp src/desktopstyle.h src/desktopstyle.cpp)
 qt_add_qml_module(zx-player
     URI ZxPlayer
     VERSION 1.0
@@ -115,7 +116,8 @@ qt_add_qml_module(zx-player
         qml/SettingsPage.qml
 )
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
-                                        Qt6::WaylandCompositor zxplayer_coreplugin)
+                                        Qt6::WaylandCompositor zxplayer_coreplugin
+                                        zxplayer_styleplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
 # The icon, also inside the binary as the window's icon (src/main.cpp).
 qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)

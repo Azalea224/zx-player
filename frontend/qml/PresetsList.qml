@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // The controls' presets to choose from (docs/frontend.md): each with its
 // name and what it is for. Its entries never take the keyboard, which the
@@ -42,7 +43,7 @@ ColumnLayout {
                 Label {
                     Layout.fillWidth: true
                     text: entry.modelData.description
-                    color: entry.palette.placeholderText
+                    color: Theme.subtext
                     wrapMode: Text.Wrap
                 }
 

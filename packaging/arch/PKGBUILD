@@ -20,7 +20,8 @@ depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'curl' 'polkit'
          'systemd' 'gcc-libs' 'glibc')
 makedepends=('cargo' 'cmake' 'ninja')
 optdepends=('nftables: download apps over TCP, from Settings'
-            'qqc2-desktop-style: the KDE desktop look')
+            'ttf-rubik-vf: the font the window is designed in'
+            'qqc2-desktop-style: the KDE desktop look, with QT_QUICK_CONTROLS_STYLE=org.kde.desktop')
 conflicts=('zx-player-git' 'zx-player-bin')
 options=('!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/$pkgver/$pkgname-$pkgver.tar.gz")

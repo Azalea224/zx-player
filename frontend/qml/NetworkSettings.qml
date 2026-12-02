@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // The Settings tab's Network section (docs/frontend.md, F9): whether
 // Android's apps download over TCP, with QUIC blocked for Android. Play
@@ -62,7 +63,7 @@ ColumnLayout {
                         objectName: "tcpOnlyNote"
                         Layout.fillWidth: true
                         text: qsTr("Play Store downloads crawl over QUIC inside Waydroid. This blocks QUIC for Android only, so its apps download over TCP, which is fast. Changing it asks for your password.")
-                        color: palette.placeholderText
+                        color: Theme.subtext
                         wrapMode: Text.Wrap
                     }
 

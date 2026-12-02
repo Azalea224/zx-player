@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // The window's top bar (docs/frontend.md, "States", F7): the tabs, given as
 // its content, then how Android renders, Android's state, Settings (F9),
@@ -103,9 +104,9 @@ ToolBar {
     signal stopRequested()
     signal settingsRequested()
 
-    implicitHeight: 44
-    leftPadding: 6
-    rightPadding: 6
+    implicitHeight: 48
+    leftPadding: 8
+    rightPadding: 8
 
     RowLayout {
         anchors.fill: parent
@@ -126,9 +127,9 @@ ToolBar {
             font.pointSize: Application.font.pointSize * 0.9
             leftPadding: 10
             rightPadding: 10
-            topPadding: 3
-            bottomPadding: 3
-            color: header.palette.placeholderText
+            topPadding: 5
+            bottomPadding: 5
+            color: Theme.warning
             ToolTip.text: header.gpuDetail
             ToolTip.visible: gpuHover.hovered
             ToolTip.delay: 500
@@ -140,7 +141,7 @@ ToolBar {
 
             background: Rectangle {
                 radius: height / 2
-                color: header.palette.button
+                color: Theme.control
             }
 
         }
@@ -152,9 +153,9 @@ ToolBar {
             font.pointSize: Application.font.pointSize * 0.9
             leftPadding: 10
             rightPadding: 10
-            topPadding: 3
-            bottomPadding: 3
-            color: header.palette.placeholderText
+            topPadding: 5
+            bottomPadding: 5
+            color: Theme.warning
             ToolTip.text: header.qtDetail
             ToolTip.visible: qtHover.hovered
             ToolTip.delay: 500
@@ -166,7 +167,7 @@ ToolBar {
 
             background: Rectangle {
                 radius: height / 2
-                color: header.palette.button
+                color: Theme.control
             }
 
         }
@@ -174,11 +175,12 @@ ToolBar {
         Label {
             objectName: "status"
             text: header.status
+            color: header.up ? Theme.accent : Theme.subtext
             font.pointSize: Application.font.pointSize * 0.9
             leftPadding: 24
             rightPadding: 10
-            topPadding: 3
-            bottomPadding: 3
+            topPadding: 5
+            bottomPadding: 5
             ToolTip.text: header.headline
             ToolTip.visible: statusHover.hovered
             ToolTip.delay: 500
@@ -190,7 +192,7 @@ ToolBar {
 
             background: Rectangle {
                 radius: height / 2
-                color: header.palette.button
+                color: header.up ? Theme.tint(Theme.accent, 0.16) : Theme.control
 
                 // Up: the highlight; down: a muted dot; in between: a spinner.
                 Rectangle {
@@ -200,7 +202,7 @@ ToolBar {
                     height: 6
                     radius: 3
                     visible: !header.working
-                    color: header.up ? header.palette.highlight : header.palette.placeholderText
+                    color: header.up ? Theme.accent : Theme.faint
                 }
 
                 BusyIndicator {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // The Settings tab's Android section (docs/frontend.md, F9): Android's
 // version and its updates, Google apps, the update server, the graphics
@@ -182,7 +183,11 @@ Pane {
         return parts.join(" ");
     }
 
-    padding: 0
+    // The page: a rounded surface on the window.
+    topPadding: 0
+    leftPadding: 8
+    rightPadding: 8
+    bottomPadding: 8
 
     ColumnLayout {
         anchors.fill: parent
@@ -281,7 +286,7 @@ Pane {
                                     objectName: "build"
                                     Layout.fillWidth: true
                                     visible: text !== ""
-                                    color: page.palette.placeholderText
+                                    color: Theme.subtext
                                     wrapMode: Text.Wrap
                                     text: {
                                         const parts = [];
@@ -331,7 +336,7 @@ Pane {
 
                                 background: Rectangle {
                                     radius: height / 2
-                                    color: page.palette.button
+                                    color: Theme.control
                                 }
 
                             }
@@ -369,7 +374,7 @@ Pane {
                                 Label {
                                     Layout.fillWidth: true
                                     text: qsTr("Play Store and Google services")
-                                    color: page.palette.placeholderText
+                                    color: Theme.subtext
                                     wrapMode: Text.Wrap
                                 }
 
@@ -429,7 +434,7 @@ Pane {
                                     objectName: "server"
                                     Layout.fillWidth: true
                                     text: page.official ? qsTr("Waydroid's own") : page.systemChannel
-                                    color: page.palette.placeholderText
+                                    color: Theme.subtext
                                     elide: Text.ElideMiddle
                                 }
 
@@ -484,7 +489,7 @@ Pane {
                                 Layout.columnSpan: 2
                                 Layout.fillWidth: true
                                 text: qsTr("Other servers can offer other Android versions. Waydroid asks for your password before it uses one, since it can't vouch for it.")
-                                color: page.palette.placeholderText
+                                color: Theme.subtext
                                 wrapMode: Text.Wrap
                             }
 
@@ -542,7 +547,7 @@ Pane {
                             visible: page.nvidiaSetup
                             leftPadding: 24
                             text: qsTr("Draws on the CPU on Nvidia cards")
-                            color: page.palette.placeholderText
+                            color: Theme.subtext
                             wrapMode: Text.Wrap
                         }
 
@@ -560,7 +565,7 @@ Pane {
                             visible: page.nvidiaSetup
                             leftPadding: 24
                             text: qsTr("waydroid-nvidia's default, the fastest")
-                            color: page.palette.placeholderText
+                            color: Theme.subtext
                             wrapMode: Text.Wrap
                         }
 
@@ -578,7 +583,7 @@ Pane {
                             visible: page.nvidiaSetup
                             leftPadding: 24
                             text: qsTr("waydroid-nvidia's Venus mode, the slowest")
-                            color: page.palette.placeholderText
+                            color: Theme.subtext
                             wrapMode: Text.Wrap
                         }
 
@@ -596,7 +601,7 @@ Pane {
                             visible: page.nvidiaSetup
                             leftPadding: 24
                             text: qsTr("waydroid-nvidia's glibc-shim mode")
-                            color: page.palette.placeholderText
+                            color: Theme.subtext
                             wrapMode: Text.Wrap
                         }
 
@@ -631,7 +636,7 @@ Pane {
                             Layout.fillWidth: true
                             visible: !page.nvidiaSetup
                             text: qsTr("On Nvidia cards, waydroid-nvidia adds GPU drivers inside Android. It replaces the waydroid package. Once it's installed, its drivers show up here.")
-                            color: page.palette.placeholderText
+                            color: Theme.subtext
                             wrapMode: Text.Wrap
                         }
 
@@ -743,16 +748,26 @@ Pane {
             }
 
             background: Rectangle {
-                color: page.palette.window
-
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: page.palette.mid
-                }
-
+                color: Theme.card
+                radius: Theme.radiusCard
+                border.width: 1
+                border.color: Theme.outlineStrong
             }
 
+        }
+
+    }
+
+    background: Rectangle {
+        color: Theme.window
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            anchors.bottomMargin: 8
+            radius: Theme.radiusPage
+            color: Theme.page
         }
 
     }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // A message strip under the header. It closes with its button or, with a
 // `timeout` in ms, by itself, and comes back when its text changes. With an
@@ -13,6 +14,8 @@ Pane {
     property bool dismissed: false
     readonly property bool shown: text !== "" && !dismissed
     property string action
+    // What it is about: the theme's info, warning or danger color.
+    property color tone: Theme.info
 
     signal actionRequested()
 
@@ -32,7 +35,13 @@ Pane {
 
     }
     visible: shown
-    padding: 8
+    leftInset: 8
+    rightInset: 8
+    bottomInset: 6
+    leftPadding: 22
+    rightPadding: 14
+    topPadding: 6
+    bottomPadding: 12
 
     Timer {
         id: timer
@@ -43,7 +52,14 @@ Pane {
 
     RowLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: 10
+
+        Rectangle {
+            implicitWidth: 8
+            implicitHeight: 8
+            radius: 4
+            color: banner.tone
+        }
 
         Label {
             Layout.fillWidth: true
@@ -67,7 +83,10 @@ Pane {
     }
 
     background: Rectangle {
-        color: Qt.rgba(banner.palette.highlight.r, banner.palette.highlight.g, banner.palette.highlight.b, 0.15)
+        radius: Theme.radiusCard
+        color: Theme.tint(banner.tone, 0.12)
+        border.width: 1
+        border.color: Theme.tint(banner.tone, 0.35)
     }
 
 }

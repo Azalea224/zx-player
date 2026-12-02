@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import ZxPlayer.Core
+import ZxPlayer.Style
 
 ApplicationWindow {
     id: window
@@ -152,6 +153,21 @@ ApplicationWindow {
         DaemonClient.stop();
     }
 
+    // The theme's colors, for everything that reads the palette.
+    palette.window: Theme.window
+    palette.windowText: Theme.text
+    palette.base: Theme.page
+    palette.alternateBase: Theme.control
+    palette.text: Theme.text
+    palette.button: Theme.control
+    palette.buttonText: Theme.text
+    palette.highlight: Theme.accent
+    palette.highlightedText: Theme.accentText
+    palette.placeholderText: Theme.subtext
+    palette.mid: Theme.controlHover
+    palette.dark: Theme.accent
+    palette.toolTipBase: Theme.control
+    palette.toolTipText: Theme.text
     // Android's display ends with this window: stop Android first, after
     // asking while apps are open in it (F7). If the window quits anyway, the
     // daemon stops Android once this process has left the bus.
@@ -188,6 +204,7 @@ ApplicationWindow {
             id: failure
 
             objectName: "failure"
+            tone: Theme.danger
             Layout.fillWidth: true
             timeout: 10000
         }
@@ -204,6 +221,7 @@ ApplicationWindow {
         // Android started outside this window draws on the desktop (F7).
         Banner {
             objectName: "elsewhere"
+            tone: Theme.warning
             Layout.fillWidth: true
             text: window.androidElsewhere && !window.restarting ? qsTr("Android is running outside this window, so its apps open on the desktop.") : ""
             action: qsTr("Restart it here")
@@ -224,108 +242,125 @@ ApplicationWindow {
 
             }
 
-            ColumnLayout {
-                spacing: 0
+            // Home: a rounded page on the window.
+            Item {
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    anchors.bottomMargin: 8
+                    radius: Theme.radiusPage
+                    color: Theme.page
+                }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 20
-                    Layout.rightMargin: 20
-                    Layout.topMargin: 16
-                    Layout.bottomMargin: 4
-                    spacing: 12
-                    visible: window.showToolbar
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    anchors.bottomMargin: 8
+                    spacing: 0
 
-                    Label {
-                        text: qsTr("Your apps")
-                        font.pointSize: Application.font.pointSize * 1.25
-                        font.weight: Font.DemiBold
-                    }
-
-                    Label {
+                    RowLayout {
                         Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignBaseline
-                        text: apps.count
-                        color: window.palette.placeholderText
+                        Layout.leftMargin: 20
+                        Layout.rightMargin: 20
+                        Layout.topMargin: 16
+                        Layout.bottomMargin: 4
+                        spacing: 12
+                        visible: window.showToolbar
+
+                        Label {
+                            text: qsTr("Your apps")
+                            font.pointSize: Application.font.pointSize * 1.25
+                            font.weight: Font.DemiBold
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignBaseline
+                            text: apps.count
+                            color: Theme.subtext
+                        }
+
+                        TextField {
+                            id: search
+
+                            objectName: "search"
+                            Layout.preferredWidth: 200
+                            visible: apps.count > 0 || apps.filterText !== ""
+                            placeholderText: qsTr("Search apps")
+                            onTextChanged: apps.filterText = text
+                        }
+
+                        // Every package comes from Android: on only while it is up, but
+                        // it can always go off again.
+                        Switch {
+                            visible: apps.count > 0 || apps.filterText !== ""
+                            enabled: apps.showAll || window.situation === "ready"
+                            text: qsTr("All packages")
+                            checked: apps.showAll
+                            onToggled: apps.showAll = checked
+                        }
+
+                        Button {
+                            visible: window.canInstall
+                            enabled: window.situation === "ready"
+                            highlighted: true
+                            icon.name: "list-add-symbolic"
+                            text: qsTr("Install APK…")
+                            onClicked: fileDialog.open()
+                        }
+
                     }
 
-                    TextField {
-                        id: search
-
-                        objectName: "search"
-                        Layout.preferredWidth: 200
-                        visible: apps.count > 0 || apps.filterText !== ""
-                        placeholderText: qsTr("Search apps")
-                        onTextChanged: apps.filterText = text
+                    Notice {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: !window.showGrid
+                        title: window.content.title
+                        body: window.content.body ?? ""
+                        command: window.content.command ?? ""
+                        action: window.content.action ?? ""
+                        // Listing failed, or the search found nothing.
+                        onActionRequested: {
+                            if (window.content === window.contents.noMatch)
+                                search.clear();
+                            else
+                                apps.refresh();
+                        }
                     }
 
-                    // Every package comes from Android: on only while it is up, but
-                    // it can always go off again.
-                    Switch {
-                        visible: apps.count > 0 || apps.filterText !== ""
-                        enabled: apps.showAll || window.situation === "ready"
-                        text: qsTr("All packages")
-                        checked: apps.showAll
-                        onToggled: apps.showAll = checked
+                    AppGrid {
+                        id: grid
+
+                        objectName: "grid"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        // Tiles in line with the heading, 20 from the edge.
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        Layout.topMargin: 8
+                        Layout.bottomMargin: 8
+                        visible: window.showGrid
+                        model: apps
+                        // While Android is off or coming up too: the app then waits for
+                        // it, and a click starts it if it is off (F6).
+                        canLaunch: window.canLaunchApps && ["ready", "stopped", "starting", "booting"].indexOf(window.situation) >= 0
+                        // Android's own dialog asks: no confirmation here (api.md).
+                        canRemove: window.situation === "ready" && window.canRemove
+                        onRemoveRequested: (packageName, name) => {
+                            changes.remove(packageName, name);
+                        }
+                        onLaunchRequested: (packageName) => {
+                            // An app with a window already: its tab, as Android brings it back.
+                            const row = androidWindows.rowOf(packageName);
+                            if (row >= 0)
+                                tabs.currentIndex = row + 1;
+
+                            apps.launch(packageName);
+                        }
                     }
 
-                    Button {
-                        visible: window.canInstall
-                        enabled: window.situation === "ready"
-                        highlighted: true
-                        icon.name: "list-add-symbolic"
-                        text: qsTr("Install APK…")
-                        onClicked: fileDialog.open()
-                    }
-
-                }
-
-                Notice {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    visible: !window.showGrid
-                    title: window.content.title
-                    body: window.content.body ?? ""
-                    command: window.content.command ?? ""
-                    action: window.content.action ?? ""
-                    // Listing failed, or the search found nothing.
-                    onActionRequested: {
-                        if (window.content === window.contents.noMatch)
-                            search.clear();
-                        else
-                            apps.refresh();
-                    }
-                }
-
-                AppGrid {
-                    id: grid
-
-                    objectName: "grid"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    // Tiles in line with the heading, 20 from the edge.
-                    Layout.leftMargin: 16
-                    Layout.rightMargin: 16
-                    Layout.topMargin: 8
-                    Layout.bottomMargin: 8
-                    visible: window.showGrid
-                    model: apps
-                    // While Android is off or coming up too: the app then waits for
-                    // it, and a click starts it if it is off (F6).
-                    canLaunch: window.canLaunchApps && ["ready", "stopped", "starting", "booting"].indexOf(window.situation) >= 0
-                    // Android's own dialog asks: no confirmation here (api.md).
-                    canRemove: window.situation === "ready" && window.canRemove
-                    onRemoveRequested: (packageName, name) => {
-                        changes.remove(packageName, name);
-                    }
-                    onLaunchRequested: (packageName) => {
-                        // An app with a window already: its tab, as Android brings it back.
-                        const row = androidWindows.rowOf(packageName);
-                        if (row >= 0)
-                            tabs.currentIndex = row + 1;
-
-                        apps.launch(packageName);
-                    }
                 }
 
             }
@@ -386,9 +421,10 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             visible: dropArea.containsDrag
-            color: Qt.rgba(window.palette.highlight.r, window.palette.highlight.g, window.palette.highlight.b, 0.2)
+            radius: Theme.radiusPage
+            color: Theme.tint(Theme.accent, 0.18)
             border.width: 2
-            border.color: window.palette.highlight
+            border.color: Theme.accent
 
             Label {
                 anchors.centerIn: parent

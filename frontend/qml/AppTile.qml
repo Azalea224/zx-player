@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // One app in the grid: its icon and name (docs/frontend.md, "App grid").
 // The properties are the model's roles.
@@ -25,12 +26,12 @@ AbstractButton {
     text: name
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
-    topPadding: 12
+    topPadding: 16
     bottomPadding: 10
-    leftPadding: 4
-    rightPadding: 4
-    implicitWidth: 104
-    implicitHeight: 104
+    leftPadding: 8
+    rightPadding: 8
+    implicitWidth: 116
+    implicitHeight: 116
     opacity: enabled ? 1 : 0.5
 
     TapHandler {
@@ -50,20 +51,20 @@ AbstractButton {
     }
 
     contentItem: ColumnLayout {
-        spacing: 6
+        spacing: 10
 
         // Android's own icon, shaped by Android (round on this image).
         Item {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 48
-            Layout.preferredHeight: 48
+            Layout.preferredWidth: 52
+            Layout.preferredHeight: 52
 
             Image {
                 id: image
 
                 anchors.fill: parent
                 source: tile.iconUrl
-                sourceSize: Qt.size(96, 96)
+                sourceSize: Qt.size(104, 104)
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 visible: tile.hasIcon
@@ -74,7 +75,7 @@ AbstractButton {
                 anchors.fill: parent
                 radius: width / 2
                 visible: !tile.hasIcon
-                color: tile.palette.button
+                color: Theme.control
 
                 Label {
                     anchors.centerIn: parent
@@ -106,10 +107,18 @@ AbstractButton {
     }
 
     background: Rectangle {
-        radius: 8
-        color: tile.down ? tile.palette.mid : tile.flashing ? Qt.rgba(tile.palette.highlight.r, tile.palette.highlight.g, tile.palette.highlight.b, 0.35) : tile.hovered ? tile.palette.alternateBase : "transparent"
-        border.width: tile.current ? 1 : 0
-        border.color: tile.palette.highlight
+        radius: Theme.radiusCard
+        color: tile.down ? Theme.controlHover : tile.flashing ? Theme.tint(Theme.accent, 0.3) : tile.hovered ? Theme.control : Theme.card
+        border.width: tile.current ? 2 : 1
+        border.color: tile.current || tile.flashing ? Theme.accent : tile.hovered ? Theme.outlineStrong : Theme.outline
+
+        Behavior on color {
+            ColorAnimation {
+                duration: 120
+            }
+
+        }
+
     }
 
 }

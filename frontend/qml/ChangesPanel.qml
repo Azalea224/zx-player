@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ZxPlayer.Style
 
 // Installs and removals as rows (docs/frontend.md, "Install", "Uninstall").
 // The rows are the change queue's. Finished ones close by themselves after
@@ -23,7 +24,7 @@ ListView {
 
     implicitHeight: contentHeight
     interactive: false
-    spacing: 2
+    spacing: 6
 
     delegate: Pane {
         id: row
@@ -64,6 +65,7 @@ ListView {
 
         width: view.width
         padding: 6
+        leftPadding: 14
 
         Timer {
             interval: row.view.autoDismissMs
@@ -99,8 +101,10 @@ ListView {
         }
 
         background: Rectangle {
-            color: row.status === "failed" ? Qt.rgba(1, 0.3, 0.3, 0.15) : row.palette.alternateBase
-            radius: 4
+            color: row.status === "failed" ? Theme.tint(Theme.danger, 0.14) : Theme.card
+            radius: Theme.radiusCard
+            border.width: 1
+            border.color: row.status === "failed" ? Theme.tint(Theme.danger, 0.4) : Theme.outline
         }
 
     }

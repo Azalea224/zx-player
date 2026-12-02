@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import ZxPlayer.Core
+import ZxPlayer.Style
 
 // The controls editor's bar over an app's tab (docs/frontend.md, F8): add
 // a control, delete the selected one, the app's two switches, and Done,
@@ -173,7 +174,7 @@ Pane {
                 objectName: "hint"
                 Layout.fillWidth: true
                 text: toolbar.hint
-                color: toolbar.pending || (toolbar.model && toolbar.model.error !== "") ? toolbar.palette.windowText : toolbar.palette.placeholderText
+                color: toolbar.pending || (toolbar.model && toolbar.model.error !== "") ? Theme.text : Theme.subtext
                 elide: Text.ElideRight
             }
 
@@ -246,10 +247,10 @@ Pane {
     }
 
     background: Rectangle {
-        radius: 8
-        color: toolbar.palette.window
+        radius: Theme.radiusCard
+        color: Theme.card
         border.width: 1
-        border.color: toolbar.palette.mid
+        border.color: Theme.outlineStrong
     }
 
 }

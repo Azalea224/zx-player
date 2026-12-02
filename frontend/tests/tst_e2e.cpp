@@ -12,6 +12,7 @@
 using namespace Qt::StringLiterals;
 
 Q_IMPORT_QML_PLUGIN(ZxPlayer_CorePlugin)
+Q_IMPORT_QML_PLUGIN(ZxPlayer_StylePlugin)
 
 // The window end to end, against the real daemon on the session bus (e2e/,
 // docs/frontend.md). It starts Android, opens an app window, and uninstalls
@@ -36,8 +37,7 @@ public slots:
     {
         // The window in the style the app gives it (src/main.cpp).
         const QString style =
-                desktopstyle::quickStyle(qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE"),
-                                         QQuickStyle::name(), engine->importPathList());
+                desktopstyle::quickStyle(qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE"));
         if (!style.isEmpty())
             QQuickStyle::setStyle(style);
 

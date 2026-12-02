@@ -3,18 +3,19 @@
 #include <QString>
 #include <QStringList>
 
-/// The desktop's look for the window (docs/frontend.md, "Look").
+/// The window's style, font and icon theme (docs/frontend.md, "Look").
 namespace desktopstyle {
 
-/// The Qt Quick Controls style to set, or "" to keep the one Qt resolved. A
-/// style the environment chose stays: `QT_QUICK_CONTROLS_STYLE`
-/// (`environmentStyle`), or any style but Qt's default, Fusion
-/// (`resolvedStyle`, from `QQuickStyle::name()`, e.g. a platform theme's).
-/// Otherwise it is KDE's `org.kde.desktop`, which draws the controls with the
-/// desktop's widget style, if it is under one of `importPaths`. That style
-/// needs a QApplication.
-QString quickStyle(const QString &environmentStyle, const QString &resolvedStyle,
-                   const QStringList &importPaths);
+/// The Qt Quick Controls style to set, or "" to keep the one Qt resolved:
+/// the window's own, `ZxPlayer.Style` (frontend/style), unless the
+/// environment names one (`QT_QUICK_CONTROLS_STYLE`, `environmentStyle`),
+/// such as `org.kde.desktop` for the desktop's look.
+QString quickStyle(const QString &environmentStyle);
+
+/// The window's font families, in order: Rubik, whose round shapes go with
+/// the style's, where it is installed, and otherwise the system's
+/// (`systemFamily`).
+QStringList fontFamilies(const QString &systemFamily);
 
 /// The icon themes to look in, in order, when the current one lacks the
 /// window's icons (`iconTheme`): the ones with all of the window's icons

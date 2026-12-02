@@ -25,7 +25,7 @@ icon file, whose path `ListApps` returns.
 | | |
 |---|---|
 | Toolkit | Qt 6.8 or later, the LTS (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus, Qt Widgets for the desktop's widget style, and Qt Wayland Compositor for Android's display (F7, compositor.md) |
-| Look | The desktop's, with no style of our own: a Qt Quick Controls style the environment chooses (`QT_QUICK_CONTROLS_STYLE`, or the platform theme's), otherwise KDE's `org.kde.desktop` (qqc2-desktop-style) where it is installed, which draws the controls with the desktop's widget style and needs a `QApplication`, otherwise Qt's default, Fusion. Colors, fonts and the icon theme come from the platform theme either way; without one that has the window's symbolic icons (the AppImage's Qt can't load the desktop's), it takes the first of Adwaita, Papirus and breeze installed with them (`src/desktopstyle.h`) |
+| Look | A style of our own since 2026-12-03, `ZxPlayer.Style` (`frontend/style/`, see "The look"): Catppuccin Mocha's colors as tonal layers, one filled accent, rounded cards and pills, in Rubik where it is installed and the system's font otherwise. `QT_QUICK_CONTROLS_STYLE` still picks another style (`org.kde.desktop` draws the controls with the desktop's widget style, which is why the app is a `QApplication`), but the window's own surfaces keep the theme's colors. The icon theme comes from the platform theme; without one that has the window's symbolic icons, it takes the first of Adwaita, Papirus and breeze installed with them (`src/desktopstyle.h`) |
 | Languages | C++20 for everything that talks to the daemon or holds state, QML for the views |
 | Build | CMake (`qt_standard_project_setup`, `qt_add_qml_module`) with Ninja |
 | Tests | Qt Test and Qt Quick Test, run by CTest under `dbus-run-session` |
@@ -229,6 +229,8 @@ frontend/
   CMakeLists.txt
   src/      main.cpp, desktopstyle.*, androiddisplay.* (F7), api.h, daemonclient.*,
             dbusvalue.*, applistmodel.*, changequeue.*, androidwindows.* (F7)
+  style/    the ZxPlayer.Style module: Theme.qml (colors, corners, sizes) and
+            one file per Qt Quick control the window uses
   qml/      Main.qml, StatusHeader.qml, Notice.qml, Banner.qml, AppGrid.qml,
             AppTile.qml, ChangesPanel.qml, and for F7 AndroidCompositor.qml,
             AndroidView.qml, AppTabs.qml
@@ -294,8 +296,8 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   bus has no service directories (`tests/session.conf`), so nothing on it
   can D-Bus-activate the real daemon, and the tests refuse to run on a bus
   where the daemon's name is taken or activatable.
-* **The style** the window takes (Stack, Look) with Qt Test, on temporary
-  import directories (`tst_desktopstyle`).
+* **The style** the window takes and its fonts (Stack, Look) with Qt Test
+  (`tst_desktopstyle`).
 * **Android's images** (F9): `ImagesModel` against `MockDaemon`
   (`tst_imagesmodel`), and the Settings page fed by plain values
   (`tst_imagessettings`). Android's network the same way:
@@ -308,8 +310,8 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   and the touches from keys on a fake clock: fingers, the D-pad, swipes,
   repeats, the limit of ten (`tst_touchmapper`). The editor is a QML test
   (`tst_controlsoverlay`), with the core's types linked in.
-* **QML** with Qt Quick Test, the views fed by plain inputs, in Qt's
-  default style and, where `org.kde.desktop` is installed, again in that one
+* **QML** with Qt Quick Test, the views fed by plain inputs, in the
+  window's own style and, where `org.kde.desktop` is installed, again in that one
   (`tst_qml_desktop_style`).
 * **The desktop entry and the icon** with `desktop-file-validate` and
   `xmllint`, where they are installed (`desktop_file` and `icon_file` in
@@ -388,7 +390,8 @@ style (Stack, Look): here `org.kde.desktop`, in which Darkly draws the
 controls. Checked headless, in `cage` and offscreen: the window, the tile
 menu, the GPU tooltip, a banner and the changes panel in that style, and
 `QT_QUICK_CONTROLS_STYLE` and qtengine's `quickStyle` still deciding when
-set.
+set. (Replaced on 2026-12-03 by a style of the window's own, see "The
+look".)
 
 After the cleanup of F7's window, on 2026-12-01, `./install.fish` from
 `2f963f6`. The screen was locked, so the checks ran headless and
@@ -954,6 +957,41 @@ QUIC inside Waydroid (integration doc §7, "Play Store downloads over QUIC").
   silently on a `: var` annotation of a function's parameter, so
   `load(preset)` in `ControlsToolbar.qml` has none.
 
+### The look: a style of our own (2026-12-03)
+
+The desktop's style was hard to look at for long sessions, so the window
+has its own, after Material You, Catppuccin and Luciole
+(github.com/noctalia-dev/luciole), as asked.
+
+* **Colors** are Catppuccin Mocha's, in `style/Theme.qml`, used the way
+  Material You stacks surfaces: the window (crust), a rounded page on it
+  (mantle), cards on the page (base) with a 1 px outline, controls on the
+  cards (surface0, lighter while hovered and pressed). Text is Mocha's
+  text, notes its subtext0.
+* **One accent**, Mocha's green, filled with dark text on it: the current
+  tab, a switch that is on, the main action of a dialog or bar, the
+  keyboard's focus ring, "Running" in the top bar. It is one token,
+  `Theme.accent`, so another color is a one-line change. Banners take
+  a tone instead: blue for a note, yellow for a warning, red for a failure.
+* **Shapes**, from Luciole: cards with 14 px corners, controls with 10,
+  the page with 18, and pills for tabs, switches and the status.
+  App tiles are cards.
+* **Type** is Rubik where it is installed (`ttf-rubik-vf` on Arch, an
+  optional dependency), before the system's font
+  (`desktopstyle::fontFamilies`).
+* **The style module** is `ZxPlayer.Style`, a static QML plugin linked into
+  the binary, with Qt's Basic style under it for the controls it has no
+  file for. `main.cpp` sets it unless `QT_QUICK_CONTROLS_STYLE` names
+  another. The views read `Theme` for their own surfaces, and
+  `Main.qml` gives the palette the same colors for anything that reads it.
+* **Checked:** the view tests pass in this style and in `org.kde.desktop`;
+  the window was rendered offscreen against the real daemon, Home,
+  Settings, an app's tab, the controls editor and its presets.
+  **Not checked:** on the visible desktop; a light variant doesn't exist.
+* `qmlformat` (Qt 6.12) prints nothing for a file with
+  `pragma ComponentBehavior: Bound`, so the style's files do without it
+  (`ComboBox.qml`'s delegate reads the box through its list).
+
 ### ARM apps: a translation layer (2026-12-03)
 
 Asked for on 2026-12-03. The Settings tab's "ARM apps" section
@@ -1047,7 +1085,7 @@ Answered by the maintainer on 2026-11-30.
 | Listing wakes Android (each `ListApps` on a frozen container thaws it for the CLI call) | Accepted until F6, which lists from the launcher entries |
 | Auto-start, as BlueStacks does | No: opening the window doesn't start Android. A setting may come later |
 | Apps shown | Launcher apps by default, including the stock apps Waydroid hides from the desktop's app menu (Settings, Calculator, …); every package behind the "All packages" switch. As built |
-| Look | The desktop's style (Stack), since the review on 2026-12-01 found Qt's default instead. First Fusion with the desktop's palette, instead of the proposed Material. After F7, a tidier window from an approved mockup: one top bar, a fuller Home, the control rail on the right, the current tab in a rounded outline (2026-12-01) |
+| Look | The desktop's style (Stack), since the review on 2026-12-01 found Qt's default instead. First Fusion with the desktop's palette, instead of the proposed Material. After F7, a tidier window from an approved mockup: one top bar, a fuller Home, the control rail on the right, the current tab in a rounded outline (2026-12-01). A style of the window's own on 2026-12-03 ("The look"), with the current tab a filled pill |
 | Android's screen size | Matches the window when Android starts, rather than a fixed 1280×720 (2026-12-01) |
 | Android's own home screen | Not shown: zx-player's Home is the home screen, and Android's home key returns there (2026-12-01) |
 | Launching while Android is off | A click starts Android, then launches the app (F6, with the list from the launcher entries) |

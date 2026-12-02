@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtWayland.Compositor
 import ZxPlayer.Core
+import ZxPlayer.Style
 
 // An Android window in its tab (docs/frontend.md, F7): Android's screen,
 // scaled to fit with its aspect ratio kept, and the control rail beside it.
@@ -169,7 +170,7 @@ Item {
     Rectangle {
         width: view.stageWidth
         height: view.height
-        color: view.palette.base
+        color: Theme.page
     }
 
     WaylandQuickItem {
@@ -220,7 +221,7 @@ Item {
         visible: surfaceItem.activeFocus && view.current
         color: "transparent"
         border.width: 1
-        border.color: view.palette.highlight
+        border.color: Theme.accent
     }
 
     MouseArea {
@@ -291,13 +292,7 @@ Item {
         anchors.right: parent.right
         width: AndroidDisplay.railWidth
         height: view.height
-        color: view.palette.window
-
-        Rectangle {
-            width: 1
-            height: parent.height
-            color: view.palette.mid
-        }
+        color: Theme.window
 
         ColumnLayout {
             anchors.horizontalCenter: parent.horizontalCenter

@@ -49,7 +49,7 @@ find_package(Qt6 REQUIRED COMPONENTS QuickTest)
 qt_add_executable(tst_e2e tst_e2e.cpp ${PROJECT_SOURCE_DIR}/src/desktopstyle.h
                            ${PROJECT_SOURCE_DIR}/src/desktopstyle.cpp)
 target_include_directories(tst_e2e PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(tst_e2e PRIVATE zxplayer_coreplugin Qt6::QuickTest Qt6::Quick
+target_link_libraries(tst_e2e PRIVATE zxplayer_coreplugin zxplayer_styleplugin Qt6::QuickTest Qt6::Quick
                                       Qt6::QuickControls2 Qt6::Widgets)
 target_compile_definitions(tst_e2e PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/e2e")
 
@@ -57,7 +57,7 @@ target_compile_definitions(tst_e2e PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURREN
 # the core's types where a view needs them (ControlsModel).
 find_package(Qt6 REQUIRED COMPONENTS QuickTest)
 qt_add_executable(tst_qml tst_qml.cpp)
-target_link_libraries(tst_qml PRIVATE zxplayer_coreplugin Qt6::QuickTest Qt6::Qml Qt6::Quick
+target_link_libraries(tst_qml PRIVATE zxplayer_coreplugin zxplayer_styleplugin Qt6::QuickTest Qt6::Qml Qt6::Quick
                                       Qt6::Widgets)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
