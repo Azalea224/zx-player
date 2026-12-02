@@ -25,6 +25,28 @@ AndroidDisplay::AndroidDisplay(QObject *parent)
 {
 }
 
+QByteArray AndroidDisplay::bufferIntegration(const QString &backend, bool openGL,
+                                             const QByteArray &hardwareIntegration,
+                                             const QByteArray &clientBufferIntegration)
+{
+    const bool rhi = backend.isEmpty() || backend == "rhi"_L1;
+    if (!rhi || !openGL || !hardwareIntegration.isEmpty() || !clientBufferIntegration.isEmpty())
+        return { };
+    return "linux-dmabuf-v1"_ba;
+}
+
+QString AndroidDisplay::sceneGraphBackend(const QStringList &arguments,
+                                          const QString &qmlsceneDevice,
+                                          const QString &quickBackend)
+{
+    const auto option = "--device="_L1;
+    for (const QString &argument : arguments) {
+        if (argument.startsWith(option))
+            return argument.sliced(option.size());
+    }
+    return !qmlsceneDevice.isEmpty() ? qmlsceneDevice : quickBackend;
+}
+
 void AndroidDisplay::setScreenshotDir(const QString &dir)
 {
     if (m_screenshotDir == dir)

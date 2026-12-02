@@ -57,6 +57,29 @@ private slots:
         QCOMPARE(display.screenSize(), QSize(640, 360));
     }
 
+    void takesDmabufsWhenTheWindowDrawsWithOpenGL()
+    {
+        QCOMPARE(AndroidDisplay::bufferIntegration({ }, true, { }, { }), "linux-dmabuf-v1"_ba);
+        QCOMPARE(AndroidDisplay::bufferIntegration(u"rhi"_s, true, { }, { }), "linux-dmabuf-v1"_ba);
+        // With another API or the software backend nothing would import
+        // them: Qt's own choice.
+        QCOMPARE(AndroidDisplay::bufferIntegration({ }, false, { }, { }), QByteArray());
+        QCOMPARE(AndroidDisplay::bufferIntegration(u"software"_s, true, { }, { }), QByteArray());
+        // A choice made in the environment stays.
+        QCOMPARE(AndroidDisplay::bufferIntegration({ }, true, "wayland-egl"_ba, { }), QByteArray());
+        QCOMPARE(AndroidDisplay::bufferIntegration({ }, true, { }, "wayland-egl"_ba), QByteArray());
+    }
+
+    void readsTheSceneGraphBackendAsQtQuickWill()
+    {
+        const QStringList plain { u"zx-player"_s };
+        QCOMPARE(AndroidDisplay::sceneGraphBackend(plain, { }, { }), QString());
+        QCOMPARE(AndroidDisplay::sceneGraphBackend(plain, { }, u"software"_s), u"software"_s);
+        QCOMPARE(AndroidDisplay::sceneGraphBackend(plain, u"openvg"_s, u"software"_s), u"openvg"_s);
+        const QStringList device { u"zx-player"_s, u"--device=rhi"_s };
+        QCOMPARE(AndroidDisplay::sceneGraphBackend(device, u"openvg"_s, u"software"_s), u"rhi"_s);
+    }
+
     void appNamesBecomeFileNames()
     {
         QCOMPARE(AndroidDisplay::fileNameOf(u"Clash of Clans"_s), u"Clash-of-Clans"_s);

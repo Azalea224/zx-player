@@ -1,3 +1,4 @@
+#include "androiddisplay.h"
 #include "desktopstyle.h"
 
 #include <QApplication>
@@ -6,6 +7,8 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QtQml/QQmlExtensionPlugin>
 
 Q_IMPORT_QML_PLUGIN(ZxPlayer_CorePlugin)
@@ -22,6 +25,19 @@ int main(int argc, char *argv[])
     // one is for the others, and for runs from the build directory.
     QGuiApplication::setWindowIcon(
             QIcon(QStringLiteral(":/icons/io.github.Azalea224.ZxPlayer.svg")));
+
+    // Android's GPU buffers (dmabufs) reach the window only through Qt's
+    // linux-dmabuf integration, chosen before the compositor starts
+    // (docs/frontend.md, "GPU buffers").
+    const QString backend = AndroidDisplay::sceneGraphBackend(
+            QCoreApplication::arguments(), qEnvironmentVariable("QMLSCENE_DEVICE"),
+            qEnvironmentVariable("QT_QUICK_BACKEND"));
+    const QByteArray integration = AndroidDisplay::bufferIntegration(
+            backend, QQuickWindow::graphicsApi() == QSGRendererInterface::OpenGL,
+            qgetenv("QT_WAYLAND_HARDWARE_INTEGRATION"),
+            qgetenv("QT_WAYLAND_CLIENT_BUFFER_INTEGRATION"));
+    if (!integration.isEmpty())
+        qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", integration);
 
     QQmlApplicationEngine engine;
     // The desktop's look, set before any QML imports Qt Quick Controls.

@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QByteArray>
 #include <QObject>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 #include <QWaylandCompositor>
 #include <QWaylandOutput>
 #include <QWaylandSeat>
@@ -36,6 +38,26 @@ class AndroidDisplay : public QObject
 
 public:
     explicit AndroidDisplay(QObject *parent = nullptr);
+
+    /// Which of Qt's client buffer integrations the compositor loads, as
+    /// QT_WAYLAND_HARDWARE_INTEGRATION (docs/frontend.md, "GPU buffers"):
+    /// "linux-dmabuf-v1" when the window draws with OpenGL, which imports
+    /// Android's GPU buffers (dmabufs). `backend` is the scene graph backend
+    /// asked for (sceneGraphBackend()), empty or "rhi" for a 3D API, and
+    /// `openGL` says that API is OpenGL. Empty, Qt's own choice, for any
+    /// other backend or API, or when `hardwareIntegration` or
+    /// `clientBufferIntegration` (QT_WAYLAND_CLIENT_BUFFER_INTEGRATION) is
+    /// set already. Never the latter: the window's own Wayland client reads
+    /// it too.
+    static QByteArray bufferIntegration(const QString &backend, bool openGL,
+                                        const QByteArray &hardwareIntegration,
+                                        const QByteArray &clientBufferIntegration);
+    /// The scene graph backend asked for, which Qt Quick reads only as its
+    /// scene graph starts (qsgcontextplugin.cpp): `--device=` among
+    /// `arguments`, else `qmlsceneDevice` (QMLSCENE_DEVICE), else
+    /// `quickBackend` (QT_QUICK_BACKEND). Empty for the default.
+    static QString sceneGraphBackend(const QStringList &arguments, const QString &qmlsceneDevice,
+                                     const QString &quickBackend);
 
     QString socketName() const { return m_socketName; }
     QSize screenSize() const { return m_screenSize; }

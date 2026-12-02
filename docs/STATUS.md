@@ -236,6 +236,17 @@ verification log), and for the frontend `docs/frontend.md`.
    review, its questions answered,
    Qt Wayland Compositor chosen after `docs/compositor.md`, and the spike
    F7a (compositor.md, F7a results; integration doc §6.16, §7).
+4. **GPU buffers (dmabufs)** (frontend.md, "GPU buffers"): offered by the
+   window since 2026-12-02, at the maintainer's request, and checked
+   headless with a GPU client on this machine's Nvidia card. **Not
+   checked:** Android itself drawing with the GPU. That needs an Intel
+   or AMD machine, or waydroid-nvidia here: the third-party Waydroid
+   build with Nvidia drivers inside Android that Bazzite's Nvidia images
+   ship (github.com/Shiro836/waydroid-nvidia, AUR `waydroid-nvidia-bin`).
+   It sends every frame as a dmabuf. It lists drivers up to 615 and may
+   refuse this machine's 620 until its next release; installing it
+   replaces the `waydroid` package and Waydroid's vendor image, so it's
+   the maintainer's call. Not installed yet.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the

@@ -680,6 +680,18 @@ different `XDG_DATA_HOME`.
       `mir_shell_v1`. Buffers are `wl_shm` with `ro.hardware.gralloc=default`,
       as on the verification machine, and dmabufs with `gbm` or `cros`
       (`:1939-1947,1997-2006`).
+    * **GPU buffers without dmabufs.** With gralloc `gbm` or `cros` but no
+      `zwp_linux_dmabuf_v1` (version 3 or later) offered, the hwcomposer
+      still works, through `wl_shm` (`gralloc_handler.cpp:317-327`): every
+      frame, a worker thread reads each layer back from the GPU with EGL
+      (`glReadPixels`, `egl-tools.cpp:94-116`, the thread from
+      `hwcomposer.cpp:817`) into a memfd, which the compositor uploads
+      again. With dmabufs it binds version 3 and makes each buffer with
+      `create_immed`. A failed import ends it either way: a `failed` event
+      aborts it (`gralloc_handler.cpp:104-108`), and a compositor may
+      answer `create_immed` with a protocol error instead, as Qt's does,
+      which ends the connection. zx-player offers dmabufs since 2026-12-02
+      (frontend.md, "GPU buffers").
     * **Input.** `wl_touch` becomes Android's touchscreen: multi-touch with
       slots, up to 10 points (`MAX_TOUCHPOINTS`, `wayland-hwc.h:89`), at the
       surface position, scaled and moved by the surface's place on Android's

@@ -216,7 +216,8 @@ from it:
   vsync.
 * **`set_desync`** is unimplemented in Qt, with no effect with one layer.
   To watch where Android uses the GPU and sends several layers as
-  dmabufs, not checked here.
+  dmabufs (offered since 2026-12-02, frontend.md, "GPU buffers"), not
+  checked here.
 * **The session stops with the window,** as decided: after the compositor
   quit, Android stayed `RUNNING` and `Ready` with no display, its composer
   failing in a loop.

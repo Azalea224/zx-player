@@ -620,7 +620,8 @@ integration doc, §6.16, and compositor.md.
   asked first, and when the window's process left, the daemon stopped
   Android 0.7 s later. `tst_e2e` checks the window's display and
   Calculator's tab too, not yet run on hardware.
-* **Not checked yet:** machines where Android uses the GPU (dmabufs).
+* **Not checked yet:** Android drawing with the GPU ("GPU buffers",
+  below).
   Ctrl and the wheel, and "Restart it here", were checked after the
   cleanup (below), and the window on the desktop with keys from a real
   keyboard on 2026-12-02 (integration doc §7).
@@ -630,6 +631,47 @@ integration doc, §6.16, and compositor.md.
   Home. A tap whose press and release arrive in the same frame can be lost,
   as Calculator's `=` was in a test; a mouse click always takes longer, and
   tests should press, wait and release.
+
+### GPU buffers
+
+Where Android draws with the GPU (gralloc `gbm` or `cros` on Intel and
+AMD, or waydroid-nvidia on Nvidia), its frames come as dmabufs, GPU
+buffers shared without a copy, through `zwp_linux_dmabuf_v1`. Qt's
+compositor takes them only with its `linux-dmabuf-v1` client buffer
+integration, which imports them into the scene graph's OpenGL. Qt's
+default, `wayland-egl`, doesn't offer them, and without them the
+hwcomposer reads every layer back from the GPU each frame into shared
+memory (integration doc §6.16).
+
+* **On since 2026-12-02:** `main.cpp` sets
+  `QT_WAYLAND_HARDWARE_INTEGRATION=linux-dmabuf-v1` before the compositor
+  starts (`AndroidDisplay::bufferIntegration`) when the window draws with
+  OpenGL, Qt Quick's default. Not `QT_WAYLAND_CLIENT_BUFFER_INTEGRATION`:
+  the compositor reads it too, but so does the window's own Wayland
+  client, which a compositor plugin's name there would leave without
+  OpenGL. Nothing is set when either variable is set already, or with
+  another backend or API (`QT_QUICK_BACKEND=software`, `QMLSCENE_DEVICE`,
+  `--device=`, `QSG_RHI_BACKEND`), where nothing could import them. Qt
+  Quick reads the backend only once its scene graph starts, so
+  `AndroidDisplay::sceneGraphBackend` reads it the same way first.
+* **What clients get:** `zwp_linux_dmabuf_v1` version 4, whose default
+  feedback names the window's GPU; a client that binds version 3, as
+  Waydroid's hwcomposer does, gets the format and modifier events.
+* **Checked** headless, in `cage` with its GLES2 renderer on the RTX 3090
+  Ti, since Android here draws on the CPU: a GPU client
+  (`es2gears_wayland`, Nvidia's EGL) in the window's compositor sent
+  dmabufs in Nvidia's tiled layout, every one imported, and drew in a
+  tab at about 80 frames a second. With Qt's default it fell back to
+  EGLStreams and stalled after two frames; with
+  `QT_QUICK_BACKEND=software` the window offers no dmabufs, as before.
+* **Not checked:** Android itself drawing with the GPU, which needs an
+  Intel or AMD machine, or waydroid-nvidia here (STATUS, Next).
+* **Limits** of Qt 6.12's integration: it binds every buffer as a
+  `GL_TEXTURE_2D`, while Nvidia's EGL takes `LINEAR` buffers only as
+  external textures, so a `LINEAR` dmabuf wouldn't draw on Nvidia
+  (waydroid-nvidia's hwcomposer avoids `LINEAR` when the compositor
+  offers Nvidia's modifiers). A failed import ends Waydroid's hwcomposer
+  (integration doc §6.16).
 
 ### The window after the review (2026-12-01)
 
