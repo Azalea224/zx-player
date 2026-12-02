@@ -279,6 +279,14 @@ verification log), and for the frontend `docs/frontend.md`.
    Android was refused while TCP ran at 25 MB/s (integration doc §6.18).
    **Not checked:** the block coming back after a reboot, and a Play
    download with it.
+6. **Release 0.1.0** (docs/packaging.md): asked for on 2026-12-02, a
+   GitHub Actions workflow that builds an AppImage, a .deb, an .rpm and an
+   Arch package (with its PKGBUILD) and publishes them as a release when a
+   version tag is pushed, and the version set to 0.1.0 everywhere. The
+   Arch package was built and checked on this machine with makepkg; the
+   .deb, .rpm and AppImage are built only by the workflow, which hasn't
+   run yet. The tag `0.1.0` is local: pushing it (the maintainer's call)
+   publishes the release.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -376,6 +384,11 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   `Cargo.toml` and the README. It fits Qt Wayland Compositor, which the
   frontend links under GPL-3.0's terms (compositor.md, A, License), and
   Waydroid, which is GPL-3.0-or-later.
+- 2026-12-02: releases are built by GitHub Actions from one source
+  tarball, as an AppImage (Qt 6.8.3 bundled), a .deb (Debian 13), an .rpm
+  (Fedora's latest) and an Arch `.pkg.tar.gz` with its PKGBUILD, as the
+  maintainer asked; tags are the bare version (`0.1.0`), and
+  `packaging/version.sh` holds every place that names it to the daemon's.
 - 2026-12-02: slow Play Store downloads come from Play's own QUIC client
   inside Waydroid (integration doc §7), so the maintainer asked for a
   setting that blocks QUIC for Android: a root-owned drop-in for Waydroid's
@@ -485,6 +498,14 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 
 ## Known limits
 
+- **A second zx-playerd takes the bus name over:** zbus requests it with
+  `AllowReplacement` and `ReplaceExisting` by default, so a daemon started
+  by hand (e.g. `./target/debug/zx-playerd`) replaces a running one, and
+  once the newcomer exits, systemd stops the installed unit too, as it is
+  `Type=dbus` and its name is gone. The next call starts it again through
+  D-Bus activation. Seen on 2026-12-02 while testing the AppImage's
+  `AppRun`, which now starts its own daemon only where none runs or can be
+  started (docs/packaging.md).
 - **RemoveApp** (§6.15) needs the user's answer in Android's dialog. With an
   app window open, it shows inside that window, wherever it is (maybe out of
   the user's sight). With none open, it shows over the app's App info page,

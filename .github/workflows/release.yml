@@ -1,0 +1,186 @@
+# zx-player's packages: an AppImage, a .deb, an .rpm and an Arch package,
+# built from one source tarball, and published as a GitHub release when a
+# version tag is pushed (docs/packaging.md). Run it by hand (Actions,
+# Release, Run workflow) to build the packages without releasing them.
+name: Release
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Version and source
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version everywhere
+        id: version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: sh packaging/version.sh ${TAG:+"$TAG"} >> "$GITHUB_OUTPUT"
+      - name: Source tarball
+        run: |
+          v=${{ steps.version.outputs.version }}
+          git archive --format=tar.gz --prefix="zx-player-$v/" -o "zx-player-$v.tar.gz" HEAD
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source
+          path: zx-player-*.tar.gz
+          if-no-files-found: error
+
+  arch:
+    name: Arch package
+    needs: source
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Build tools and Qt
+        run: >-
+          pacman -Syu --noconfirm --needed base-devel git cargo cmake ninja
+          qt6-base qt6-declarative qt6-wayland
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: source
+      - name: Build
+        run: sh packaging/arch/build.sh "zx-player-${{ needs.source.outputs.version }}.tar.gz" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arch
+          path: dist/*
+          if-no-files-found: error
+
+  deb:
+    name: Debian package
+    needs: source
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - name: Build tools and Qt
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential \
+            cmake ninja-build rustup dpkg-dev file python3 qmake6 \
+            qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qt6-wayland-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-dialogs qml6-module-qtquick-templates \
+            qml6-module-qtquick-window qml6-module-qtqml-workerscript \
+            qml6-module-qtwayland-compositor qml6-module-qt-labs-folderlistmodel
+          # The daemon's crates need a newer Rust than trixie's.
+          rustup default stable
+      - uses: actions/checkout@v7
+      - name: Build
+        run: sh packaging/deb/build.sh "${{ needs.source.outputs.version }}" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: Fedora package
+    needs: source
+    runs-on: ubuntu-24.04
+    container: fedora:latest
+    steps:
+      - name: Build tools
+        run: dnf -y install rpm-build git-core 'dnf-command(builddep)'
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: source
+      - name: Build requirements
+        run: dnf -y builddep packaging/rpm/zx-player.spec
+      - name: Build
+        run: sh packaging/rpm/build.sh "zx-player-${{ needs.source.outputs.version }}.tar.gz" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  appimage:
+    name: AppImage
+    needs: source
+    # The oldest glibc the AppImage runs with is this runner's (2.35).
+    runs-on: ubuntu-22.04
+    env:
+      QT_VERSION: 6.8.3
+      LINUXDEPLOY: 1-alpha-20251107-1
+      LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+      LINUXDEPLOY_QT: 1-alpha-20250213-1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build tools and the libraries Qt's plugins load
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libgl-dev libegl-dev libvulkan-dev libwayland-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3
+      - name: Qt ${{ env.QT_VERSION }} with Qt Wayland Compositor
+        run: |
+          pipx install aqtinstall==3.3.0
+          aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtwaylandcompositor \
+            --outputdir "$RUNNER_TEMP/qt"
+          echo "QT_ROOT_DIR=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+      - name: linuxdeploy and its Qt plugin
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP/bin"
+          curl -fsSLo linuxdeploy \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY/linuxdeploy-x86_64.AppImage"
+          echo "$LINUXDEPLOY_SHA256  linuxdeploy" | sha256sum -c -
+          curl -fsSLo linuxdeploy-plugin-qt \
+            "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/$LINUXDEPLOY_QT/linuxdeploy-plugin-qt-x86_64.AppImage"
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: sh packaging/appimage/build.sh "${{ needs.source.outputs.version }}" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [source, arch, deb, rpm, appimage]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## " v "( |$)" { on = 1; next } on && /^## / { exit } on' \
+            CHANGELOG.md > notes.md
+          test -s notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.source.outputs.version }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --title "zx-player $VERSION" --notes-file notes.md --verify-tag

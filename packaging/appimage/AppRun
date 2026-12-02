@@ -1,0 +1,39 @@
+#!/bin/sh
+# zx-player's AppImage starts here (docs/packaging.md): the window, with the
+# daemon it talks to.
+#
+#   zx-player-*.AppImage            the window
+#   zx-player-*.AppImage zxctl …    the daemon's command line
+#
+# The packages register the daemon for D-Bus activation; an AppImage can't,
+# so it runs the bundled one while the window is open, unless a daemon
+# already serves the session bus or an installed one can be started there.
+# A second daemon would take the name over (zbus allows that), and the
+# installed one's unit stops once its name is gone.
+here=$(dirname "$(readlink -f "$0")")
+name=io.github.Azalea224.ZxPlayer
+
+if [ "${1-}" = zxctl ]; then
+    shift
+    exec "$here/usr/bin/zxctl" "$@"
+fi
+
+# Whether the session bus has a zx-playerd, or can start one.
+daemon_on_bus() {
+    dbus="busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
+    $dbus NameHasOwner s "$name" 2>/dev/null | grep -q true ||
+        $dbus ListActivatableNames 2>/dev/null | grep -q "\"$name\""
+}
+
+daemon=
+if ! daemon_on_bus; then
+    "$here/usr/bin/zx-playerd" &
+    daemon=$!
+fi
+"$here/usr/bin/zx-player" "$@"
+status=$?
+if [ -n "$daemon" ]; then
+    kill "$daemon" 2>/dev/null
+    wait "$daemon" 2>/dev/null
+fi
+exit "$status"

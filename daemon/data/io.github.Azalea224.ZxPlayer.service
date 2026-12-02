@@ -1,5 +1,6 @@
 # D-Bus activation file (session bus). Installed by ./install.fish into
-# $XDG_DATA_HOME/dbus-1/services/. Activation is delegated to the systemd unit.
+# $XDG_DATA_HOME/dbus-1/services/, or by zx-player's packages into
+# /usr/share/dbus-1/services/. Activation is delegated to the systemd unit.
 [D-BUS Service]
 Name=io.github.Azalea224.ZxPlayer
 Exec=/bin/false
