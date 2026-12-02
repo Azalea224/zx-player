@@ -274,8 +274,11 @@ verification log), and for the frontend `docs/frontend.md`.
    `GetNetwork`, `SetQuicBlocked` and `zxctl network` in api.md;
    integration doc §6.18). Checked with tests, `systemd-analyze verify`
    and a read-only `GetNetwork` on this machine, and installed the same
-   day (below). **Not checked:** the switch for real (it asks for the
-   password and writes a drop-in to `/etc`).
+   day (below). The maintainer turned it on in the installed window: the
+   password dialog came up, the change took 4 s, and QUIC from inside
+   Android was refused while TCP ran at 25 MB/s (integration doc §6.18).
+   **Not checked:** the block coming back after a reboot, and a Play
+   download with it.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the

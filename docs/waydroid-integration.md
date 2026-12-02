@@ -833,8 +833,18 @@ different `XDG_DATA_HOME`.
     * **Checked** (2026-12-02): the drop-in's syntax with `systemd-analyze
       verify`, the script end to end against stand-ins for pkexec, nft and
       systemctl (unit tests), and `GetNetwork` against this machine, which
-      has everything it needs. **Not checked yet:** a real `pkexec` run,
-      which writes to `/etc` and adds the table, and Play's downloads with it.
+      has everything it needs. Then for real, installed: the maintainer
+      turned the switch on in the window; the password dialog came from
+      the desktop's polkit agent, and the change took 4 s. The drop-in
+      landed beside waydroid-nvidia's, and systemd split its
+      `ExecStartPost` into two arguments, nft and the whole rule set, with
+      failures ignored (the unit's `ExecStartPost` property on the bus).
+      With Android started afterwards, a QUIC download from inside Android
+      never got through its handshake (our client, which had connected in
+      20 ms and downloaded at 33 MB/s before), while QUIC from the desktop
+      ran at 18.9 MB/s and TCP from inside Android at 25 MB/s. **Not
+      checked yet:** the drop-in adding the table when the container
+      service starts (after a reboot), and a Play download with the block.
 
 ---
 

@@ -920,8 +920,9 @@ QUIC inside Waydroid (integration doc §7, "Play Store downloads over QUIC").
   switch, asking then waiting, a dismissed dialog, a failure, where it
   can't); the dev daemon on a private bus reported this machine able to
   block QUIC, and the section rendered offscreen in the desktop's style in
-  all five states. **Not checked yet:** the switch for real, which asks for
-  the password and writes to `/etc`.
+  all five states. On the desktop, installed: the maintainer turned the
+  switch on, the password dialog came up, and QUIC from inside Android was
+  refused while TCP ran at 25 MB/s (integration doc §6.18).
 
 ## Resolved questions
 
