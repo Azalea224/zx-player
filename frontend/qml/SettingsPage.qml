@@ -1,8 +1,10 @@
 import QtQuick
+import QtQuick.Layouts
 import ZxPlayer.Core
 
 // The Settings tab (docs/frontend.md, F9): Android's images, through an
-// ImagesModel. It asks the update servers once it first shows.
+// ImagesModel, which asks the update servers once the tab first shows; and
+// Android's network, through a NetworkModel.
 ImagesSettings {
     id: settings
 
@@ -41,11 +43,35 @@ ImagesSettings {
         if (visible && loaded && initialized && !checked && !checking)
             images.check();
 
+        if (visible)
+            network.refresh();
+
     }
     onLoadedChanged: {
         if (visible && loaded && initialized && !checked && !checking)
             images.check();
 
+    }
+    sections: [
+        NetworkSettings {
+            Layout.fillWidth: true
+            available: network.available
+            loaded: network.loaded
+            supported: network.supported
+            reason: network.reason
+            quicBlocked: network.quicBlocked
+            busy: network.busy
+            error: network.error
+            onQuicBlockRequested: (blocked) => {
+                network.setQuicBlocked(blocked);
+            }
+        }
+    ]
+
+    NetworkModel {
+        id: network
+
+        client: DaemonClient
     }
 
     ImagesModel {

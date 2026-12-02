@@ -268,9 +268,14 @@ verification log), and for the frontend `docs/frontend.md`.
    downloads over QUIC"): Play's own QUIC client lets each connection
    take in only 64 KiB every half second to a second. Waydroid's network
    and the servers are fine, and with UDP port 443 blocked for Android,
-   Play falls back to TCP and downloads at 5.6 to 8 MB/s. **Next:**
-   whether zx-player should offer that block (it needs root): the
-   maintainer's call.
+   Play falls back to TCP and downloads at 5.6 to 8 MB/s. The maintainer
+   asked for that block as a setting the same day, and it is built:
+   Settings, Network, "Download apps over TCP" (frontend.md, F9;
+   `GetNetwork`, `SetQuicBlocked` and `zxctl network` in api.md;
+   integration doc §6.18). Checked with tests, `systemd-analyze verify`
+   and a read-only `GetNetwork` on this machine. **Not checked:** the
+   switch for real (it asks for the password and writes a drop-in to
+   `/etc`), and it isn't installed yet.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -364,6 +369,11 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   `Cargo.toml` and the README. It fits Qt Wayland Compositor, which the
   frontend links under GPL-3.0's terms (compositor.md, A, License), and
   Waydroid, which is GPL-3.0-or-later.
+- 2026-12-02: slow Play Store downloads come from Play's own QUIC client
+  inside Waydroid (integration doc §7), so the maintainer asked for a
+  setting that blocks QUIC for Android: a root-owned drop-in for Waydroid's
+  container service with an nftables table of ours, written through
+  `pkexec` from the Settings tab (integration doc §6.18).
 
 ## How changes are checked off hardware
 

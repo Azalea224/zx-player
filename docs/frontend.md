@@ -296,7 +296,9 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   import directories (`tst_desktopstyle`).
 * **Android's images** (F9): `ImagesModel` against `MockDaemon`
   (`tst_imagesmodel`), and the Settings page fed by plain values
-  (`tst_imagessettings`).
+  (`tst_imagessettings`). Android's network the same way:
+  `NetworkModel` (`tst_networkmodel`) and its section
+  (`tst_networksettings`).
 * **Android's windows** as the tabs' model (F7), with stand-in toplevels
   (`tst_androidwindows`), and Android's screen, file names and
   screenshots (`tst_androiddisplay`).
@@ -866,6 +868,34 @@ drive it by hand.
   `imagesProgress` and `imagesFinished`; after a change, it reads the
   images and the offer again.
 
+### Network: downloads over TCP
+
+Asked for on 2026-12-02, after Play Store downloads were found to crawl over
+QUIC inside Waydroid (integration doc §7, "Play Store downloads over QUIC").
+
+* **The section** (`NetworkSettings.qml`, a view of plain values, below
+  Android's sections through `ImagesSettings`' `sections`; `SettingsPage.qml`
+  binds it to a `NetworkModel`): "Network", with **Download apps over TCP**
+  and a switch. Its note says why (Play Store downloads crawl over QUIC
+  inside Waydroid), what it does (blocks QUIC for Android only, so its apps
+  download over TCP), and that changing it asks for the password. While the
+  dialog is open, the switch shows what was asked, disabled, with "Waiting
+  for your password…"; a dismissed dialog leaves it as it was, without a
+  word, and a failure shows why. Where QUIC can't be blocked, the switch is
+  disabled and the daemon's reason shown ("Not available on this system:
+  it needs nftables (nft)."). Without capability `network`, the section
+  isn't there.
+* **`NetworkModel`** (`src/networkmodel.h`): `GetNetwork` when the daemon
+  has `network` and each time the tab shows, and `SetQuicBlocked`, with a
+  6 min timeout for the password dialog; `busy` from its call or from
+  another client's (`GetNetwork`'s `busy`).
+* **The daemon**: `GetNetwork` and `SetQuicBlocked` (api.md,
+  `daemon/src/waydroid/network.rs`): a drop-in for Waydroid's container
+  service, written through `pkexec`, adds an nftables table that rejects
+  UDP port 443 from Waydroid's bridge, now and at every start (integration
+  doc §6.18). `zxctl network`, `network block` and `network unblock` drive
+  it by hand.
+
 ### Checks
 
 * **Unit and QML tests:** `tst_imagesmodel` against `MockDaemon` (the
@@ -884,6 +914,14 @@ drive it by hand.
 * **Not checked yet:** a system image change, which downloads and replaces
   the installed images, and the password dialog for other update
   servers.
+* **Network** (2026-12-02): `tst_networkmodel` (the options, a daemon
+  without them, why it can't, blocking and unblocking, a dismissed dialog,
+  a failure, a change from elsewhere) and `tst_networksettings` (the
+  switch, asking then waiting, a dismissed dialog, a failure, where it
+  can't); the dev daemon on a private bus reported this machine able to
+  block QUIC, and the section rendered offscreen in the desktop's style in
+  all five states. **Not checked yet:** the switch for real, which asks for
+  the password and writes to `/etc`.
 
 ## Resolved questions
 

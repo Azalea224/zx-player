@@ -71,6 +71,11 @@ public:
     void emitImagesProgress(const QString &step, const QString &message, qulonglong done,
                             qulonglong total);
     void emitImagesFinished(const QString &result, const QString &message);
+    /// What GetNetwork answers (docs/api.md). SetQuicBlocked changes its
+    /// `quic_blocked` unless scripted to fail.
+    void setNetwork(const QVariantMap &network) { m_network = network; }
+    /// The values SetQuicBlocked was called with, in order.
+    QList<bool> quicChanges() const { return m_quicChanges; }
 
     QString backend() const;
     QString state() const;
@@ -93,6 +98,8 @@ public slots:
     QVariantMap CheckImages();
     void ChangeImages(const QVariantMap &options);
     void CancelImages();
+    QVariantMap GetNetwork();
+    void SetQuicBlocked(bool blocked);
 
 signals:
     void AppsChanged();
@@ -118,4 +125,6 @@ private:
     QVariantMap m_images;
     QVariantMap m_offer;
     QList<QVariantMap> m_imageChanges;
+    QVariantMap m_network;
+    QList<bool> m_quicChanges;
 };

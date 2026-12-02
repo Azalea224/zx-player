@@ -184,6 +184,20 @@ void MockDaemon::CancelImages()
     answer(u"CancelImages"_s);
 }
 
+QVariantMap MockDaemon::GetNetwork()
+{
+    answer(u"GetNetwork"_s, { m_network });
+    return m_network;
+}
+
+void MockDaemon::SetQuicBlocked(bool blocked)
+{
+    m_quicChanges << blocked;
+    if (m_replies.value(u"SetQuicBlocked"_s).error.isEmpty())
+        m_network[u"quic_blocked"_s] = blocked;
+    answer(u"SetQuicBlocked"_s);
+}
+
 void MockDaemon::emitImagesProgress(const QString &step, const QString &message, qulonglong done,
                                     qulonglong total)
 {

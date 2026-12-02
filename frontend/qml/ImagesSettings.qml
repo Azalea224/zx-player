@@ -43,6 +43,8 @@ Pane {
     // why: shown until the next one.
     property string result: ""
     property string resultMessage: ""
+    // Sections of the Settings tab below Android's (SettingsPage's).
+    property alias sections: moreSections.data
     // What is picked here. Empty, -1 or false keeps what is installed.
     property string pickedType: ""
     property string pickedDriver: ""
@@ -643,6 +645,13 @@ Pane {
 
                     }
 
+                }
+
+                ColumnLayout {
+                    id: moreSections
+
+                    Layout.fillWidth: true
+                    spacing: 8
                 }
 
                 Item {
