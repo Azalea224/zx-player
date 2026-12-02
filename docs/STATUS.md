@@ -409,7 +409,16 @@ verification log), and for the frontend `docs/frontend.md`.
    ARM game; install and uninstall in this pass (`tst_e2e`'s steps 3
    to 5 need a person at Android's dialog); anything on the visible
    desktop, the new look included.
-10. **Stores to add, for 0.2.0** (asked for on 2026-12-03; a plan,
+14. **0.2.0, tagged 2026-12-03** (asked for: tag and push once every
+   check passes). Before the tag, from a clean export: the daemon's 144
+   tests, clippy and fmt; the frontend's 17 ctest suites, qmllint and
+   the formatters, also built without the QML cache as the packages
+   are; `packaging/arch/build.sh` making the package, whose window
+   started offscreen; and item 13's pass against Android four more
+   times on the installed build. Released with item 13's "still not
+   checked" list as it stands, the ARM layer above all (the changelog
+   says so).
+10. **Stores to add, for 0.3.0** (asked for on 2026-12-03; a plan,
    nothing built): other app stores and APK sources as optional
    one-click installs, since Play alone doesn't cover everything.
    * **In the window:** an "Add stores" tile that is always on Home

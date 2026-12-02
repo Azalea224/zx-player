@@ -3,6 +3,37 @@
 Each version's section is its GitHub release's notes
 (`.github/workflows/release.yml`, docs/packaging.md).
 
+## 0.2.0 (2026-12-03)
+
+* **A look of its own.** The window no longer looks like plain Qt: dark
+  Catppuccin Mocha surfaces in layers, one green accent, rounded cards and
+  pill tabs, in Rubik where it is installed (`ttf-rubik-vf`).
+  `QT_QUICK_CONTROLS_STYLE=org.kde.desktop` brings the desktop's controls
+  back.
+* **ARM apps, from Settings:** most Android games are built only for ARM.
+  Settings can now download and install a translation layer
+  (libndk_translation, or libhoudini), which also makes app stores list
+  those apps as compatible. The layers are proprietary and are downloaded
+  on request, checked against a checksum. New, and not yet proven with a
+  game on hardware.
+* **Control presets** in the controls editor: ready-made layouts to start
+  from (pan with WASD, a stick with action buttons, twin-stick, a tap row,
+  swipes on the arrow keys), and starting layouts for thirteen well-known
+  games. They are starting points to adjust, not the games' own button
+  places.
+* **Updates:** Settings says when a newer zx-player is out and how to get
+  it, and the top bar says when Qt was upgraded under a package built for
+  another Qt.
+* **Packages:** Arch only for now, as `zx-player`, `zx-player-git` and
+  `zx-player-bin`; the release is rebuilt when Arch's Qt changes.
+* **Fixed:**
+  * opening a second app ended Android's display with waydroid-nvidia;
+  * the window crashed as it closed;
+  * an app clicked while Android was off, or right after its boot,
+    sometimes got no window;
+  * a click on an app in the moment after Stop waited for nothing;
+  * the Google app's overlay window got a tab of its own.
+
 ## 0.1.0 (2026-12-02)
 
 The first release: an Android app manager for Linux, built on Waydroid.
