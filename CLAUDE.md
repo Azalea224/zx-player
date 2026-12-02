@@ -19,8 +19,9 @@ abstraction so Redroid can be added later.
 - `docs/api.md`: our D-Bus API (the contract between daemon and frontend).
 - `docs/frontend.md`: the frontend's design, with its build and test
   commands.
-- `packaging/` and `.github/workflows/release.yml`: the Arch package and
-  the release it's published in (`docs/packaging.md`). Arch only until the
+- `packaging/` and `.github/workflows/`: the Arch packages (`zx-player`,
+  `-git`, `-bin`), the release they're published in (`release.yml`) and its
+  rebuild when Arch's Qt changes (`rebuild.yml`), see `docs/packaging.md`. Arch only until the
   project is more mature (decided 2026-12-03), so the frontend may use Qt's
   private API. A version tag that is pushed publishes a release.
 - `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
@@ -74,6 +75,7 @@ cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --che
 ./target/debug/zxctl status                 # also: start [--timeout <s>] | stop | apps [--json] [--cached]
                                             #       | launch <pkg> | install <apk> | remove <pkg>
                                             #       | watch (property changes + AppsChanged)
+                                            #       | update (is a newer zx-player out?)
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
 journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log
 

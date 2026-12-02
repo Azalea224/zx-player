@@ -901,6 +901,33 @@ QUIC inside Waydroid (integration doc §7, "Play Store downloads over QUIC").
   doc §6.18). `zxctl network`, `network block` and `network unblock` drive
   it by hand.
 
+### zx-player's own updates, and another Qt (2026-12-03)
+
+Asked for on 2026-12-03, with the Arch packages (docs/packaging.md).
+
+* **Updates:** the Settings tab's last section, "zx-player"
+  (`UpdateSettings.qml`, bound to an `UpdateModel`), where the daemon has
+  the capability `update`. Opening Settings asks once per run of the
+  window (`CheckUpdate`, docs/api.md; again after a failure), and "Check
+  for updates" asks again. It shows the installed version and one line:
+  the newest version is installed, or a newer one is out and how to get
+  it, which depends on how this zx-player was installed (a pacman
+  package: its name and an AUR helper; an AppImage: its release page;
+  otherwise the source tree and `./install.fish`), with a "Release
+  notes" button that opens the release's page in the browser. Nothing
+  is downloaded or installed: an updater is for AppImages, later. The
+  window doesn't ask on its own at start.
+* **Another Qt:** the window's viewporter uses Qt's private API
+  (`src/viewporter.h`), so with a Qt other than the one it was built with
+  (`AndroidDisplay.qtMismatch`, the two version strings compared) it
+  isn't created, Qt's own stays, and the top bar shows a "Qt version
+  mismatch" pill beside the GPU's, whose tooltip says to rebuild.
+* **Checked** with unit and view tests against the mock daemon, and the
+  daemon's `CheckUpdate` against GitHub (`zxctl update`). Not seen in the
+  window against the real daemon, and the mismatch path can't run
+  without another Qt.
+
+
 ### Checks
 
 * **Unit and QML tests:** `tst_imagesmodel` against `MockDaemon` (the

@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-03 (Arch only, a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-03 (Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
@@ -314,6 +314,24 @@ verification log), and for the frontend `docs/frontend.md`.
    got the logs. Left for later: GPU buffers with Qt older than 6.12 (the
    .deb's 6.8, the .rpm's 6.11), e.g. falling back to Qt's
    `linux-dmabuf-unstable-v1`, which needs a check on hardware first.
+8. **Packages for the AUR, updates, and Qt updates** (asked for on
+   2026-12-03; docs/packaging.md, frontend.md "zx-player's own updates,
+   and another Qt", api.md `CheckUpdate`): three PKGBUILDs
+   (`zx-player`, `zx-player-git`, `zx-player-bin`), a pacman hook that
+   asks for a rebuild after a Qt upgrade, the window's own check for
+   another Qt (Qt's viewporter then, and a pill in the top bar), a daily
+   workflow that rebuilds the release's package for Arch's Qt
+   (`rebuild.yml`), and Settings' zx-player section, which asks GitHub
+   for the newest release. **Not done, on purpose:** publishing to the
+   AUR (later, the maintainer's account), an updater (for AppImages,
+   once there is a way to build them with Qt's private API), and an
+   exact Qt dependency in `zx-player-bin` (it would block system
+   upgrades until the rebuild reached the AUR; packaging.md).
+   **Not checked:** either workflow on GitHub (nothing was pushed),
+   `zx-player-git`'s build (it clones `main` from GitHub, which doesn't
+   have these commits yet), the hook in a real pacman transaction, and
+   the update section in the window against the real daemon. Not
+   installed.
 7. **From the maintainer's use, 2026-12-03** (integration doc §7, "A
    second app, and a resize, with waydroid-nvidia's hwcomposer"):
    * **A second app over an open one ended Android's display**, with
@@ -459,6 +477,13 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   maintainer's decision: the AppImage, .deb and .rpm are dropped
   (`c867fcf`), no other system is a target, and the frontend may use
   Qt's private API (first for the viewporter, `bc69802`).
+- 2026-12-03: three Arch packages, as other projects have them
+  (`zx-player` from the tagged release, `-git`, `-bin`), ready for the
+  AUR but not published: the project is too immature yet (the
+  maintainer). The repository is public since that day, by the
+  maintainer's hand. Settings checks for a newer release; how updates
+  are offered on Arch is still open (for now: the AUR helper), and an
+  updater is meant for other systems' builds later.
 - 2026-12-03: nothing is reported to waydroid-nvidia, whose developer
   seems away: zx-player is made to work with it as it is, as far as the
   window can, and if it stays unmaintained, forking it to patch it is an
