@@ -26,8 +26,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setWindowIcon(
             QIcon(QStringLiteral(":/icons/io.github.Azalea224.ZxPlayer.svg")));
     // The icon-only buttons need an icon theme with the desktop's symbolic
-    // icons, which Qt learns from the platform theme. The AppImage's own Qt
-    // can't load the desktop's, so look for an installed theme then.
+    // icons, which Qt learns from the platform theme. Without one, look
+    // for an installed theme.
     const QString power = QStringLiteral("system-shutdown-symbolic");
     if (!QIcon::hasThemeIcon(power)) {
         const QString theme = desktopstyle::iconTheme(power, desktopstyle::iconThemeCandidates(),

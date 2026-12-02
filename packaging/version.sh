@@ -21,8 +21,6 @@ awk -v v="$v" '$0 == "name = \"zx-player-daemon\"" { getline; ok = ($0 == "versi
     fail "daemon/Cargo.lock isn't at $v (cargo update -p zx-player-daemon)"
 grep -q "^pkgver=$v\$" "$top/packaging/arch/PKGBUILD" ||
     fail "packaging/arch/PKGBUILD's pkgver isn't $v"
-grep -q "^Version: *$v\$" "$top/packaging/rpm/zx-player.spec" ||
-    fail "packaging/rpm/zx-player.spec's Version isn't $v"
 grep -Eq "^## $v( |\$)" "$top/CHANGELOG.md" ||
     fail "CHANGELOG.md has no section for $v"
 if [ $# -gt 0 ] && [ "${1#v}" != "$v" ]; then

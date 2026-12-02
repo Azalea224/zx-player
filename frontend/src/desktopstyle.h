@@ -21,9 +21,9 @@ QString quickStyle(const QString &environmentStyle, const QString &resolvedStyle
 /// first, as installed on this machine on 2026-12-02 (docs/packaging.md).
 QStringList iconThemeCandidates();
 
-/// The icon theme to switch to when the current one lacks `icon`, as in the
-/// AppImage, whose own Qt can't load the desktop's platform theme and so
-/// never learns its icon theme: the first of `candidates` installed under one
+/// The icon theme to switch to when the current one lacks `icon`, as where
+/// Qt can't load the desktop's platform theme and so never learns its icon
+/// theme: the first of `candidates` installed under one
 /// of `searchPaths` (`<path>/<theme>/index.theme`) with `icon`'s SVG or PNG
 /// somewhere in it, or "" when none has it.
 QString iconTheme(const QString &icon, const QStringList &candidates,

@@ -19,9 +19,10 @@ abstraction so Redroid can be added later.
 - `docs/api.md`: our D-Bus API (the contract between daemon and frontend).
 - `docs/frontend.md`: the frontend's design, with its build and test
   commands.
-- `packaging/` and `.github/workflows/release.yml`: the AppImage, .deb,
-  .rpm and Arch packages, and the release they're published in
-  (`docs/packaging.md`). A version tag that is pushed publishes a release.
+- `packaging/` and `.github/workflows/release.yml`: the Arch package and
+  the release it's published in (`docs/packaging.md`). Arch only until the
+  project is more mature (decided 2026-12-03), so the frontend may use Qt's
+  private API. A version tag that is pushed publishes a release.
 - `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
   gitignored**. Read them before designing anything that touches Waydroid.
   Don't guess its interfaces.

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds zx-player for a package and installs it into a staging directory,
-# the same way for every package format (docs/packaging.md).
+# Builds zx-player for a package and installs it into a staging directory
+# (docs/packaging.md).
 #
 #   packaging/build.sh build [PREFIX]            the daemon (cargo) and the
 #                                                window (CMake), release
@@ -10,8 +10,8 @@
 # the full path under PREFIX, so build and install with the same PREFIX. The
 # build goes into $ZX_BUILD_DIR (build/package in the tree by default), and
 # $CMAKE_BUILD_TYPE (Release by default) lets a distribution use only its
-# own compiler flags. The window's QML isn't compiled ahead of time, which
-# would tie it to the exact Qt it was built with (frontend/CMakeLists.txt).
+# own compiler flags. The window's QML isn't compiled ahead of time: Qt
+# compiles it when the window first starts (frontend/CMakeLists.txt).
 set -eu
 
 top=$(cd "$(dirname "$0")/.." && pwd)

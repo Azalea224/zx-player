@@ -4,23 +4,16 @@ BlueStacks-style Android manager for Linux, built on Waydroid.
 
 ## Install
 
-zx-player needs [Waydroid](https://waydro.id) set up first. Then take the
-package for your system from the
-[releases](https://github.com/Azalea224/zx-player/releases):
+zx-player needs [Waydroid](https://waydro.id) set up first (on Arch, from
+the AUR). For now it is packaged for Arch Linux only: take
+`zx-player-*-x86_64.pkg.tar.gz` (or its `PKGBUILD`) from the
+[releases](https://github.com/Azalea224/zx-player/releases) and install it
+with `sudo pacman -U zx-player-*.pkg.tar.gz`. Rebuild it from the
+`PKGBUILD` after a Qt update: the window uses Qt's private API.
 
-| System | Package | Install |
-|---|---|---|
-| Arch Linux | `zx-player-*-x86_64.pkg.tar.gz` (or its `PKGBUILD`) | `sudo pacman -U zx-player-*.pkg.tar.gz` |
-| Debian 13 (Ubuntu 25.04 or newer should work too) | `zx-player_*_amd64.deb` | `sudo apt install ./zx-player_*_amd64.deb` |
-| Fedora | `zx-player-*.x86_64.rpm` | `sudo dnf install ./zx-player-*.rpm` |
-| Anything else | `zx-player-*-x86_64.AppImage` | `chmod +x` it and run it |
-
-On Arch, Waydroid comes from the AUR; on Debian and Ubuntu, from
-[Waydroid's repository](https://docs.waydro.id/usage/install-on-desktops).
-The packages start zx-player's service on demand; the AppImage runs it
-while its window is open. From the source tree, `./install.fish` installs
-both for your user instead. How the packages are made:
-[docs/packaging.md](docs/packaging.md).
+The package starts zx-player's service on demand. From the source tree,
+`./install.fish` installs both for your user instead. How the package is
+made: [docs/packaging.md](docs/packaging.md).
 
 ## License
 
