@@ -103,7 +103,7 @@ private slots:
         }
         // A starting layout says that it is one.
         for (const ControlPreset &preset : all) {
-            if (!preset.packages.isEmpty() && preset.id != u"clash-of-clans"_s)
+            if (!preset.packages.isEmpty())
                 QVERIFY2(preset.description.startsWith(u"A starting layout to adjust"_s),
                          preset.id.toUtf8());
         }
@@ -132,13 +132,12 @@ private slots:
         ControlPreset clash;
         QVERIFY(presets.find(u"clash-of-clans"_s, &clash));
         QCOMPARE(clash.packages, QStringList { u"com.supercell.clashofclans"_s });
-        QCOMPARE(clash.controls.size(), 3);
-        QCOMPARE(clash.controls.at(0).type, Control::Type::Tap);
-        QCOMPARE(clash.controls.at(0).keys, QList<int> { Qt::Key_Q });
-        QCOMPARE(clash.controls.at(2).type, Control::Type::DPad);
-        QCOMPARE(clash.controls.at(2).keys,
-                 (QList<int> { Qt::Key_W, Qt::Key_A, Qt::Key_S, Qt::Key_D }));
-        QCOMPARE(clash.controls.at(2).at, QPointF(0.49, 0.389));
+        // The template's layout: the keys move the view, so each drags
+        // the finger the other way.
+        QCOMPARE(clash.controls.size(), 1);
+        QCOMPARE(clash.controls.at(0).type, Control::Type::DPad);
+        QCOMPARE(clash.controls.at(0).keys,
+                 (QList<int> { Qt::Key_S, Qt::Key_D, Qt::Key_W, Qt::Key_A }));
         QVERIFY(clash.mouseAsFinger);
 
         // A starting layout is its template's.

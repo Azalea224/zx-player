@@ -123,9 +123,8 @@ TestCase {
         verify(entry(toolbar, "clash-of-clans"));
         mouseClick(findChild(toolbar, "presets"));
         press(toolbar, "loadOffered");
-        compare(toolbar.model.count, 3);
+        compare(toolbar.model.count, 1);
         verify(toolbar.model.hasKey(Qt.Key_W));
-        verify(toolbar.model.hasKey(Qt.Key_E));
         // With controls, no offer.
         verify(!visibleChild(toolbar, "loadOffered"));
     }

@@ -915,16 +915,15 @@ QUIC inside Waydroid (integration doc §7, "Play Store downloads over QUIC").
   app; one with them is offered for those apps only.
 * **Which:** five templates (`pan-wasd`, where W, A, S and D move the
   view, so each drags the finger the other way; `stick-buttons`,
-  `twin-stick`, `tap-grid`, `swipe-arrows`); Clash of Clans, the
-  maintainer's own layout from playing (W, A, S and D on a D-pad in the
-  middle that drags the map, Q and E as taps near the left and right
-  edges); and twelve starting layouts that take a template for a
-  well-known package (PUBG Mobile, Free Fire, Call of Duty: Mobile,
-  Genshin Impact, Brawl Stars, Mobile Legends, Minecraft, Roblox, Among
-  Us, Clash Royale, Subway Surfers, Postknight 2). Their descriptions say
-  that they are a starting layout to adjust, not the game's own button
-  places: nobody checked them against the games, most of which are ARM
-  only.
+  `twin-stick`, `tap-grid`, `swipe-arrows`), and thirteen starting
+  layouts that take a template for a well-known package (Clash of Clans,
+  PUBG Mobile, Free Fire, Call of Duty: Mobile, Genshin Impact, Brawl
+  Stars, Mobile Legends, Minecraft, Roblox, Among Us, Clash Royale,
+  Subway Surfers, Postknight 2). Their descriptions say that they are a
+  starting layout to adjust, not the game's own button places: nobody
+  checked them against the games, most of which are ARM only. Clash of
+  Clans' was at first the layout in the maintainer's profile, which was
+  only a quick try of the mapper, so it takes `pan-wasd` since.
 * **The loader** (`ControlPresets`, `src/controlpresets.*`): reads the
   directory when first asked. A user's profile is read forgivingly, a
   preset strictly: a known type, places on the screen, every key set, a
@@ -948,8 +947,7 @@ QUIC inside Waydroid (integration doc §7, "Play Store downloads over QUIC").
   preset; the order for an app; a wrong file left out, in 21 ways; an
   applied preset read back as a profile) and QML tests
   (`tst_controlpresets.qml`: the list, loading, asking before replacing,
-  the offer), in both styles. Not on hardware, and no layout but Clash of
-  Clans' was ever tried in its game.
+  the offer), in both styles. No layout was ever tried in its game.
 * **Not yet:** an offer is made whenever the layout is empty, not only
   when the app has no profile file; names and descriptions are not
   translated; presets from a user's own directory. `qmlformat` fails

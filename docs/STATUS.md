@@ -379,10 +379,11 @@ verification log), and for the frontend `docs/frontend.md`.
 11. **Control presets** (asked for on 2026-12-03, "if possible";
    frontend.md, "Control presets: as built"): `0a645b0`. The controls
    editor's Presets button loads a ready-made layout: five templates,
-   Clash of Clans from the maintainer's own profile, and twelve
-   well-known games that start from a template and say so. **Not
-   checked:** in the window on hardware, and every layout but Clash of
-   Clans' in its game (most need item 9 first). Real per-game layouts
+   and thirteen well-known games that start from a template and say
+   so (Clash of Clans too: the layout in the maintainer's profile was
+   only a quick try, not one to ship). Seen offscreen in the window
+   against the real daemon. **Not checked:** any layout in its game
+   (most need item 9 first). Real per-game layouts
    can replace a `"template"` with a `"profile"` once a game runs here.
 10. **Stores to add, for 0.2.0** (asked for on 2026-12-03; a plan,
    nothing built): other app stores and APK sources as optional

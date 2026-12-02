@@ -1,43 +1,9 @@
 {
     "id": "clash-of-clans",
     "name": "Clash of Clans",
-    "description": "W, A, S and D drag the map, Q and E tap near the left and the right edge. From a layout made while playing.",
+    "description": "A starting layout to adjust, not the game's own button places: W, A, S and D move the view over the village.",
     "packages": [
         "com.supercell.clashofclans"
     ],
-    "profile": {
-        "version": 1,
-        "mouseAsFinger": true,
-        "shownWhilePlaying": true,
-        "controls": [
-            {
-                "type": "tap",
-                "keys": [
-                    81
-                ],
-                "x": 0.082,
-                "y": 0.702
-            },
-            {
-                "type": "tap",
-                "keys": [
-                    69
-                ],
-                "x": 0.922,
-                "y": 0.698
-            },
-            {
-                "type": "dpad",
-                "keys": [
-                    87,
-                    65,
-                    83,
-                    68
-                ],
-                "x": 0.49,
-                "y": 0.389,
-                "radius": 0.12
-            }
-        ]
-    }
+    "template": "pan-wasd"
 }
