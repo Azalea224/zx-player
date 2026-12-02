@@ -18,7 +18,7 @@ use zbus::{interface, Connection};
 use crate::api::OBJECT_PATH;
 use crate::backend::{
     self, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
-    State, Status, DISPLAY_DETAIL, GPU_DETAIL,
+    State, Status, Translation, DISPLAY_DETAIL, GPU_DETAIL,
 };
 use crate::update::{self, Update};
 use crate::waydroid::Curl;
@@ -236,6 +236,33 @@ fn network_dict(n: Network) -> HashMap<String, OwnedValue> {
     ])
 }
 
+/// `GetTranslation`'s reply (docs/api.md): the layers' ids, names, sources
+/// and sizes are four lists in the same order.
+fn translation_dict(t: Translation) -> HashMap<String, OwnedValue> {
+    let list = |pick: fn(&crate::backend::TranslationLayer) -> String| -> OwnedValue {
+        Value::from(t.layers.iter().map(pick).collect::<Vec<_>>())
+            .try_into()
+            .expect("strings")
+    };
+    let sizes: OwnedValue = Value::from(t.layers.iter().map(|l| l.size).collect::<Vec<_>>())
+        .try_into()
+        .expect("numbers");
+    HashMap::from([
+        ("layers".to_owned(), list(|l| l.id.clone())),
+        ("names".to_owned(), list(|l| l.name.clone())),
+        ("sources".to_owned(), list(|l| l.source.clone())),
+        ("sizes".to_owned(), sizes),
+        ("supported".to_owned(), ov(t.supported)),
+        ("reason".to_owned(), ov(t.reason)),
+        ("installed".to_owned(), ov(t.installed)),
+        ("recommended".to_owned(), ov(t.recommended)),
+        ("android".to_owned(), ov(t.android)),
+        ("job".to_owned(), ov(t.job)),
+        ("done".to_owned(), ov(t.done)),
+        ("total".to_owned(), ov(t.total)),
+    ])
+}
+
 fn update_dict(u: Update) -> HashMap<String, OwnedValue> {
     HashMap::from([
         ("current".to_owned(), ov(u.current)),
@@ -395,6 +422,16 @@ impl Manager {
     /// Returns once done, after the user's password dialog.
     async fn set_quic_blocked(&self, blocked: bool) -> Result<(), ApiError> {
         Ok(self.backend.set_quic_blocked(blocked).await?)
+    }
+
+    async fn get_translation(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(translation_dict(self.backend.translation().await?))
+    }
+
+    /// Returns once done: after Android stopped, the download and the
+    /// user's password dialog. An empty `layer` removes the installed one.
+    async fn set_translation(&self, layer: &str) -> Result<(), ApiError> {
+        Ok(self.backend.set_translation(layer).await?)
     }
 
     /// Whether a newer zx-player is out: the daemon's own, whatever the
@@ -605,6 +642,36 @@ mod tests {
             .downcast_ref::<&zbus::zvariant::Dict>()
             .unwrap();
         assert_eq!(vendor.iter().count(), 0);
+    }
+
+    #[test]
+    fn translation_replies_have_every_key() {
+        let t = translation_dict(Translation {
+            layers: vec![crate::backend::TranslationLayer {
+                id: "libndk".into(),
+                size: 7,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        for key in [
+            "supported",
+            "reason",
+            "installed",
+            "recommended",
+            "android",
+            "layers",
+            "names",
+            "sources",
+            "sizes",
+            "job",
+            "done",
+            "total",
+        ] {
+            assert!(t.contains_key(key), "GetTranslation lacks {key}");
+        }
+        assert_eq!(t["layers"].value_signature(), "as");
+        assert_eq!(t["sizes"].value_signature(), "at");
     }
 
     #[test]

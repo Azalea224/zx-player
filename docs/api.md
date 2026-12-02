@@ -27,7 +27,7 @@ them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display`, `images` and `network`. The daemon itself adds `update`, whatever the backend. |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display`, `images`, `network` and `translation`. The daemon itself adds `update`, whatever the backend. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 | `Gpu` | `s` | How Android renders: `GetStatus`'s `gpu`, i.e. `hardware`, `software`, `mixed` or `unknown`, and `""` until known (it is fetched once per session, shortly after the session is first `running` and `Ready`). GUIs should warn on `software` and `mixed`: apps render on the CPU. |
 | `Display` | `s` | The display Android draws on: `GetStatus`'s `wayland_display` for Waydroid, the session's Wayland socket as it was given (a name in the user's runtime directory, or a path), and `""` while there is no session. A window that started Android with `StartOn` sees whether the session draws on its own socket. |
@@ -88,6 +88,8 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | `CancelImages` | `() → ()` | ✅ | Stops the change in progress, which `ImagesFinished` reports as `cancelled`. Waydroid's initializer stops, and the images stay as they were. `NotRunning` without a change, `Busy` during waydroid-nvidia's setup, which runs as root and can't be stopped. Capability `images`. |
 | `GetNetwork` | `() → a{sv}` | ✅ | Android's network options, from the backend's own records. Every key is always present: `supported` b (QUIC can be blocked on this machine), `reason` s (why not, in a few words, such as `it needs nftables (nft)`; `""` when it can), `quic_blocked` b (QUIC is blocked for Android, so its apps download over TCP), and `busy` b (a `SetQuicBlocked` is underway). Capability `network`. Details: integration doc §6.18. |
 | `SetQuicBlocked` | `(b blocked) → ()` | ✅ | Blocks QUIC (UDP port 443) for Android, so its apps download over TCP, or stops blocking it, and **returns once done**. Play Store downloads crawl over QUIC inside Waydroid (integration doc §7). It needs root, so **it asks for the password** through `pkexec`. **Waydroid:** a drop-in for Waydroid's container service adds an nftables table that rejects UDP port 443 from Waydroid's bridge, now and whenever the service starts. Already as asked: nothing runs, and no password is asked. `Cancelled` when the password dialog was dismissed, `Unavailable` where QUIC can't be blocked (`GetNetwork`'s `reason`), `Busy` while another change runs, `Timeout` without an answer within 5 min, and `Failed` with nft's or systemctl's message, after which nothing has changed. Clients should raise their method timeout (≥ 6 min). Capability `network`. Details: integration doc §6.18. |
+| `GetTranslation` | `() → a{sv}` | ✅ | ARM translation for Android on x86: the native bridge that runs ARM-only apps and makes stores offer them. Every key is always present: `supported` b (a layer can be installed here), `reason` s (why not, in a few words; `""` when it can), `installed` s (the installed layer's id, `""` when none), `recommended` s (the layer for this machine's processor), `android` s (Android's version, read from its system image; `""` if unknown), four lists in the same order, `layers` as (ids: `libndk`, `libhoudini`), `names` as, `sources` as (where each is downloaded from, such as `github.com/owner/repository`) and `sizes` at (the downloads' bytes), and the change underway: `job` s (`stopping`, `downloading`, `unpacking` or `installing`; `""` when none), `done` t and `total` t (the download's bytes, 0 otherwise). Capability `translation`. Details: integration doc §6.19. |
+| `SetTranslation` | `(s layer) → ()` | ✅ | Installs the layer `layer` in place of any other, or removes the installed one when `layer` is `""`, and **returns once done**. Android is **stopped** first. Installing **downloads** the layer's archive from the source `GetTranslation` names (proprietary software the daemon never ships; checked against a pinned SHA-256), then **asks for the password** through `pkexec` to copy it into the backend's system overlay and set Android's properties; ARM apps run from Android's next start. `GetTranslation`'s `job`, `done` and `total` tell how far it is: poll them. Removing with nothing installed does nothing. `InvalidArgument` for an unknown layer, `Unavailable` where no layer can be installed (`GetTranslation`'s `reason`), `Busy` while another change runs, `Cancelled` when the password dialog was dismissed (nothing has changed), `Timeout`, and `Failed` with the reason (the download, a wrong checksum, or the backend's own message). Clients should raise their method timeout (≥ 45 min: the download may take 30). Capability `translation`. Details: integration doc §6.19. |
 | `CheckUpdate` | `() → a{sv}` | ✅ | Whether a newer zx-player is out: asks GitHub for the newest release (`api.github.com/repos/Azalea224/zx-player/releases/latest`, through `curl`, nothing sent but the request) and compares it with the daemon's own version. Nothing is downloaded or installed. Every key is always present: `current` s (this daemon's version), `latest` s (the newest release's, without a leading `v`), `newer` b (`latest` is newer, by their dotted numbers), `url` s (the release's page), `install` s (how this zx-player was installed, which decides how it is updated: `pacman` when a pacman package owns the daemon's binary, `appimage` when it runs from an AppImage (`APPIMAGE` is set), otherwise `source`), and `package` s (that pacman package, such as `zx-player-git`, or `""`). `Failed` with a message to show as it is when GitHub can't be reached, refuses for now (its rate limit), or has no release; `Timeout` after 30 s. Clients should raise their method timeout (≥ 40 s). The daemon's own, whatever the backend. Capability `update`. |
 | `GetProp` | `(s key) → s` | | Runtime Android property. |
 | `SetProp` | `(s key, s value) → ()` | | Runtime only. `persist.*` keys survive restarts, others don't. |
@@ -165,6 +167,11 @@ pub trait Backend: Send + Sync {
     // returns once done, after the password dialog.
     async fn network(&self) -> Result<Network>              { Err(Error::NotSupported) }
     async fn set_quic_blocked(&self, blocked: bool) -> Result<()> { Err(Error::NotSupported) }
+
+    // ARM translation (capability "translation"); set_translation returns
+    // once done: Android stopped, a download, then the password dialog.
+    async fn translation(&self) -> Result<Translation>      { Err(Error::NotSupported) }
+    async fn set_translation(&self, layer: &str) -> Result<()> { Err(Error::NotSupported) }
 }
 ```
 
@@ -253,7 +260,8 @@ hand-written from their published signatures. No Waydroid code is copied.
 `zxctl status | start [--timeout <s>] [--display <name>] | stop | apps [--json] [--cached] |
 launch <package> | install <apk> | remove <package> | watch | images [check | cancel] |
 images change [--type <type>] [--system-channel <url>] [--vendor-channel <url>]
-[--nvidia <mode>|official] [--native-gl on|off] [--update] | network [block | unblock]`. It is a thin
+[--nvidia <mode>|official] [--native-gl on|off] [--update] | network [block | unblock] |
+translation [libndk | libhoudini | remove] | update`. It is a thin
 zbus client of the interface above, with no backend logic. `apps --cached`
 lists with `ListCachedApps` instead of `ListApps`. `start` returns once Android is
 **Ready**, not merely `running`. Its default `--timeout` is 60 s. On timeout it
@@ -271,8 +279,10 @@ until interrupted. `images` prints `GetImages`, `images check` the builds
 `ChangeImages` with its options, then prints each `ImagesProgress` until
 `ImagesFinished`, exiting 1 unless the result is `changed`. `network`
 prints `GetNetwork`, and `network block` and `network unblock` call
-`SetQuicBlocked`, saying on stderr that they wait for the password dialog. `update`
-prints `CheckUpdate`.
+`SetQuicBlocked`, saying on stderr that they wait for the password dialog.
+`translation` prints `GetTranslation`, and `translation libndk`,
+`translation libhoudini` and `translation remove` call `SetTranslation`.
+`update` prints `CheckUpdate`.
 
 ## Resolved questions
 
@@ -289,3 +299,4 @@ prints `CheckUpdate`.
 | Apps without waking Android, also while it is off | `ListCachedApps() → aa{sv}`, the launcher apps from Waydroid's launcher entries, with capability `cached-list`; with no session, the entries under the daemon's `XDG_DATA_HOME`. `ListApps` unchanged (approved 2026-11-30, frontend.md "F6") |
 | Android in the window | `StartOn(s display)`: the session on the caller's Wayland socket, stopped when the caller leaves the bus, with capability `display` and a `Display` property (frontend.md, F7; decided 2026-12-01 with F7's answers) |
 | Slow Play Store downloads | `GetNetwork() → a{sv}` and `SetQuicBlocked(b)`, with capability `network`: QUIC blocked for Android by a drop-in for Waydroid's container service, written as root through `pkexec` (asked for 2026-12-02; integration doc §6.18) |
+| ARM-only apps | `GetTranslation() → a{sv}` and `SetTranslation(s)`, with capability `translation`: a native bridge the user asks for, downloaded from the source the reply names and never shipped, installed as root through `pkexec` (asked for 2026-12-03; integration doc §6.19) |

@@ -192,7 +192,12 @@ pub async fn set_blocked(tools: &Tools, dir: &Path, block: bool, limit: Duration
 /// `pkexec program args`: pkexec exits 126 when the dialog was dismissed
 /// and 127 when it may not run it; otherwise the program's own status, and
 /// its last line of output says why it failed.
-async fn run_root(pkexec: &Path, program: &Path, args: &[String], limit: Duration) -> Result<()> {
+pub(super) async fn run_root(
+    pkexec: &Path,
+    program: &Path,
+    args: &[String],
+    limit: Duration,
+) -> Result<()> {
     let child = Command::new(pkexec)
         .arg(program)
         .args(args)

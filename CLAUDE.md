@@ -76,6 +76,7 @@ cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --che
                                             #       | launch <pkg> | install <apk> | remove <pkg>
                                             #       | watch (property changes + AppsChanged)
                                             #       | update (is a newer zx-player out?)
+                                            #       | translation [libndk | libhoudini | remove]
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
 journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log
 

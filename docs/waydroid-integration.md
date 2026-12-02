@@ -256,6 +256,7 @@ exception code (0 means OK).
 | `/etc/waydroid-extra/images`, `/usr/share/waydroid-extra/images` | `config/__init__.py:37-40` | Preinstalled images. |
 | `/usr/share/waydroid-extra/channels.cfg` | `config/__init__.py:77` | OTA channels. |
 | `/var/lib/misc/dnsmasq.waydroid0.leases` | `helpers/net.py:43` | Container IP (first IPv4 in the file). |
+| `/var/lib/waydroid/overlay/system/…` | ours, §6.19 | An ARM translation layer's files, copied in and removed by the daemon as root (`pkexec`), with its properties in `waydroid.cfg`'s `[properties]`. |
 | `/etc/systemd/system/waydroid-container.service.d/zx-player-quic.conf` | ours, §6.18 | Written and removed by the daemon as root (`pkexec`): blocks QUIC for Android whenever the container service starts. Its first line marks it as ours. |
 
 ### Per-user (session's `xdg_data_home`, default `~/.local/share`)
@@ -848,6 +849,77 @@ different `XDG_DATA_HOME`.
       ran at 18.9 MB/s and TCP from inside Android at 25 MB/s. **Not
       checked yet:** the drop-in adding the table when the container
       service starts (after a reboot), and a Play download with the block.
+
+19. **ARM translation** (`daemon/src/waydroid/translation.rs`; api.md,
+    `GetTranslation` and `SetTranslation`; asked for on 2026-12-03). Most
+    Android games ship only ARM code, which an x86_64 Android neither
+    installs from a store (the device's ABI list has no ARM) nor runs.
+    * **What a layer is.** A native bridge: `libndk_translation` (Google's,
+      from ChromeOS) or `libhoudini` (Intel's). Both are proprietary, so
+      zx-player ships neither. The daemon downloads the archive
+      waydroid_script names for Android 13 (`stuff/ndk.py:10-13`,
+      `stuff/houdini.py:11-14`: the GitHub repositories
+      `supremegamers/vendor_google_proprietary_ndk_translation-prebuilt` at
+      `68734c52…` and `supremegamers/vendor_intel_proprietary_houdini` at
+      `2f8f0886…`), only when the user asks, and the window names the
+      source first. The archives are pinned by SHA-256, read from them on
+      2026-12-03 (their MD5 sums matched waydroid_script's); another
+      archive installs nothing.
+    * **What installing does**, reimplemented from those facts, not from
+      waydroid_script's code:
+      1. Android is stopped (the properties are read at boot).
+      2. As the user: `curl` downloads the archive into
+         `$XDG_CACHE_HOME/zx-player/translation` (kept for the next time),
+         `sha256sum` checks it, and `bsdtar` unpacks its `prebuilts`
+         directory, which mirrors `/system` (`bin`, `etc`, `lib`, `lib64`).
+      3. As root, in one `pkexec sh -c` (one password dialog): every
+         layer's files are removed from `/var/lib/waydroid/overlay/system`
+         (so switching leaves nothing of the other), the unpacked ones are
+         copied in, owned by root (group 2000 and mode 755 under `bin`, as
+         Android's own), `waydroid.cfg`'s `[properties]` gets the layer's
+         properties, and `waydroid upgrade -o` writes
+         `waydroid_base.prop` from it (`tools/actions/upgrader.py`,
+         `helpers.lxc.make_base_props`; offline, so no image is fetched).
+         Waydroid's overlay lays that directory over the system image
+         (`mount_overlays`), which is why it must be on.
+    * **The properties.** `ro.product.cpu.abilist` =
+      `x86_64,x86,arm64-v8a,armeabi-v7a,armeabi`, `…abilist32` and
+      `…abilist64` likewise: this is what Android's package manager and the
+      app stores read, so ARM-only apps install and show as compatible.
+      `ro.dalvik.vm.native.bridge` names the bridge's library,
+      `ro.enable.native.bridge.exec` = 1, `ro.dalvik.vm.isa.arm` = `x86`
+      and `…arm64` = `x86_64`. libndk_translation adds
+      `ro.vendor.enable.native.bridge.exec`, `…exec64` and
+      `ro.ndk_translation.version`. None of them is one waydroid-nvidia
+      derives itself and refuses in `[properties]`
+      (`nvidia_native.py`, `check_properties`).
+    * **Houdini's init file.** The archive's `etc/init/houdini.rc` reads
+      the binfmt_misc entries from `/vendor` and waits for a property
+      nothing sets, so the daemon writes its own in its place, which
+      registers the archive's four entries from `/system/etc/binfmt_misc`
+      the way libndk_translation's own init file does.
+    * **State.** The installed layer is the one
+      `ro.dalvik.vm.native.bridge` names in `waydroid.cfg`, so one
+      installed with waydroid_script counts too, and can be removed.
+      Android's version comes from the system image itself, without root
+      or mounting: `debugfs -R "cat /system/build.prop"` on
+      `images_path/system.img` (world-readable ext4; 6 ms here). Only
+      Android 13 is supported, the one version the archives were checked
+      for. The recommended layer follows `/proc/cpuinfo`'s `vendor_id`:
+      libhoudini on Intel, libndk_translation otherwise (waydroid_script's
+      README says the same of AMD).
+    * **Removing** runs the same root step without a copy: the files and
+      the properties go, and `waydroid upgrade -o` runs again.
+    * **A failure** after the password leaves what the step had done; the
+      next install or removal starts by removing every layer's files, so
+      it is repaired by running either again. The password dialog
+      dismissed changes nothing.
+    * **Checked** with unit tests that run the real `sh`, `bsdtar` and
+      `sha256sum` on a made-up archive in temp directories, and by
+      unpacking both real archives by hand. **Not checked yet:** an
+      install on hardware (it needs the maintainer's password), and so
+      whether ARM apps run with waydroid-nvidia's glibc-shim, and whether
+      Play offers them without its data cleared.
 
 ---
 

@@ -19,6 +19,9 @@
 //!     zxctl images cancel
 //!     zxctl network                 # Android's network options (GetNetwork)
 //!     zxctl network block|unblock   # QUIC for Android, as root: asks for your password
+//!     zxctl translation             # ARM translation for Android (GetTranslation)
+//!     zxctl translation libndk|libhoudini|remove
+//!                                   # stops Android, downloads the layer, asks for your password
 //!     zxctl update                  # whether a newer zx-player is out (CheckUpdate)
 
 use std::collections::{BTreeMap, HashMap};
@@ -40,7 +43,8 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      | remove <package> | watch | images [check | cancel] \
                      | images change [--type <type>] [--system-channel <url>] \
                      [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
-                     | network [block | unblock] | update";
+                     | network [block | unblock] | update\n       \
+                     zxctl translation [libndk | libhoudini | remove]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
@@ -167,7 +171,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     match (cmd.as_str(), &operand) {
         (
-            "status" | "start" | "stop" | "apps" | "watch" | "images" | "network" | "update",
+            "status" | "start" | "stop" | "apps" | "watch" | "images" | "network" | "update"
+            | "translation",
             None,
         )
         | ("launch" | "install" | "remove", Some(_)) => Ok(Args {
@@ -201,6 +206,20 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             change,
         }),
         ("network", Some(sub)) => Err(format!("unknown network command {sub}")),
+        ("translation", Some(sub))
+            if ["libndk", "libhoudini", "remove"].contains(&sub.as_str()) =>
+        {
+            Ok(Args {
+                cmd,
+                operand,
+                json,
+                cached,
+                timeout,
+                display,
+                change,
+            })
+        }
+        ("translation", Some(sub)) => Err(format!("unknown translation layer {sub}")),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
         ("install", None) => Err("install needs the path of an APK".into()),
         ("status" | "start" | "stop" | "apps" | "watch" | "update", Some(extra)) => {
@@ -597,6 +616,31 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 );
             }
         },
+        "translation" => match args.operand.as_deref() {
+            None => {
+                let state: BTreeMap<_, _> = proxy.get_translation().await?.into_iter().collect();
+                let width = state.keys().map(String::len).max().unwrap_or(0);
+                for (k, v) in &state {
+                    println!("{k:<width$}  {}", display(v));
+                }
+            }
+            Some(sub) => {
+                let layer = if sub == "remove" { "" } else { sub };
+                eprintln!(
+                    "zxctl: Android stops, then answer the password dialog \
+                     (a download comes first when installing)"
+                );
+                proxy.set_translation(layer).await?;
+                println!(
+                    "{}",
+                    if layer.is_empty() {
+                        "ARM translation is removed".to_owned()
+                    } else {
+                        format!("{layer} is installed: ARM apps run from Android's next start")
+                    }
+                );
+            }
+        },
         "update" => {
             let update: BTreeMap<_, _> = proxy.check_update().await?.into_iter().collect();
             let width = update.keys().map(String::len).max().unwrap_or(0);
@@ -690,6 +734,19 @@ mod tests {
     fn parses_update() {
         assert_eq!(args(&["update"]).unwrap().cmd, "update");
         assert!(args(&["update", "now"]).is_err());
+    }
+
+    #[test]
+    fn parses_translation_commands() {
+        assert_eq!(args(&["translation"]).unwrap().operand, None);
+        for sub in ["libndk", "libhoudini", "remove"] {
+            assert_eq!(
+                args(&["translation", sub]).unwrap().operand.as_deref(),
+                Some(sub)
+            );
+        }
+        assert!(args(&["translation", "qemu"]).is_err());
+        assert!(args(&["translation", "libndk", "now"]).is_err());
     }
 
     #[test]

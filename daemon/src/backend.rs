@@ -187,6 +187,40 @@ pub struct Network {
     pub busy: bool,
 }
 
+/// A native bridge that runs ARM apps on x86 (`GetTranslation`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TranslationLayer {
+    /// What `SetTranslation` takes, such as `libndk`.
+    pub id: String,
+    pub name: String,
+    /// Where its archive is downloaded from, such as `github.com/owner/repo`.
+    pub source: String,
+    /// The download's size in bytes.
+    pub size: u64,
+}
+
+/// ARM translation for Android (`GetTranslation`, docs/api.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Translation {
+    /// A layer can be installed on this machine.
+    pub supported: bool,
+    /// Why not, in a few words, when not.
+    pub reason: String,
+    /// The installed layer's id, empty when there is none.
+    pub installed: String,
+    /// The layer that suits this machine's processor.
+    pub recommended: String,
+    /// Android's version, read from its system image; empty when unknown.
+    pub android: String,
+    pub layers: Vec<TranslationLayer>,
+    /// The step of the change in progress (`stopping`, `downloading`,
+    /// `checking`, `unpacking`, `installing`), empty when there is none.
+    pub job: String,
+    /// The download's bytes so far and in all, 0 otherwise.
+    pub done: u64,
+    pub total: u64,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("not supported by this backend")]
@@ -310,6 +344,18 @@ pub trait Backend: Send + Sync {
     /// blocking it. It needs root, so the user is asked for their password;
     /// returns once done.
     async fn set_quic_blocked(&self, _blocked: bool) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+
+    /// ARM translation for Android (capability `translation`).
+    async fn translation(&self) -> Result<Translation> {
+        Err(Error::NotSupported)
+    }
+    /// Installs the ARM translation layer `layer`, in place of any other,
+    /// or removes the installed one when it is empty. Android is stopped
+    /// first. It downloads the layer and needs root, so the user is asked
+    /// for their password; returns once done.
+    async fn set_translation(&self, _layer: &str) -> Result<()> {
         Err(Error::NotSupported)
     }
 }

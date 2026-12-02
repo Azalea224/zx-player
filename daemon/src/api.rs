@@ -39,6 +39,9 @@ pub trait Manager {
     fn get_network(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     /// Returns once done, after the user's password dialog.
     fn set_quic_blocked(&self, blocked: bool) -> zbus::Result<()>;
+    fn get_translation(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    /// Returns once done: a download, then the user's password dialog.
+    fn set_translation(&self, layer: &str) -> zbus::Result<()>;
     /// Asks GitHub for the newest release.
     fn check_update(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
 

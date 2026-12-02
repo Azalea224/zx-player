@@ -17,6 +17,7 @@ mod network;
 mod procs;
 mod proxies;
 mod readiness;
+mod translation;
 
 use std::collections::{BTreeMap, HashMap};
 use std::net::Ipv4Addr;
@@ -39,7 +40,7 @@ use zbus::Connection;
 
 use crate::backend::{
     AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network, Result, State,
-    Status, DISPLAY_DETAIL,
+    Status, Translation, DISPLAY_DETAIL,
 };
 use proxies::*;
 use readiness::{
@@ -158,6 +159,9 @@ struct Inner {
     images_tx: broadcast::Sender<ImagesEvent>,
     /// Blocking QUIC, or unblocking it, is underway (SetQuicBlocked).
     network_busy: AtomicBool,
+    /// The ARM translation's change in progress (SetTranslation): its step
+    /// and the download's bytes, one change at a time.
+    translation_job: std::sync::Mutex<(String, u64, u64)>,
 }
 
 /// Clears its flag when dropped.
@@ -226,6 +230,7 @@ impl WaydroidBackend {
             images_job: std::sync::Mutex::new(ImagesJob::default()),
             images_tx: broadcast::channel(64).0,
             network_busy: AtomicBool::new(false),
+            translation_job: std::sync::Mutex::new((String::new(), 0, 0)),
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
@@ -280,6 +285,7 @@ impl Backend for WaydroidBackend {
             "display".into(),
             "images".into(),
             "network".into(),
+            "translation".into(),
         ]
     }
 
@@ -409,6 +415,69 @@ impl Backend for WaydroidBackend {
         end
     }
 
+    async fn translation(&self) -> Result<Translation> {
+        let tools = translation::tools();
+        let cfg = std::fs::read_to_string(WAYDROID_CFG).ok();
+        let android = match (&tools, &cfg) {
+            (Ok(tools), Some(cfg)) => translation::android_version(&tools.debugfs, cfg).await,
+            _ => String::new(),
+        };
+        let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+        let job = self.inner.translation_job.lock().unwrap().clone();
+        Ok(translation::state(
+            &tools,
+            cfg.as_deref(),
+            &android,
+            &cpuinfo,
+            (&job.0, job.1, job.2),
+        ))
+    }
+
+    /// One change at a time. The download and the unpacking run as the
+    /// user; only the copy into Waydroid's overlay, its config and its
+    /// `upgrade -o` run as root (integration doc §6.19). The task goes on
+    /// if the caller hangs up, so a change never stops half way.
+    async fn set_translation(&self, layer: &str) -> Result<()> {
+        let layer =
+            match layer {
+                "" => None,
+                id => Some(translation::layer(id).ok_or_else(|| {
+                    Error::InvalidArgument(format!("not a translation layer: {id}"))
+                })?),
+            };
+        let state = self.translation().await?;
+        if !state.supported {
+            return Err(Error::Unavailable(format!(
+                "ARM translation can't be changed here: {}",
+                state.reason
+            )));
+        }
+        if layer.is_none() && state.installed.is_empty() {
+            return Ok(());
+        }
+        {
+            let mut job = self.inner.translation_job.lock().unwrap();
+            if !job.0.is_empty() {
+                return Err(Error::Busy("ARM translation is already changing".into()));
+            }
+            *job = ("stopping".into(), 0, 0);
+        }
+        info!(layer = layer.map(|l| l.id), "changing ARM translation");
+        let inner = self.inner.clone();
+        let task = tokio::spawn(async move {
+            let end = inner.run_translation(layer).await;
+            *inner.translation_job.lock().unwrap() = (String::new(), 0, 0);
+            match &end {
+                Ok(()) => info!("ARM translation changed"),
+                Err(e) => info!("ARM translation not changed: {e}"),
+            }
+            inner.refresh_now().await;
+            end
+        });
+        task.await
+            .map_err(|e| Error::Failed(format!("the change stopped: {e}")))?
+    }
+
     async fn list_apps(&self) -> Result<Vec<AppInfo>> {
         let inner = &self.inner;
         let mut st = inner.refresh_now().await;
@@ -521,6 +590,16 @@ impl apps::Host for Inner {
     fn uninstall_dialog(&self) -> procs::Dialog {
         self.dialog.dialog()
     }
+}
+
+/// The user's cache directory for the daemon's downloads.
+fn cache_dir() -> Result<PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .ok_or_else(|| Error::Failed("no cache directory: HOME isn't set".into()))?;
+    Ok(base.join("zx-player"))
 }
 
 fn not_initialized() -> Error {
@@ -796,6 +875,39 @@ impl Inner {
 
     /// `ChangeImages`: Android stops, then Waydroid's initializer and
     /// waydroid-nvidia's setup run as `plan` says (integration doc §6.17).
+    fn translation_step(&self, step: &str, done: u64, total: u64) {
+        *self.translation_job.lock().unwrap() = (step.to_owned(), done, total);
+    }
+
+    async fn run_translation(&self, layer: Option<&'static translation::Layer>) -> Result<()> {
+        let waydroid = self.waydroid()?.to_owned();
+        let tools = translation::tools().map_err(Error::Unavailable)?;
+        self.stop_android().await?;
+        let cache = cache_dir()?.join("translation");
+        let unpacked = cache.join("unpacked");
+        if let Some(layer) = layer {
+            self.translation_step("downloading", 0, layer.size);
+            let progress = |done: u64| self.translation_step("downloading", done, layer.size);
+            let archive =
+                translation::download(&tools, layer, &layer.url(), &cache, &progress).await?;
+            self.translation_step("unpacking", 0, 0);
+            translation::unpack(&tools, layer, &archive, &unpacked).await?;
+        }
+        self.translation_step("installing", 0, 0);
+        let cfg = std::fs::read_to_string(WAYDROID_CFG).map_err(|_| not_initialized())?;
+        let args = translation::apply_args(
+            Path::new(translation::OVERLAY),
+            Path::new(WAYDROID_CFG),
+            &cfg,
+            &waydroid,
+            layer.map(|l| (l, unpacked.as_path())),
+        );
+        let end = translation::apply(&tools, &args, translation::ROOT_LIMIT).await;
+        // The archive stays in the cache for the next time; this doesn't.
+        let _ = std::fs::remove_dir_all(&unpacked);
+        end
+    }
+
     async fn run_images(&self, plan: &images::Plan, setup: Option<&Path>) -> Result<()> {
         self.images_step("stopping", "Stopping Android", 0, 0);
         self.stop_android().await?;
