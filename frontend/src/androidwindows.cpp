@@ -47,7 +47,7 @@ QHash<int, QByteArray> AndroidWindows::roleNames() const
 
 void AndroidWindows::add(QObject *toplevel, QObject *shellSurface)
 {
-    if (!toplevel || rowOfKey(toplevel) >= 0)
+    if (!toplevel || rowOfKey(toplevel) >= 0 || isOverlay(toplevel->property("appId").toString()))
         return;
     const int row = count();
     beginInsertRows({ }, row, row);
@@ -91,9 +91,19 @@ QString AndroidWindows::packageFromAppId(const QString &appId)
                                                                     : QString();
 }
 
+bool AndroidWindows::isOverlay(const QString &appId)
+{
+    return appId.startsWith("waydroid."_L1) && appId.contains(u'#');
+}
+
 void AndroidWindows::onToplevelChanged()
 {
     const int row = rowOfKey(sender());
+    // Its app id comes after the window: only now is it known for an overlay.
+    if (row >= 0 && isOverlay(sender()->property("appId").toString())) {
+        remove(sender());
+        return;
+    }
     if (row >= 0)
         emit dataChanged(index(row), index(row), { PackageNameRole, TitleRole, Qt::DisplayRole });
 }

@@ -50,6 +50,10 @@ public:
 
     /// `org.example.app` for `waydroid.org.example.app`, otherwise empty.
     static QString packageFromAppId(const QString &appId);
+    /// An Android window that is no app's task, such as the Google app's
+    /// `waydroid.GoogleDiscoverWindow#100` beside the launcher: it gets no
+    /// row. A package name has no `#`.
+    static bool isOverlay(const QString &appId);
 
 signals:
     void countChanged();

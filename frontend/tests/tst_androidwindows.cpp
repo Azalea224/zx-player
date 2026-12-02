@@ -23,6 +23,11 @@ public:
 
     QString appId() const { return m_appId; }
     QString title() const { return m_title; }
+    void setAppId(const QString &appId)
+    {
+        m_appId = appId;
+        emit appIdChanged();
+    }
     void setTitle(const QString &title)
     {
         m_title = title;
@@ -84,6 +89,29 @@ private slots:
         QCOMPARE(windows.rowOf(QString()), -1);
         QCOMPARE(windows.toplevelAt(1), &settings);
         QCOMPARE(windows.toplevelAt(2), nullptr);
+    }
+
+    void anOverlayWindowGetsNoRow()
+    {
+        QVERIFY(AndroidWindows::isOverlay(u"waydroid.GoogleDiscoverWindow#100"_s));
+        QVERIFY(!AndroidWindows::isOverlay(u"waydroid.org.example.app"_s));
+        QVERIFY(!AndroidWindows::isOverlay(u"Waydroid"_s));
+        QVERIFY(!AndroidWindows::isOverlay(QString()));
+
+        AndroidWindows windows;
+        FakeToplevel known(u"waydroid.GoogleDiscoverWindow#100"_s, QString());
+        windows.add(&known, nullptr);
+        QCOMPARE(windows.count(), 0);
+
+        // The app id usually comes after the window.
+        FakeToplevel late { QString(), QString() };
+        FakeToplevel app(u"waydroid.org.example.app"_s, u"Example"_s);
+        windows.add(&late, nullptr);
+        windows.add(&app, nullptr);
+        QCOMPARE(windows.count(), 2);
+        late.setAppId(u"waydroid.GoogleDiscoverWindow#95"_s);
+        QCOMPARE(windows.count(), 1);
+        QCOMPARE(role(windows, 0, AndroidWindows::PackageNameRole), u"org.example.app"_s);
     }
 
     void followsTheTitle()
