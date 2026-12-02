@@ -211,10 +211,9 @@ verification log), and for the frontend `docs/frontend.md`.
 
 1. **F8, button mapping** (frontend.md, "F8: as built"): built on
    2026-12-02 (`5416720` `12bf6d4`), checked with unit and QML tests and
-   offscreen on hardware, **not installed** (the installed window is from
-   `ed0a344`). **Next:** on the desktop with real keys (the screen was
-   locked as it was built), the maintainer's look, and a game with
-   controls by hand.
+   offscreen on hardware, and installed the same day with F9 (below).
+   **Next:** on the desktop with real keys (the screen was locked as it
+   was built), the maintainer's look, and a game with controls by hand.
 2. **GitHub:** `Azalea224/zx-player`, private, created on 2026-12-02 with
    `gh` at the maintainer's request; `origin` points at it. The same day,
    at their request, the history was rewritten to keep personal details
@@ -246,16 +245,17 @@ verification log), and for the frontend `docs/frontend.md`.
    It sends every frame as a dmabuf. It lists drivers up to 615 and may
    refuse this machine's 620 until its next release; installing it
    replaces the `waydroid` package and Waydroid's vendor image, so it's
-   the maintainer's call. Not installed yet.
+   the maintainer's call. waydroid-nvidia isn't installed; the window's
+   GPU buffers are (below).
 5. **F9, Android's images in Settings** (frontend.md, "F9"; api.md;
    integration doc §6.17): asked for on 2026-12-02, its mockup and three
    choices approved the same day, and built: `GetImages`, `CheckImages`,
    `ChangeImages`, `CancelImages` in the daemon, `zxctl images`, and a
    Settings tab in the window. Checked with tests and, read-only, against
-   this machine's Waydroid and `ota.waydro.id`. **Not checked:** a real
-   change (it replaces the installed images: the maintainer's call), the
-   password dialogs, waydroid-nvidia. **Not installed** (the daemon and the
-   window).
+   this machine's Waydroid and `ota.waydro.id`, and installed the same
+   day (below). **Not checked:** a real change (it replaces the installed
+   images: the maintainer's call), the password dialogs, waydroid-nvidia,
+   and the Settings tab on the desktop.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -271,11 +271,16 @@ the window, zx-player's Home as the home screen, the same design
 tightened, the current tab in a rounded outline.
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`,
-last on 2026-12-02 from `ed0a344`: the window after the cleanup, and the
-daemon as since `81debd4`, with `StartOn` (capability `display`). Checked
-after the install: the daemon's capabilities, the installed window
-headless, with its socket and nothing started, and `tst_e2e` against
-the installed daemon. Reinstall after changes
+last on 2026-12-02 from `51522b4`, at the maintainer's request, with
+Android off: F8's button mapping, the window's GPU buffers, and F9's
+images in the daemon (capability `images`) and the window (the Settings
+tab). The installer restarted the running daemon. Checked after the
+install: the daemon's capabilities, `zxctl images` and `images check`
+against this machine's Waydroid and `ota.waydro.id`, and the installed
+window headless in `cage`, with the gear in its top bar, a GPU client's
+dmabufs drawn in a tab, and nothing started. Before that, the install
+of `ed0a344` (the window after the cleanup) was checked with `tst_e2e`
+against the installed daemon. Reinstall after changes
 that should reach the window (the maintainer's call). Left for later in
 the design: one instance of the window only, a setting to start Android
 with the window, and `InstallApkFd` for sandboxed clients.
