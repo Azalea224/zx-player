@@ -484,6 +484,9 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   maintainer's hand. Settings checks for a newer release; how updates
   are offered on Arch is still open (for now: the AUR helper), and an
   updater is meant for other systems' builds later.
+- 2026-12-03: no exact Qt dependency in `zx-player-bin`, the
+  maintainer's decision: a Qt update gets a new `pkgrel` and a new
+  binary (`rebuild.yml`), as is customary for Arch packages.
 - 2026-12-03: nothing is reported to waydroid-nvidia, whose developer
   seems away: zx-player is made to work with it as it is, as far as the
   window can, and if it stays unmaintained, forking it to patch it is an
