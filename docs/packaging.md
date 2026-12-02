@@ -6,7 +6,7 @@ as a GitHub release when a version tag is pushed:
 
 | Package | Built on | Runs on | Qt |
 |---|---|---|---|
-| `zx-player-<v>-x86_64.AppImage` | Ubuntu 22.04, with Qt 6.8.3 from Qt's own binaries (aqtinstall) | glibc 2.35 or newer | its own |
+| `zx-player-<v>-x86_64.AppImage` | Ubuntu 22.04, with Qt 6.12.1 from Qt's own binaries (aqtinstall) | glibc 2.35 or newer | its own |
 | `zx-player_<v>-1_amd64.deb` | Debian 13 (trixie) | Debian 13; Ubuntu 25.04 or newer should work too (not tried) | the distribution's, 6.8 or newer |
 | `zx-player-<v>-1.fc<n>.x86_64.rpm` | Fedora's latest release | that Fedora release or newer | the distribution's |
 | `zx-player-<v>-1-x86_64.pkg.tar.gz`, with its `PKGBUILD` | Arch Linux | Arch Linux | the distribution's |
@@ -39,6 +39,14 @@ first starts instead, and caches it in `~/.cache/zx-player/qmlcache`. The
 packages' binaries then use only Qt's public API: none of its
 `Qt_6_PRIVATE_API` symbols.
 
+Android's GPU buffers (docs/frontend.md, GPU buffers) need Qt 6.12 or
+newer, whose Qt Wayland Compositor first has the `linux-dmabuf-v1`
+integration the window asks for. The Arch package (Arch's Qt 6.12) and the
+AppImage (its own 6.12.1) have it; the .deb (Debian 13's Qt 6.8.2) and the
+.rpm (Fedora 45's 6.11.2) don't yet, so there Android's frames are copied
+through shared memory each frame instead: it works, but costs speed where
+Android draws with the GPU.
+
 What they need at run time, besides Qt: Waydroid, curl (Settings, update
 checks), polkit's pkexec (the password dialogs) and systemd's user
 session; nftables for "Download apps over TCP" (integration doc §6.18).
@@ -63,6 +71,9 @@ it), from Fedora's own repositories, and from Waydroid's repository
 * **AppImage** (`packaging/appimage/`): linuxdeploy and linuxdeploy-plugin-qt
   (pinned releases; linuxdeploy's checksum checked) bundle Qt, its QML
   modules, Qt Wayland Compositor and the Wayland and X11 platform plugins.
+  The plugin deploys only Qt Wayland's client side, so the build copies the
+  compositor's dmabuf integrations (`wayland-graphics-integration-server`)
+  in itself.
   Without its own D-Bus activation, its `AppRun` starts the bundled daemon
   beside the window and stops it when the window closes, unless a daemon
   already serves the session bus or an installed one can be started there

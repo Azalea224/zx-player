@@ -20,6 +20,14 @@ CMAKE_PREFIX_PATH=$QT_ROOT_DIR sh "$top/packaging/build.sh" build /usr
 sh "$top/packaging/build.sh" install "$appdir" /usr
 # Inside an AppImage, the desktop entry names the binary, not a path.
 sed -i 's|^Exec=.*|Exec=zx-player|' "$appdir/usr/share/applications/$app.desktop"
+# The compositor's dmabuf integrations, which take Android's GPU buffers
+# (docs/frontend.md, GPU buffers): linuxdeploy-plugin-qt deploys only the
+# client side of Qt Wayland. It deploys their libraries with the rest.
+plugins=$QT_ROOT_DIR/plugins/wayland-graphics-integration-server
+mkdir -p "$appdir/usr/plugins/wayland-graphics-integration-server"
+for p in linux-dmabuf-v1 linux-dmabuf-unstable-v1; do
+    cp "$plugins/libqt-wayland-compositor-$p.so" "$appdir/usr/plugins/wayland-graphics-integration-server/"
+done
 
 export QMAKE=$QT_ROOT_DIR/bin/qmake
 # The installed binaries have no path to Qt's own libraries, which aren't
