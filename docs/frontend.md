@@ -265,7 +265,9 @@ env ZX_E2E=1 ZX_E2E_APK=/path/to/F-Droid.apk QT_QPA_PLATFORM=offscreen ./build/t
 ```
 
 Verify each commit from a clean export (`git archive`) with a build
-directory of its own, as for the daemon (CLAUDE.md).
+directory of its own, as for the daemon (CLAUDE.md). `-DZX_QML_CACHEGEN=OFF`
+builds without compiling the QML ahead of time, as the packages do
+(docs/packaging.md): the binary then uses no private Qt API.
 
 `./install.fish` at the repository root installs the frontend with the
 daemon: a release build without the tests, in a temporary directory, then

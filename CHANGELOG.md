@@ -24,7 +24,7 @@ The first release: an Android app manager for Linux, built on Waydroid.
 * **zx-playerd and zxctl:** the daemon that does the work on the session
   bus, which the window talks to, and its command line.
 
-Packages: an AppImage, a .deb for Debian 13 and Ubuntu 25.04 or newer, an
-.rpm for Fedora, and an Arch package with its PKGBUILD. All need Waydroid
+Packages: an AppImage, a .deb for Debian 13 (Ubuntu 25.04 or newer should
+work too), an .rpm for Fedora, and an Arch package with its PKGBUILD. All need Waydroid
 installed; the AppImage brings its own Qt, and the others need Qt 6.8 or
 newer from the distribution.

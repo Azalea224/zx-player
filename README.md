@@ -11,7 +11,7 @@ package for your system from the
 | System | Package | Install |
 |---|---|---|
 | Arch Linux | `zx-player-*-x86_64.pkg.tar.gz` (or its `PKGBUILD`) | `sudo pacman -U zx-player-*.pkg.tar.gz` |
-| Debian 13, Ubuntu 25.04 or newer | `zx-player_*_amd64.deb` | `sudo apt install ./zx-player_*_amd64.deb` |
+| Debian 13 (Ubuntu 25.04 or newer should work too) | `zx-player_*_amd64.deb` | `sudo apt install ./zx-player_*_amd64.deb` |
 | Fedora | `zx-player-*.x86_64.rpm` | `sudo dnf install ./zx-player-*.rpm` |
 | Anything else | `zx-player-*-x86_64.AppImage` | `chmod +x` it and run it |
 

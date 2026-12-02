@@ -10,7 +10,8 @@
 # the full path under PREFIX, so build and install with the same PREFIX. The
 # build goes into $ZX_BUILD_DIR (build/package in the tree by default), and
 # $CMAKE_BUILD_TYPE (Release by default) lets a distribution use only its
-# own compiler flags.
+# own compiler flags. The window's QML isn't compiled ahead of time, which
+# would tie it to the exact Qt it was built with (frontend/CMakeLists.txt).
 set -eu
 
 top=$(cd "$(dirname "$0")/.." && pwd)
@@ -28,7 +29,7 @@ build)
     fi
     cmake -S "$top/frontend" -B "$out/frontend" ${generator:+-G "$generator"} \
         -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE:-Release}" \
-        -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$prefix"
+        -DBUILD_TESTING=OFF -DZX_QML_CACHEGEN=OFF -DCMAKE_INSTALL_PREFIX="$prefix"
     cmake --build "$out/frontend"
     ;;
 install)

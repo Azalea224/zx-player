@@ -46,9 +46,20 @@ target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
 # The app: its window and views, the QML module ZxPlayer. A QApplication, for
 # the desktop's widget style (src/desktopstyle.h).
 qt_add_executable(zx-player src/main.cpp src/desktopstyle.h src/desktopstyle.cpp)
+# qmlcachegen compiles the QML ahead of time, and finds its errors at build
+# time, but its code calls Qt's private API, which ties the binary to the
+# exact Qt it was built with. The distribution packages must outlive Qt's
+# updates, so they build without it (packaging/build.sh), and Qt compiles the
+# QML when the window first starts, caching it on disk.
+option(ZX_QML_CACHEGEN "Compile the QML ahead of time, for this Qt only" ON)
+set(zx_cachegen)
+if(NOT ZX_QML_CACHEGEN)
+    set(zx_cachegen NO_CACHEGEN)
+endif()
 qt_add_qml_module(zx-player
     URI ZxPlayer
     VERSION 1.0
+    ${zx_cachegen}
     QML_FILES
         qml/Main.qml
         qml/AndroidCompositor.qml

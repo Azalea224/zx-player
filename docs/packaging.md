@@ -7,7 +7,7 @@ as a GitHub release when a version tag is pushed:
 | Package | Built on | Runs on | Qt |
 |---|---|---|---|
 | `zx-player-<v>-x86_64.AppImage` | Ubuntu 22.04, with Qt 6.8.3 from Qt's own binaries (aqtinstall) | glibc 2.35 or newer | its own |
-| `zx-player_<v>-1_amd64.deb` | Debian 13 (trixie) | Debian 13, Ubuntu 25.04 or newer | the distribution's, 6.8 or newer |
+| `zx-player_<v>-1_amd64.deb` | Debian 13 (trixie) | Debian 13; Ubuntu 25.04 or newer should work too (not tried) | the distribution's, 6.8 or newer |
 | `zx-player-<v>-1.fc<n>.x86_64.rpm` | Fedora's latest release | that Fedora release or newer | the distribution's |
 | `zx-player-<v>-1-x86_64.pkg.tar.gz`, with its `PKGBUILD` | Arch Linux | Arch Linux | the distribution's |
 
@@ -28,6 +28,16 @@ under `/usr` (the AppImage's `usr/` inside it):
 | `share/dbus-1/services/io.github.Azalea224.ZxPlayer.service` | D-Bus activation, through the unit |
 | `share/applications/io.github.Azalea224.ZxPlayer.desktop`, `share/icons/hicolor/scalable/apps/io.github.Azalea224.ZxPlayer.svg` | the launcher entry and icon |
 | `share/licenses/zx-player/LICENSE`, `share/doc/zx-player/README.md` | moved where Debian (`copyright`) and Fedora (`%license`, `%doc`) keep them |
+
+The window's QML isn't compiled ahead of time in the packages
+(`-DZX_QML_CACHEGEN=OFF`, frontend/CMakeLists.txt): qmlcachegen's C++ calls
+Qt's private API, which ties a binary to the exact Qt it was built with.
+Debian said so outright (`qt6-declarative-private-abi (= 6.8.2)` in the
+first .deb's `Depends`), and the Arch and Fedora packages would have broken
+at their distribution's next Qt update. Qt compiles the QML when the window
+first starts instead, and caches it in `~/.cache/zx-player/qmlcache`. The
+packages' binaries then use only Qt's public API: none of its
+`Qt_6_PRIVATE_API` symbols.
 
 What they need at run time, besides Qt: Waydroid, curl (Settings, update
 checks), polkit's pkexec (the password dialogs) and systemd's user
