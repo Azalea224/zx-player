@@ -1,0 +1,64 @@
+{
+    "id": "twin-stick",
+    "name": "Twin-stick shooter",
+    "description": "Move with W, A, S and D, aim by dragging with the mouse. Fire on F, aim on Q, jump on Space, reload on R, crouch on C.",
+    "profile": {
+        "version": 1,
+        "mouseAsFinger": true,
+        "shownWhilePlaying": true,
+        "controls": [
+            {
+                "type": "dpad",
+                "keys": [
+                    87,
+                    65,
+                    83,
+                    68
+                ],
+                "x": 0.15,
+                "y": 0.72,
+                "radius": 0.12
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    70
+                ],
+                "x": 0.88,
+                "y": 0.68
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    81
+                ],
+                "x": 0.94,
+                "y": 0.48
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    32
+                ],
+                "x": 0.94,
+                "y": 0.86
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    82
+                ],
+                "x": 0.8,
+                "y": 0.88
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    67
+                ],
+                "x": 0.7,
+                "y": 0.9
+            }
+        ]
+    }
+}

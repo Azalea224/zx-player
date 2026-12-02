@@ -1,0 +1,9 @@
+{
+    "id": "mobile-legends",
+    "name": "Mobile Legends: Bang Bang",
+    "description": "A starting layout to adjust, not the game's own button places: a move stick and four action buttons.",
+    "packages": [
+        "com.mobile.legends"
+    ],
+    "template": "stick-buttons"
+}

@@ -1,0 +1,9 @@
+{
+    "id": "roblox",
+    "name": "Roblox",
+    "description": "A starting layout to adjust, not the game's own button places: a move stick and four action buttons.",
+    "packages": [
+        "com.roblox.client"
+    ],
+    "template": "stick-buttons"
+}

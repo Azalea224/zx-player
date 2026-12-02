@@ -1,0 +1,24 @@
+{
+    "id": "pan-wasd",
+    "name": "Pan with WASD",
+    "description": "W, A, S and D move the view: each drags a finger the other way from the middle of the screen. For strategy and map games.",
+    "profile": {
+        "version": 1,
+        "mouseAsFinger": true,
+        "shownWhilePlaying": true,
+        "controls": [
+            {
+                "type": "dpad",
+                "keys": [
+                    83,
+                    68,
+                    87,
+                    65
+                ],
+                "x": 0.5,
+                "y": 0.45,
+                "radius": 0.2
+            }
+        ]
+    }
+}

@@ -1,0 +1,9 @@
+{
+    "id": "clash-royale",
+    "name": "Clash Royale",
+    "description": "A starting layout to adjust, not the game's own button places: the keys 1 to 4 on a row at the bottom, for the cards.",
+    "packages": [
+        "com.supercell.clashroyale"
+    ],
+    "template": "tap-grid"
+}

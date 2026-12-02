@@ -21,11 +21,6 @@ QPointF onScreen(qreal x, qreal y)
     return { std::clamp(x, 0.0, 1.0), std::clamp(y, 0.0, 1.0) };
 }
 
-int keyCount(Control::Type type)
-{
-    return type == Control::Type::DPad ? 4 : 1;
-}
-
 } // namespace
 
 QString Control::typeName(Type type)
@@ -52,6 +47,57 @@ bool Control::typeFromName(const QString &name, Type *type)
         }
     }
     return false;
+}
+
+int Control::keyCount(Type type)
+{
+    return type == Type::DPad ? 4 : 1;
+}
+
+bool Control::fromJson(const QJsonObject &object, Control *control)
+{
+    if (!typeFromName(object.value(u"type"_s).toString(), &control->type))
+        return false;
+    control->at = onScreen(object.value(u"x"_s).toDouble(0.5), object.value(u"y"_s).toDouble(0.5));
+    control->to = onScreen(object.value(u"toX"_s).toDouble(control->at.x()),
+                           object.value(u"toY"_s).toDouble(control->at.y()));
+    control->radius = std::clamp(object.value(u"radius"_s).toDouble(0.12), 0.03, 0.4);
+    control->duration = std::clamp(object.value(u"duration"_s).toInt(200), 16, 5000);
+    control->rate = std::clamp(object.value(u"rate"_s).toInt(10), 1, 30);
+    control->keys = QList<int>(keyCount(control->type), 0);
+    const QJsonArray keys = object.value(u"keys"_s).toArray();
+    for (qsizetype i = 0; i < control->keys.size() && i < keys.size(); ++i)
+        control->keys[i] = keys.at(i).toInt();
+    return true;
+}
+
+QJsonObject Control::toJson() const
+{
+    QJsonObject object {
+        { u"type"_s, typeName(type) },
+        { u"x"_s, at.x() },
+        { u"y"_s, at.y() },
+    };
+    QJsonArray array;
+    for (int key : keys)
+        array << key;
+    object.insert(u"keys"_s, array);
+    switch (type) {
+    case Type::DPad:
+        object.insert(u"radius"_s, radius);
+        break;
+    case Type::Swipe:
+        object.insert(u"toX"_s, to.x());
+        object.insert(u"toY"_s, to.y());
+        object.insert(u"duration"_s, duration);
+        break;
+    case Type::Repeat:
+        object.insert(u"rate"_s, rate);
+        break;
+    case Type::Tap:
+        break;
+    }
+    return object;
 }
 
 ControlsModel::ControlsModel(QObject *parent)
@@ -162,7 +208,7 @@ int ControlsModel::add(const QString &type, qreal x, qreal y)
     if (!Control::typeFromName(type, &control.type))
         return -1;
     control.at = onScreen(x, y);
-    control.keys = QList<int>(keyCount(control.type), 0);
+    control.keys = QList<int>(Control::keyCount(control.type), 0);
     if (control.type == Control::Type::DPad)
         control.keys = { Qt::Key_W, Qt::Key_A, Qt::Key_S, Qt::Key_D };
     // A swipe goes up from where it starts, or down near the top.
@@ -253,10 +299,15 @@ QString ControlsModel::keyName(int key)
     return name.isEmpty() ? u"?"_s : name;
 }
 
-QString ControlsModel::fileFor(const QString &directory, const QString &packageName)
+bool ControlsModel::isPackageName(const QString &name)
 {
     static const QRegularExpression package(u"^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$"_s);
-    if (directory.isEmpty() || !package.match(packageName).hasMatch())
+    return package.match(name).hasMatch();
+}
+
+QString ControlsModel::fileFor(const QString &directory, const QString &packageName)
+{
+    if (directory.isEmpty() || !isPackageName(packageName))
         return { };
     return QDir(directory).filePath(packageName + u".json"_s);
 }
@@ -292,22 +343,9 @@ void ControlsModel::load()
             mouseAsFinger = root.value(u"mouseAsFinger"_s).toBool(true);
             shown = root.value(u"shownWhilePlaying"_s).toBool(true);
             for (const QJsonValue &value : root.value(u"controls"_s).toArray()) {
-                const QJsonObject object = value.toObject();
                 Control control;
-                if (!Control::typeFromName(object.value(u"type"_s).toString(), &control.type))
-                    continue;
-                control.at = onScreen(object.value(u"x"_s).toDouble(0.5),
-                                      object.value(u"y"_s).toDouble(0.5));
-                control.to = onScreen(object.value(u"toX"_s).toDouble(control.at.x()),
-                                      object.value(u"toY"_s).toDouble(control.at.y()));
-                control.radius = std::clamp(object.value(u"radius"_s).toDouble(0.12), 0.03, 0.4);
-                control.duration = std::clamp(object.value(u"duration"_s).toInt(200), 16, 5000);
-                control.rate = std::clamp(object.value(u"rate"_s).toInt(10), 1, 30);
-                control.keys = QList<int>(keyCount(control.type), 0);
-                const QJsonArray keys = object.value(u"keys"_s).toArray();
-                for (qsizetype i = 0; i < control.keys.size() && i < keys.size(); ++i)
-                    control.keys[i] = keys.at(i).toInt();
-                controls << control;
+                if (Control::fromJson(value.toObject(), &control))
+                    controls << control;
             }
         }
     }
@@ -333,33 +371,8 @@ void ControlsModel::save()
         return;
 
     QJsonArray controls;
-    for (const Control &control : std::as_const(m_controls)) {
-        QJsonObject object {
-            { u"type"_s, Control::typeName(control.type) },
-            { u"x"_s, control.at.x() },
-            { u"y"_s, control.at.y() },
-        };
-        QJsonArray keys;
-        for (int key : control.keys)
-            keys << key;
-        object.insert(u"keys"_s, keys);
-        switch (control.type) {
-        case Control::Type::DPad:
-            object.insert(u"radius"_s, control.radius);
-            break;
-        case Control::Type::Swipe:
-            object.insert(u"toX"_s, control.to.x());
-            object.insert(u"toY"_s, control.to.y());
-            object.insert(u"duration"_s, control.duration);
-            break;
-        case Control::Type::Repeat:
-            object.insert(u"rate"_s, control.rate);
-            break;
-        case Control::Type::Tap:
-            break;
-        }
-        controls << object;
-    }
+    for (const Control &control : std::as_const(m_controls))
+        controls << control.toJson();
     const QJsonObject root {
         { u"version"_s, 1 },
         { u"mouseAsFinger"_s, m_mouseAsFinger },

@@ -1,0 +1,44 @@
+{
+    "id": "tap-grid",
+    "name": "Tap grid",
+    "description": "The keys 1 to 4 tap four places in a row at the bottom. For cards and ability bars.",
+    "profile": {
+        "version": 1,
+        "mouseAsFinger": true,
+        "shownWhilePlaying": true,
+        "controls": [
+            {
+                "type": "tap",
+                "keys": [
+                    49
+                ],
+                "x": 0.35,
+                "y": 0.88
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    50
+                ],
+                "x": 0.45,
+                "y": 0.88
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    51
+                ],
+                "x": 0.55,
+                "y": 0.88
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    52
+                ],
+                "x": 0.65,
+                "y": 0.88
+            }
+        ]
+    }
+}

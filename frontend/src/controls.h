@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QJsonObject>
 #include <QList>
 #include <QPointF>
 #include <QString>
@@ -39,6 +40,12 @@ struct Control
     static QString typeName(Type type);
     /// The type named `name`, or false.
     static bool typeFromName(const QString &name, Type *type);
+    /// How many keys a control of `type` has: a D-pad's four, or one.
+    static int keyCount(Type type);
+    /// A control as a profile's file has it. False for a type nobody knows;
+    /// anything else that is missing or out of range becomes what fits.
+    static bool fromJson(const QJsonObject &object, Control *control);
+    QJsonObject toJson() const;
 };
 
 /// An app's button mapping: its controls and two switches, saved in
@@ -117,6 +124,8 @@ public:
 
     /// A key's name for a control's label: "W", "Space", empty for none.
     Q_INVOKABLE static QString keyName(int key);
+    /// Whether `name` is an Android package name, e.g. `org.example.game`.
+    static bool isPackageName(const QString &name);
     /// The profile's file for `packageName`, or empty if that isn't a
     /// package name.
     static QString fileFor(const QString &directory, const QString &packageName);

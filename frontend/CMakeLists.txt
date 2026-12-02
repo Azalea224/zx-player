@@ -35,6 +35,7 @@ qt_add_qml_module(zxplayer_core
         src/androidwindows.h src/androidwindows.cpp
         src/applistmodel.h src/applistmodel.cpp
         src/changequeue.h src/changequeue.cpp
+        src/controlpresets.h src/controlpresets.cpp
         src/controls.h src/controls.cpp
         src/daemonclient.h src/daemonclient.cpp
         src/dbusvalue.h src/dbusvalue.cpp
@@ -49,6 +50,28 @@ target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
                                            Qt6::WaylandCompositor)
 target_link_libraries(zxplayer_core PRIVATE Qt6::WaylandCompositorPrivate)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
+# The controls' presets, inside the binary as :/presets (src/controlpresets.h).
+qt_add_resources(zxplayer_core presets PREFIX /
+    FILES
+        presets/among-us.json
+        presets/brawl-stars.json
+        presets/call-of-duty-mobile.json
+        presets/clash-of-clans.json
+        presets/clash-royale.json
+        presets/free-fire.json
+        presets/genshin-impact.json
+        presets/minecraft.json
+        presets/mobile-legends.json
+        presets/pan-wasd.json
+        presets/postknight-2.json
+        presets/pubg-mobile.json
+        presets/roblox.json
+        presets/stick-buttons.json
+        presets/subway-surfers.json
+        presets/swipe-arrows.json
+        presets/tap-grid.json
+        presets/twin-stick.json
+)
 
 # The app: its window and views, the QML module ZxPlayer. A QApplication, for
 # the desktop's widget style (src/desktopstyle.h).
@@ -77,6 +100,7 @@ qt_add_qml_module(zx-player
         qml/ControlsOverlay.qml
         qml/ControlMarker.qml
         qml/ControlsToolbar.qml
+        qml/PresetsList.qml
         qml/StatusHeader.qml
         qml/Notice.qml
         qml/Banner.qml

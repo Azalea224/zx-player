@@ -1,0 +1,9 @@
+{
+    "id": "postknight-2",
+    "name": "Postknight 2",
+    "description": "A starting layout to adjust, not the game's own button places: the keys 1 to 4 on a row at the bottom.",
+    "packages": [
+        "com.kurechii.postknight2"
+    ],
+    "template": "tap-grid"
+}

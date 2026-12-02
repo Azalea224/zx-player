@@ -1,0 +1,9 @@
+{
+    "id": "genshin-impact",
+    "name": "Genshin Impact",
+    "description": "A starting layout to adjust, not the game's own button places: a move stick and four action buttons.",
+    "packages": [
+        "com.miHoYo.GenshinImpact"
+    ],
+    "template": "stick-buttons"
+}

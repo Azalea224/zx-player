@@ -1,0 +1,9 @@
+{
+    "id": "minecraft",
+    "name": "Minecraft",
+    "description": "A starting layout to adjust, not the game's own button places: a move stick and four action buttons.",
+    "packages": [
+        "com.mojang.minecraftpe"
+    ],
+    "template": "stick-buttons"
+}

@@ -1,0 +1,56 @@
+{
+    "id": "swipe-arrows",
+    "name": "Swipe with the arrow keys",
+    "description": "Each arrow key swipes its way from the middle of the screen. For runners and other swipe games.",
+    "profile": {
+        "version": 1,
+        "mouseAsFinger": true,
+        "shownWhilePlaying": true,
+        "controls": [
+            {
+                "type": "swipe",
+                "keys": [
+                    16777235
+                ],
+                "x": 0.5,
+                "y": 0.42,
+                "toX": 0.5,
+                "toY": 0.22,
+                "duration": 200
+            },
+            {
+                "type": "swipe",
+                "keys": [
+                    16777234
+                ],
+                "x": 0.44,
+                "y": 0.5,
+                "toX": 0.29,
+                "toY": 0.5,
+                "duration": 200
+            },
+            {
+                "type": "swipe",
+                "keys": [
+                    16777237
+                ],
+                "x": 0.5,
+                "y": 0.58,
+                "toX": 0.5,
+                "toY": 0.78,
+                "duration": 200
+            },
+            {
+                "type": "swipe",
+                "keys": [
+                    16777236
+                ],
+                "x": 0.56,
+                "y": 0.5,
+                "toX": 0.71,
+                "toY": 0.5,
+                "duration": 200
+            }
+        ]
+    }
+}

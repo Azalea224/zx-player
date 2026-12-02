@@ -1,0 +1,56 @@
+{
+    "id": "stick-buttons",
+    "name": "Left stick and action buttons",
+    "description": "A stick at the bottom left on W, A, S and D, and four buttons at the bottom right on J, K, L and Space.",
+    "profile": {
+        "version": 1,
+        "mouseAsFinger": true,
+        "shownWhilePlaying": true,
+        "controls": [
+            {
+                "type": "dpad",
+                "keys": [
+                    87,
+                    65,
+                    83,
+                    68
+                ],
+                "x": 0.15,
+                "y": 0.72,
+                "radius": 0.12
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    74
+                ],
+                "x": 0.74,
+                "y": 0.82
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    75
+                ],
+                "x": 0.84,
+                "y": 0.68
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    76
+                ],
+                "x": 0.93,
+                "y": 0.52
+            },
+            {
+                "type": "tap",
+                "keys": [
+                    32
+                ],
+                "x": 0.91,
+                "y": 0.85
+            }
+        ]
+    }
+}

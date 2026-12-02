@@ -1,0 +1,9 @@
+{
+    "id": "pubg-mobile",
+    "name": "PUBG Mobile",
+    "description": "A starting layout to adjust, not the game's own button places: a move stick and shooter buttons.",
+    "packages": [
+        "com.tencent.ig"
+    ],
+    "template": "twin-stick"
+}

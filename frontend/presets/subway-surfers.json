@@ -1,0 +1,9 @@
+{
+    "id": "subway-surfers",
+    "name": "Subway Surfers",
+    "description": "A starting layout to adjust, not the game's own button places: the arrow keys swipe their way.",
+    "packages": [
+        "com.kiloo.subwaysurf"
+    ],
+    "template": "swipe-arrows"
+}

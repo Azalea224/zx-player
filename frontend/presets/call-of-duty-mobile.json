@@ -1,0 +1,9 @@
+{
+    "id": "call-of-duty-mobile",
+    "name": "Call of Duty: Mobile",
+    "description": "A starting layout to adjust, not the game's own button places: a move stick and shooter buttons.",
+    "packages": [
+        "com.activision.callofduty.shooter"
+    ],
+    "template": "twin-stick"
+}
