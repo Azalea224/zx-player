@@ -273,9 +273,9 @@ verification log), and for the frontend `docs/frontend.md`.
    Settings, Network, "Download apps over TCP" (frontend.md, F9;
    `GetNetwork`, `SetQuicBlocked` and `zxctl network` in api.md;
    integration doc §6.18). Checked with tests, `systemd-analyze verify`
-   and a read-only `GetNetwork` on this machine. **Not checked:** the
-   switch for real (it asks for the password and writes a drop-in to
-   `/etc`), and it isn't installed yet.
+   and a read-only `GetNetwork` on this machine, and installed the same
+   day (below). **Not checked:** the switch for real (it asks for the
+   password and writes a drop-in to `/etc`).
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -291,13 +291,17 @@ the window, zx-player's Home as the home screen, the same design
 tightened, the current tab in a rounded outline.
 
 The daemon, `zxctl` and the frontend were installed with `./install.fish`,
-last on 2026-12-02 from `51522b4`, at the maintainer's request, with
-Android off: F8's button mapping, the window's GPU buffers, and F9's
-images in the daemon (capability `images`) and the window (the Settings
-tab). The installer restarted the running daemon. Checked after the
-install: the daemon's capabilities, `zxctl images` and `images check`
-against this machine's Waydroid and `ota.waydro.id`, and the installed
-window headless in `cage`, with the gear in its top bar, a GPU client's
+last on 2026-12-02 from `bc2c1d6`, at the maintainer's request, with
+Android off and no window open: the QUIC switch in the daemon
+(capability `network`) and the window (Settings, Network). The installer
+restarted the running daemon. Checked after the install: the daemon's
+capabilities, `zxctl network` (this machine can block QUIC; it isn't
+blocked), and the installed window headless in `cage`, starting cleanly
+with nothing started. The install before it, of `51522b4` the same day,
+brought F8's button mapping, the window's GPU buffers, and F9's images
+(capability `images`), and was checked with `zxctl images` and `images
+check` against this machine's Waydroid and `ota.waydro.id`, and the
+installed window headless, with the gear in its top bar, a GPU client's
 dmabufs drawn in a tab, and nothing started. Before that, the install
 of `ed0a344` (the window after the cleanup) was checked with `tst_e2e`
 against the installed daemon. Reinstall after changes
