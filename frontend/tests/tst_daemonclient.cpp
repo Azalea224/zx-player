@@ -260,6 +260,7 @@ private slots:
         QVERIFY(DaemonClient::timeoutFor(u"RemoveApp"_s) >= 7 * 60'000 + 30'000);
         // GitHub gets 25 s from the daemon.
         QCOMPARE(DaemonClient::timeoutFor(u"CheckUpdate"_s), 40'000);
+        QCOMPARE(DaemonClient::timeoutFor(u"SetTranslation"_s), 45 * 60'000);
         // And more than libdbus's default of 25 s for everything else.
         QVERIFY(DaemonClient::timeoutFor(u"GetAll"_s) > 25'000);
     }

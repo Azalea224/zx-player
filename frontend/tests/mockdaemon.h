@@ -76,6 +76,11 @@ public:
     void setNetwork(const QVariantMap &network) { m_network = network; }
     /// The values SetQuicBlocked was called with, in order.
     QList<bool> quicChanges() const { return m_quicChanges; }
+    /// What GetTranslation answers (docs/api.md). SetTranslation changes
+    /// its `installed` unless scripted to fail.
+    void setTranslation(const QVariantMap &translation) { m_translation = translation; }
+    /// The layers SetTranslation was called with, in order.
+    QStringList translationChanges() const { return m_translationChanges; }
     /// What CheckUpdate answers (docs/api.md), unless scripted to fail.
     void setUpdate(const QVariantMap &update) { m_update = update; }
 
@@ -102,6 +107,8 @@ public slots:
     void CancelImages();
     QVariantMap GetNetwork();
     void SetQuicBlocked(bool blocked);
+    QVariantMap GetTranslation();
+    void SetTranslation(const QString &layer);
     QVariantMap CheckUpdate();
 
 signals:
@@ -130,5 +137,7 @@ private:
     QList<QVariantMap> m_imageChanges;
     QVariantMap m_network;
     QList<bool> m_quicChanges;
+    QVariantMap m_translation;
+    QStringList m_translationChanges;
     QVariantMap m_update;
 };

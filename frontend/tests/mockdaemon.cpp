@@ -198,6 +198,20 @@ void MockDaemon::SetQuicBlocked(bool blocked)
     answer(u"SetQuicBlocked"_s);
 }
 
+QVariantMap MockDaemon::GetTranslation()
+{
+    answer(u"GetTranslation"_s, { m_translation });
+    return m_translation;
+}
+
+void MockDaemon::SetTranslation(const QString &layer)
+{
+    m_translationChanges << layer;
+    if (m_replies.value(u"SetTranslation"_s).error.isEmpty())
+        m_translation[u"installed"_s] = layer;
+    answer(u"SetTranslation"_s);
+}
+
 QVariantMap MockDaemon::CheckUpdate()
 {
     answer(u"CheckUpdate"_s, { m_update });

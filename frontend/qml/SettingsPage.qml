@@ -4,8 +4,9 @@ import ZxPlayer.Core
 
 // The Settings tab (docs/frontend.md, F9): Android's images, through an
 // ImagesModel, which asks the update servers once the tab first shows; and
-// Android's network, through a NetworkModel; and zx-player's own updates,
-// through an UpdateModel, which asks once, as the tab first shows.
+// Android's network, through a NetworkModel; ARM translation, through a
+// TranslationModel; and zx-player's own updates, through an UpdateModel,
+// which asks once, as the tab first shows.
 ImagesSettings {
     id: settings
 
@@ -44,9 +45,10 @@ ImagesSettings {
         if (visible && loaded && initialized && !checked && !checking)
             images.check();
 
-        if (visible)
+        if (visible) {
             network.refresh();
-
+            translation.refresh();
+        }
         if (visible && update.available && !update.checked && !update.checking)
             update.check();
 
@@ -68,6 +70,26 @@ ImagesSettings {
             error: network.error
             onQuicBlockRequested: (blocked) => {
                 network.setQuicBlocked(blocked);
+            }
+        },
+        TranslationSettings {
+            id: translationSection
+
+            Layout.fillWidth: true
+            available: translation.available
+            loaded: translation.loaded
+            supported: translation.supported
+            reason: translation.reason
+            installed: translation.installed
+            recommended: translation.recommended
+            layers: translation.layers
+            busy: translation.busy
+            job: translation.job
+            done: translation.done
+            total: translation.total
+            error: translation.error
+            onChangeRequested: (layer) => {
+                translation.set(layer);
             }
         },
         UpdateSettings {
@@ -93,6 +115,15 @@ ImagesSettings {
         id: update
 
         client: DaemonClient
+    }
+
+    TranslationModel {
+        id: translation
+
+        client: DaemonClient
+        onFinished: (result) => {
+            translationSection.result = result;
+        }
     }
 
     NetworkModel {

@@ -126,13 +126,14 @@ int DaemonClient::timeoutFor(const QString &method)
     // The daemon's own limits are in docs/frontend.md. libdbus's default of
     // 25 s would cut most of these calls off. SetQuicBlocked waits for the
     // password dialog, which the daemon gives 5 min. CheckUpdate asks GitHub,
-    // for up to 25 s.
+    // for up to 25 s. SetTranslation stops Android, downloads for up to
+    // 30 min and then waits for the password dialog for up to 10.
     using namespace std::chrono_literals;
     static const QHash<QString, std::chrono::milliseconds> timeouts = {
-        { u"Start"_s, 2min },      { u"StartOn"_s, 2min },     { u"Stop"_s, 2min },
-        { u"ListApps"_s, 2min },   { u"LaunchApp"_s, 2min },   { u"InstallApk"_s, 10min },
-        { u"RemoveApp"_s, 15min }, { u"CheckImages"_s, 3min }, { u"SetQuicBlocked"_s, 6min },
-        { u"CheckUpdate"_s, 40s },
+        { u"Start"_s, 2min },      { u"StartOn"_s, 2min },         { u"Stop"_s, 2min },
+        { u"ListApps"_s, 2min },   { u"LaunchApp"_s, 2min },       { u"InstallApk"_s, 10min },
+        { u"RemoveApp"_s, 15min }, { u"CheckImages"_s, 3min },     { u"SetQuicBlocked"_s, 6min },
+        { u"CheckUpdate"_s, 40s }, { u"SetTranslation"_s, 45min },
     };
     return int(timeouts.value(method, 30s).count());
 }

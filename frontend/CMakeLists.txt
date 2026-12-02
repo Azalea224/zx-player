@@ -43,6 +43,7 @@ qt_add_qml_module(zxplayer_core
         src/networkmodel.h src/networkmodel.cpp
         src/touchmapper.h src/touchmapper.cpp
         src/updatemodel.h src/updatemodel.cpp
+        src/translationmodel.h src/translationmodel.cpp
         src/viewporter.h src/viewporter.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
@@ -110,6 +111,7 @@ qt_add_qml_module(zx-player
         qml/ImagesSettings.qml
         qml/NetworkSettings.qml
         qml/UpdateSettings.qml
+        qml/TranslationSettings.qml
         qml/SettingsPage.qml
 )
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
