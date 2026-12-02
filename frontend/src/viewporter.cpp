@@ -5,7 +5,6 @@
 #include <QSet>
 #include <QWaylandCompositor>
 #include <QWaylandSurface>
-#include <QWaylandViewporter>
 #include <QtWaylandCompositor/private/qwayland-server-viewporter.h>
 #include <QtWaylandCompositor/private/qwaylandsurface_p.h>
 
@@ -127,22 +126,21 @@ Viewporter::Viewporter(QWaylandCompositor *compositor)
     : QObject(compositor)
     , m_global(std::make_unique<Global>(compositor->display()))
 {
-    // A Qt Quick compositor comes with Qt's viewporter, an extension of
-    // its own making, which joins the compositor's extensions once it is
-    // initialized, on a later turn of the event loop. Clients would use
-    // that one, the later global, so it goes, and its global with it.
-    QMetaObject::invokeMethod(
-            this,
-            [compositor] {
-                const auto extensions = compositor->extensions();
-                for (QWaylandCompositorExtension *extension : extensions) {
-                    if (qobject_cast<QWaylandViewporter *>(extension)) {
-                        qCDebug(lc) << "Qt's viewporter removed";
-                        delete extension;
-                    }
-                }
+    // A Qt Quick compositor comes with Qt's viewporter, which it owns and
+    // deletes itself, so it can't be deleted here (that crashed when the
+    // window closed), and its global can't be reached to remove it.
+    // Clients would use that one, the later global, so the display hides
+    // every viewporter global but this one from them. Qt sets no filter
+    // of its own. The display goes before this object does, so the filter
+    // never outlives what it points to.
+    wl_display_set_global_filter(
+            compositor->display(),
+            [](const wl_client *, const wl_global *global, void *ours) {
+                return qstrcmp(wl_global_get_interface(global)->name, "wp_viewporter") != 0
+                        || wl_global_get_user_data(global) == ours;
             },
-            Qt::QueuedConnection);
+            static_cast<QtWaylandServer::wp_viewporter *>(m_global.get()));
+    qCDebug(lc) << "Qt's viewporter hidden from clients";
 }
 
 Viewporter::~Viewporter() = default;

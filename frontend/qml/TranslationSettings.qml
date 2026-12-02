@@ -110,7 +110,7 @@ ColumnLayout {
 
                     objectName: "translationLayer"
                     Accessible.name: qsTr("Translation layer")
-                    Layout.preferredWidth: 280
+                    Layout.preferredWidth: 340
                     enabled: !section.busy
                     model: section.layers.map((layer) => {
                         return layer.id === section.recommended ? qsTr("%1 (recommended here)").arg(layer.name) : layer.name;

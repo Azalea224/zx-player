@@ -1351,6 +1351,17 @@ lost, and a click on Calculator's tab brought it back live. A headless
 `cage` doesn't show the fault at all: there the hwcomposer makes no
 snapshot, and the old build passes too.
 
+**Deleting Qt's viewporter crashed the window when it closed** (found
+later that day, from a core dump of every exit since `bc69802`): the
+compositor owns it and deletes it again. Since then Qt's stays, and a
+global filter on the display (`wl_display_set_global_filter`, which Qt
+doesn't use) hides every `wp_viewporter` global but the window's own
+from clients. Checked offscreen with `WAYLAND_DEBUG=server`: Android's
+registry lists one `wp_viewporter`, it binds it and sets its sources
+through it, and the window exits cleanly, with and without Android.
+**Not checked again:** the second app's snapshot on the desktop, which
+only shows there.
+
 **A configure of another size doesn't resize Android.** The window sent
 Android's toplevel a configure at the stage's new size (branch
 `wip/resize-follows-window`). `waydroid.display_width` and `height`
