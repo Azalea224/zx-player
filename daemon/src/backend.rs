@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use async_trait::async_trait;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -76,6 +76,102 @@ pub struct AppInfo {
     pub launchable: bool,
     /// Absolute icon path, empty if unknown.
     pub icon: String,
+}
+
+/// Android's images as `GetImages` reports them (capability `images`,
+/// docs/api.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Images {
+    /// The backend has images at all.
+    pub initialized: bool,
+    /// The system image's type: `VANILLA`, `GAPPS` or `FOSS`; empty when
+    /// unknown, as with `preinstalled` images.
+    pub system_type: String,
+    /// The ROM, such as `lineage`.
+    pub rom_type: String,
+    /// The update servers ("channels") of the system and vendor images.
+    pub system_channel: String,
+    pub vendor_channel: String,
+    /// The backend's own update servers, which a fresh setup would use.
+    pub default_system_channel: String,
+    pub default_vendor_channel: String,
+    /// `MAINLINE`, or a device's own vendor image.
+    pub vendor_type: String,
+    /// When the installed images were built, in seconds since the epoch; 0
+    /// when unknown.
+    pub system_datetime: i64,
+    pub vendor_datetime: i64,
+    /// The images come with the system's packages, so they can't be changed.
+    pub preinstalled: bool,
+    /// The update servers are the backend's own, which need no password.
+    pub official: bool,
+    /// waydroid-nvidia's setup is installed.
+    pub nvidia_setup: bool,
+    /// Its driver mode, empty with Waydroid's own vendor image.
+    pub nvidia_mode: String,
+    /// Its mode's own OpenGL ES driver instead of ANGLE.
+    pub nvidia_native_gl: bool,
+    /// The step of the change in progress, empty when there is none.
+    pub job: String,
+}
+
+/// A build an update server offers.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ImageBuild {
+    /// The system type (`VANILLA`, `GAPPS`, `FOSS`) or the vendor type.
+    pub kind: String,
+    /// The ROM's version, such as `20.0` for LineageOS 20.
+    pub version: String,
+    /// Android's version for it, such as `13`; empty when unknown.
+    pub android: String,
+    /// When it was built, in seconds since the epoch.
+    pub datetime: i64,
+    /// The download's size in bytes.
+    pub size: u64,
+}
+
+/// What the update servers offer (`CheckImages`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ImageOffer {
+    /// The newest build of each system type the system channel has.
+    pub system: Vec<ImageBuild>,
+    /// The newest build of the installed vendor type.
+    pub vendor: Option<ImageBuild>,
+    /// The installed system build, if the channel still lists it.
+    pub installed: Option<ImageBuild>,
+    /// A newer build of the installed system or vendor image exists.
+    pub update: bool,
+}
+
+/// What `ChangeImages` changes; `None` keeps what is installed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ImageChange {
+    pub system_type: Option<String>,
+    pub system_channel: Option<String>,
+    pub vendor_channel: Option<String>,
+    /// A waydroid-nvidia driver mode, or `official` for the backend's own
+    /// vendor image.
+    pub nvidia_mode: Option<String>,
+    pub nvidia_native_gl: Option<bool>,
+    /// Also get newer builds of the images kept.
+    pub update: bool,
+}
+
+/// `ChangeImages`' progress and end (the `ImagesProgress` and
+/// `ImagesFinished` signals).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImagesEvent {
+    /// `step` is `stopping`, `preparing`, `downloading`, `checking`,
+    /// `installing`, `configuring` or `driver`; `done` and `total` count the
+    /// bytes of a download, 0 otherwise.
+    Progress {
+        step: String,
+        message: String,
+        done: u64,
+        total: u64,
+    },
+    /// `result` is `changed`, `cancelled` or `failed`, with why in `message`.
+    Finished { result: String, message: String },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -170,5 +266,26 @@ pub trait Backend: Send + Sync {
     }
     async fn set_prop(&self, _key: &str, _value: &str) -> Result<()> {
         Err(Error::NotSupported)
+    }
+
+    /// Android's images (capability `images`).
+    async fn images(&self) -> Result<Images> {
+        Err(Error::NotSupported)
+    }
+    /// What the update servers offer, read from the network.
+    async fn check_images(&self) -> Result<ImageOffer> {
+        Err(Error::NotSupported)
+    }
+    /// Starts changing the images, stopping Android first, and returns once
+    /// the change has started; `subscribe_images` reports the rest.
+    async fn change_images(&self, _change: ImageChange) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+    async fn cancel_images(&self) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+    /// `change_images`' progress and end. The default never sends.
+    fn subscribe_images(&self) -> broadcast::Receiver<ImagesEvent> {
+        broadcast::channel(1).1
     }
 }

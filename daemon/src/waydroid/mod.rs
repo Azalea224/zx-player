@@ -10,6 +10,7 @@ mod apps_changed;
 mod cli;
 mod entries;
 mod gpu;
+mod images;
 mod procs;
 mod proxies;
 mod readiness;
@@ -24,7 +25,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::{Stream, StreamExt};
-use tokio::sync::{watch, Mutex, Notify};
+use tokio::sync::{broadcast, watch, Mutex, Notify};
 use tokio::time::{sleep, timeout, Instant, MissedTickBehavior};
 use tracing::{debug, info, warn};
 use zbus::fdo::DBusProxy;
@@ -33,7 +34,10 @@ use zbus::proxy::CacheProperties;
 use zbus::zvariant::Value;
 use zbus::Connection;
 
-use crate::backend::{AppInfo, Backend, Error, Result, State, Status, DISPLAY_DETAIL};
+use crate::backend::{
+    AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Result, State, Status,
+    DISPLAY_DETAIL,
+};
 use proxies::*;
 use readiness::{
     proc_start_usec, session_key, CliProps, PropReader, SESSION_PID, SESSION_START_USEC,
@@ -93,6 +97,11 @@ const PROP_GET_TIMEOUT: Duration = Duration::from_secs(5);
 const FREEZE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long ListApps and app operations wait for Android to finish booting (docs/api.md).
 const READY_WAIT: Duration = Duration::from_secs(60);
+/// `Initializer.Init`, which waits up to 300 s for polkit with other
+/// channels (initializer.py:228-243).
+const INIT_CALL_TIMEOUT: Duration = Duration::from_secs(330);
+/// waydroid-nvidia's setup: a download, and a test of its driver on the GPU.
+const NVIDIA_SETUP_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 const APP_TIMING: apps::Timing = apps::Timing {
     ready: READY_WAIT,
@@ -140,6 +149,18 @@ struct Inner {
     /// Sees Android's uninstall dialog in `/proc` (RemoveApp).
     dialog: procs::DialogProbe,
     stopping: AtomicBool,
+    /// The images' change in progress (ChangeImages), one at a time.
+    images_job: std::sync::Mutex<ImagesJob>,
+    /// Its progress and end: `ImagesProgress`, `ImagesFinished`.
+    images_tx: broadcast::Sender<ImagesEvent>,
+}
+
+/// A change of the images: its step, empty when none runs, and its cancel.
+#[derive(Default)]
+struct ImagesJob {
+    step: String,
+    cancelled: bool,
+    cancel: Arc<Notify>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,6 +209,8 @@ impl WaydroidBackend {
             apps_request: Arc::new(Notify::new()),
             dialog: procs::DialogProbe::new("/proc"),
             stopping: AtomicBool::new(false),
+            images_job: std::sync::Mutex::new(ImagesJob::default()),
+            images_tx: broadcast::channel(64).0,
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
@@ -240,6 +263,7 @@ impl Backend for WaydroidBackend {
             "remove".into(),
             "cached-list".into(),
             "display".into(),
+            "images".into(),
         ]
     }
 
@@ -257,24 +281,83 @@ impl Backend for WaydroidBackend {
     }
 
     async fn stop(&self) -> Result<()> {
-        let inner = &self.inner;
-        let _guard = inner.op_lock.lock().await;
-        let st = inner.refresh_now().await;
-        if matches!(
-            st.state,
-            State::Stopped | State::Unavailable | State::Uninitialized
-        ) {
-            return Ok(());
+        self.inner.stop_android().await
+    }
+
+    async fn images(&self) -> Result<Images> {
+        let cfg = images::read_config(Path::new(WAYDROID_CFG))?;
+        let setup = images::find_on_path(images::NVIDIA_SETUP).is_some();
+        let job = self.inner.images_job.lock().unwrap().step.clone();
+        Ok(images::images_of(
+            cfg.as_ref(),
+            &images::Defaults::read(),
+            setup,
+            &job,
+        ))
+    }
+
+    async fn check_images(&self) -> Result<ImageOffer> {
+        let cfg = images::read_config(Path::new(WAYDROID_CFG))?.ok_or_else(not_initialized)?;
+        images::check(&images::Curl, &cfg).await
+    }
+
+    async fn change_images(&self, change: ImageChange) -> Result<()> {
+        self.inner.waydroid()?;
+        let cfg = images::read_config(Path::new(WAYDROID_CFG))?;
+        let setup = images::find_on_path(images::NVIDIA_SETUP);
+        let plan = images::plan(
+            cfg.as_ref(),
+            &images::Defaults::read(),
+            &change,
+            setup.is_some(),
+        )?;
+        {
+            let mut job = self.inner.images_job.lock().unwrap();
+            if !job.step.is_empty() {
+                return Err(Error::Busy("Android's images are already changing".into()));
+            }
+            *job = ImagesJob {
+                step: "stopping".into(),
+                ..ImagesJob::default()
+            };
         }
-        inner.stopping.store(true, Ordering::SeqCst);
-        inner.refresh.notify_one();
-        let res = inner.stop_session().await;
-        inner.stopping.store(false, Ordering::SeqCst);
-        inner.refresh_now().await;
-        if let Err(e) = &res {
-            inner.set_error(e.to_string());
+        info!(?plan, "changing Android's images");
+        let inner = self.inner.clone();
+        tokio::spawn(async move {
+            let end = inner.run_images(&plan, setup.as_deref()).await;
+            let (result, message) = match end {
+                Ok(()) => ("changed", String::new()),
+                Err(Error::Cancelled(why)) => ("cancelled", why),
+                Err(e) => ("failed", e.to_string()),
+            };
+            info!(result, message, "changing Android's images ended");
+            inner.images_job.lock().unwrap().step.clear();
+            let _ = inner.images_tx.send(ImagesEvent::Finished {
+                result: result.into(),
+                message,
+            });
+            inner.refresh_now().await;
+        });
+        Ok(())
+    }
+
+    async fn cancel_images(&self) -> Result<()> {
+        let mut job = self.inner.images_job.lock().unwrap();
+        match job.step.as_str() {
+            "" => Err(Error::NotRunning("Android's images aren't changing".into())),
+            "driver" => Err(Error::Busy(
+                "the graphics driver's setup runs as root and can't be stopped".into(),
+            )),
+            _ => {
+                job.cancelled = true;
+                job.cancel.notify_one();
+                Ok(())
+            }
         }
-        res
+    }
+
+    fn subscribe_images(&self) -> broadcast::Receiver<ImagesEvent> {
+        self.inner.images_tx.subscribe()
     }
 
     async fn list_apps(&self) -> Result<Vec<AppInfo>> {
@@ -404,6 +487,12 @@ fn method_error_name(e: &zbus::Error) -> Option<(&str, Option<&str>)> {
         zbus::Error::MethodError(name, msg, _) => Some((name.as_str(), msg.as_deref())),
         _ => None,
     }
+}
+
+/// Polkit said no to other channels: dbus-python's name for Waydroid's
+/// `PermissionError` (initializer.py:204-207,242-243).
+fn is_permission_error(e: &zbus::Error) -> bool {
+    matches!(method_error_name(e), Some((name, _)) if name.ends_with(".PermissionError"))
 }
 
 /// `GetSession` raised Waydroid's "not initialized" RuntimeError
@@ -617,10 +706,142 @@ impl Inner {
         })
     }
 
+    /// `Stop`: the session, whoever started it.
+    async fn stop_android(&self) -> Result<()> {
+        let _guard = self.op_lock.lock().await;
+        let st = self.refresh_now().await;
+        if matches!(
+            st.state,
+            State::Stopped | State::Unavailable | State::Uninitialized
+        ) {
+            return Ok(());
+        }
+        self.stopping.store(true, Ordering::SeqCst);
+        self.refresh.notify_one();
+        let res = self.stop_session().await;
+        self.stopping.store(false, Ordering::SeqCst);
+        self.refresh_now().await;
+        if let Err(e) = &res {
+            self.set_error(e.to_string());
+        }
+        res
+    }
+
+    /// The change's step, for `GetImages` and as `ImagesProgress`.
+    fn images_step(&self, step: &str, message: &str, done: u64, total: u64) {
+        self.images_job.lock().unwrap().step = step.to_owned();
+        let _ = self.images_tx.send(ImagesEvent::Progress {
+            step: step.to_owned(),
+            message: message.to_owned(),
+            done,
+            total,
+        });
+    }
+
+    fn images_cancelled(&self) -> Result<()> {
+        if self.images_job.lock().unwrap().cancelled {
+            return Err(Error::Cancelled("Cancelled".into()));
+        }
+        Ok(())
+    }
+
+    /// `ChangeImages`: Android stops, then Waydroid's initializer and
+    /// waydroid-nvidia's setup run as `plan` says (integration doc §6.17).
+    async fn run_images(&self, plan: &images::Plan, setup: Option<&Path>) -> Result<()> {
+        self.images_step("stopping", "Stopping Android", 0, 0);
+        self.stop_android().await?;
+        self.images_cancelled()?;
+        if let Some(params) = &plan.init {
+            self.run_init(params).await?;
+        }
+        if let Some(args) = &plan.nvidia {
+            let setup = setup.ok_or_else(|| {
+                Error::Failed("waydroid-nvidia's setup is no longer installed".into())
+            })?;
+            self.images_cancelled()?;
+            self.images_step("driver", "Setting up the graphics driver", 0, 0);
+            images::run_as_root(setup, args, "driver", &self.images_tx, NVIDIA_SETUP_TIMEOUT)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Waydroid's initializer, followed through its signals until it
+    /// finishes, fails, or is cancelled (integration doc §2.1).
+    async fn run_init(&self, params: &images::InitParams) -> Result<()> {
+        let err = |e: zbus::Error| zerr("Waydroid's initializer", e);
+        let init = InitializerProxy::builder(&self.system)
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await
+            .map_err(err)?;
+        // Subscribed first, so no signal is missed.
+        let mut progress = init.receive_progress_changed().await.map_err(err)?;
+        let mut finished = init.receive_finished().await.map_err(err)?;
+        let mut interrupted = init.receive_interrupted().await.map_err(err)?;
+        let dbus = DBusProxy::new(&self.system).await.map_err(err)?;
+        let mut owner = dbus
+            .receive_name_owner_changed_with_args(&[(0, CONTAINER_BUS_NAME)])
+            .await
+            .map_err(err)?;
+        self.images_cancelled()?;
+        self.images_step("preparing", "Asking the update servers", 0, 0);
+        match timeout(INIT_CALL_TIMEOUT, init.init(params.as_map())).await {
+            Err(_) => {
+                return Err(Error::Timeout(
+                    "Waydroid's initializer didn't answer".into(),
+                ))
+            }
+            Ok(Err(e)) if is_permission_error(&e) => {
+                return Err(Error::Cancelled(
+                    "Not allowed to use those update servers".into(),
+                ))
+            }
+            Ok(Err(e)) => return Err(err(e)),
+            Ok(Ok(())) => {}
+        }
+        let cancel = self.images_job.lock().unwrap().cancel.clone();
+        let mut tracker = images::Tracker::default();
+        loop {
+            tokio::select! {
+                Some(signal) = progress.next() => {
+                    let Ok(args) = signal.args() else { continue };
+                    if let Some(ImagesEvent::Progress { step, message, done, total }) =
+                        tracker.feed(args.message())
+                    {
+                        self.images_step(&step, &message, done, total);
+                    }
+                }
+                Some(_) = finished.next() => return Ok(()),
+                Some(_) = interrupted.next() => {
+                    self.images_cancelled()?;
+                    return Err(Error::Failed(tracker.failure()));
+                }
+                Some(change) = owner.next() => {
+                    if change.args().is_ok_and(|a| a.new_owner().is_none()) {
+                        return Err(Error::Failed(
+                            "Waydroid's container service stopped".into(),
+                        ));
+                    }
+                }
+                _ = cancel.notified() => {
+                    if let Err(e) = init.cancel().await {
+                        warn!("cancelling Waydroid's initializer: {e}");
+                    }
+                }
+            }
+        }
+    }
+
     /// `Start` and `StartOn`: adopt a session that is up or coming up, or start
     /// ours, on `display` if given (docs/api.md).
     async fn start_session(&self, display: Option<&str>) -> Result<()> {
         let _guard = self.op_lock.lock().await;
+        if !self.images_job.lock().unwrap().step.is_empty() {
+            return Err(Error::Busy(
+                "Android's images are changing; start it once that's done".into(),
+            ));
+        }
         let st = self.refresh_now().await;
         match st.state {
             State::Running | State::Frozen => return on_display(&st, display),

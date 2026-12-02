@@ -177,8 +177,8 @@ fn central_dir(src: &dyn Source) -> Result<CentralDir, ApkError> {
         offset: eocd.u32_at(16).or_invalid("corrupt zip archive")?.into(),
     };
     let saturated = entries == SATURATED16
-        || dir.size == SATURATED32.into()
-        || dir.offset == SATURATED32.into();
+        || dir.size == u64::from(SATURATED32)
+        || dir.offset == u64::from(SATURATED32);
     let eocd_at = tail_start + pos as u64;
     if saturated && eocd_at >= EOCD64_LOCATOR_LEN as u64 {
         let locator = src.read_at(eocd_at - EOCD64_LOCATOR_LEN as u64, EOCD64_LOCATOR_LEN)?;

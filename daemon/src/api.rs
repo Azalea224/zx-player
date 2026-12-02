@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use zbus::proxy;
-use zbus::zvariant::OwnedValue;
+use zbus::zvariant::{OwnedValue, Value};
 
 pub const BUS_NAME: &str = "io.github.Azalea224.ZxPlayer";
 pub const OBJECT_PATH: &str = "/io/github/Azalea224/ZxPlayer";
@@ -31,9 +31,24 @@ pub trait Manager {
     /// Returns the installed package's name.
     fn install_apk(&self, path: &str) -> zbus::Result<String>;
     fn remove_app(&self, package: &str) -> zbus::Result<()>;
+    fn get_images(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    fn check_images(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    /// Returns once the change has started; the signals follow it.
+    fn change_images(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    fn cancel_images(&self) -> zbus::Result<()>;
 
     #[zbus(signal)]
     fn apps_changed(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn images_progress(
+        &self,
+        step: String,
+        message: String,
+        done: u64,
+        total: u64,
+    ) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn images_finished(&self, result: String, message: String) -> zbus::Result<()>;
 
     #[zbus(property)]
     fn capabilities(&self) -> zbus::Result<Vec<String>>;

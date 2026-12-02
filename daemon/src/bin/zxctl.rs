@@ -10,6 +10,13 @@
 //!     zxctl install <apk>           # relative paths are made absolute here
 //!     zxctl remove <package>        # waits for the answer in Android's uninstall dialog
 //!     zxctl watch                   # property changes and AppsChanged, until ^C
+//!     zxctl images                  # Android's images (GetImages)
+//!     zxctl images check            # what the update servers offer (CheckImages)
+//!     zxctl images change [--type VANILLA|FOSS|GAPPS] [--system-channel <url>]
+//!                         [--vendor-channel <url>] [--nvidia <mode>|official]
+//!                         [--native-gl on|off] [--update]
+//!                                   # stops Android, then follows the change
+//!     zxctl images cancel
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -27,7 +34,9 @@ use zxplayer::api::ManagerProxy;
 
 const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <name>] | stop \
                      | apps [--json] [--cached] | launch <package> | install <apk> \
-                     | remove <package> | watch";
+                     | remove <package> | watch | images [check | cancel] \
+                     | images change [--type <type>] [--system-channel <url>] \
+                     [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
@@ -41,6 +50,47 @@ struct Args {
     timeout: Duration,
     /// `start` on this Wayland socket (StartOn).
     display: Option<String>,
+    /// `images change`'s options.
+    change: ImageOpts,
+}
+
+/// `images change`'s options, as ChangeImages takes them.
+#[derive(Debug, Default, PartialEq)]
+struct ImageOpts {
+    system_type: Option<String>,
+    system_channel: Option<String>,
+    vendor_channel: Option<String>,
+    nvidia_mode: Option<String>,
+    native_gl: Option<bool>,
+    update: bool,
+}
+
+impl ImageOpts {
+    fn is_empty(&self) -> bool {
+        *self == ImageOpts::default()
+    }
+
+    fn to_options(&self) -> HashMap<&str, Value<'_>> {
+        let mut out = HashMap::new();
+        let texts = [
+            ("system_type", &self.system_type),
+            ("system_channel", &self.system_channel),
+            ("vendor_channel", &self.vendor_channel),
+            ("nvidia_mode", &self.nvidia_mode),
+        ];
+        for (key, v) in texts {
+            if let Some(v) = v {
+                out.insert(key, Value::from(v.as_str()));
+            }
+        }
+        if let Some(on) = self.native_gl {
+            out.insert("nvidia_native_gl", Value::from(on));
+        }
+        if self.update {
+            out.insert("update", Value::from(true));
+        }
+        out
+    }
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -49,9 +99,27 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut cached = false;
     let mut timeout = DEFAULT_START_TIMEOUT;
     let mut display = None;
+    let mut change = ImageOpts::default();
     let mut it = raw.iter();
     while let Some(a) = it.next() {
+        let mut value = |what: &str| {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("{a} needs {what}"))
+        };
         match a.as_str() {
+            "--type" => change.system_type = Some(value("VANILLA, FOSS or GAPPS")?),
+            "--system-channel" => change.system_channel = Some(value("a URL")?),
+            "--vendor-channel" => change.vendor_channel = Some(value("a URL")?),
+            "--nvidia" => change.nvidia_mode = Some(value("a driver mode, or official")?),
+            "--native-gl" => {
+                change.native_gl = Some(match value("on or off")?.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    other => return Err(format!("--native-gl: on or off, not {other}")),
+                })
+            }
+            "--update" => change.update = true,
             "--json" => json = true,
             "--cached" => cached = true,
             "--timeout" => {
@@ -78,8 +146,23 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     if display.is_some() && cmd != "start" {
         return Err("--display goes with start only".into());
     }
+    let changing = cmd == "images" && operand.as_deref() == Some("change");
+    if !change.is_empty() && !changing {
+        return Err(
+            "--type, --system-channel, --vendor-channel, --nvidia, --native-gl and \
+                    --update go with images change only"
+                .into(),
+        );
+    }
+    if changing && change.is_empty() {
+        return Err(
+            "images change needs something to change: --type, --system-channel, \
+                    --vendor-channel, --nvidia, --native-gl or --update"
+                .into(),
+        );
+    }
     match (cmd.as_str(), &operand) {
-        ("status" | "start" | "stop" | "apps" | "watch", None)
+        ("status" | "start" | "stop" | "apps" | "watch" | "images", None)
         | ("launch" | "install" | "remove", Some(_)) => Ok(Args {
             cmd,
             operand,
@@ -87,7 +170,20 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             cached,
             timeout,
             display,
+            change,
         }),
+        ("images", Some(sub)) if ["check", "change", "cancel"].contains(&sub.as_str()) => {
+            Ok(Args {
+                cmd,
+                operand,
+                json,
+                cached,
+                timeout,
+                display,
+                change,
+            })
+        }
+        ("images", Some(sub)) => Err(format!("unknown images command {sub}")),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
         ("install", None) => Err("install needs the path of an APK".into()),
         ("status" | "start" | "stop" | "apps" | "watch", Some(extra)) => {
@@ -229,6 +325,84 @@ fn get_strs(m: &HashMap<String, OwnedValue>, k: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn get_i64(m: &HashMap<String, OwnedValue>, k: &str) -> i64 {
+    m.get(k)
+        .and_then(|v| v.downcast_ref::<i64>().ok())
+        .unwrap_or(0)
+}
+
+fn get_u64(m: &HashMap<String, OwnedValue>, k: &str) -> u64 {
+    m.get(k)
+        .and_then(|v| v.downcast_ref::<u64>().ok())
+        .unwrap_or(0)
+}
+
+/// A build's date, `YYYY-MM-DD` in UTC, from seconds since the epoch.
+fn date_of(secs: i64) -> String {
+    // Days to a civil date (Howard Hinnant's algorithm).
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// One build of CheckImages' reply as a line.
+fn format_build(m: &HashMap<String, OwnedValue>) -> String {
+    let android = get_str(m, "android");
+    format!(
+        "{:<8}  LineageOS {:<5}  Android {:<3}  built {}  {:.0} MB",
+        get_str(m, "type"),
+        get_str(m, "version"),
+        if android.is_empty() {
+            "?".to_owned()
+        } else {
+            android
+        },
+        date_of(get_i64(m, "datetime")),
+        get_u64(m, "size") as f64 / 1e6
+    )
+}
+
+/// Follow ChangeImages until ImagesFinished; the signals' streams are
+/// opened before the call.
+async fn change_images(proxy: &ManagerProxy<'_>, opts: &ImageOpts) -> Result<(), Failure> {
+    let mut progress = proxy.receive_images_progress().await?;
+    let mut finished = proxy.receive_images_finished().await?;
+    proxy.change_images(opts.to_options()).await?;
+    loop {
+        tokio::select! {
+            Some(p) = progress.next() => {
+                let a = p.args()?;
+                let amount = if *a.total() > 0 {
+                    format!("  {:.0}/{:.0} MB", *a.done() as f64 / 1e6, *a.total() as f64 / 1e6)
+                } else {
+                    String::new()
+                };
+                println!("{:<11} {}{amount}", a.step(), a.message());
+            }
+            Some(f) = finished.next() => {
+                let a = f.args()?;
+                return match a.result().as_str() {
+                    "changed" => {
+                        println!("changed; start Android again when you like");
+                        Ok(())
+                    }
+                    result => Err(Failure::Local(format!("{result}: {}", a.message()))),
+                };
+            }
+            else => {
+                return Err(Failure::Bus(zbus::Error::Failure("daemon went away".into())))
+            }
+        }
+    }
+}
+
 fn display(v: &Value<'_>) -> String {
     match v {
         Value::Str(s) => s.to_string(),
@@ -329,6 +503,61 @@ async fn run(args: &Args) -> Result<(), Failure> {
             println!("removed {package}");
         }
         "watch" => watch(&proxy).await?,
+        "images" => match args.operand.as_deref() {
+            None => {
+                let images: BTreeMap<_, _> = proxy.get_images().await?.into_iter().collect();
+                let width = images.keys().map(String::len).max().unwrap_or(0);
+                for (k, v) in &images {
+                    println!("{k:<width$}  {}", display(v));
+                }
+            }
+            Some("check") => {
+                let offer = proxy.check_images().await?;
+                let dict = |key: &str| {
+                    offer
+                        .get(key)
+                        .and_then(|v| {
+                            HashMap::<String, OwnedValue>::try_from(v.try_clone().ok()?).ok()
+                        })
+                        .filter(|m| !m.is_empty())
+                };
+                println!("system images:");
+                if let Some(list) = offer
+                    .get("system")
+                    .and_then(|v| v.downcast_ref::<&Array>().ok())
+                {
+                    for build in list.iter() {
+                        if let Ok(m) = HashMap::<String, OwnedValue>::try_from(
+                            build.try_to_owned().expect("no fds"),
+                        ) {
+                            println!("  {}", format_build(&m));
+                        }
+                    }
+                }
+                match dict("vendor") {
+                    Some(m) => println!("vendor image:\n  {}", format_build(&m)),
+                    None => println!("vendor image: none offered"),
+                }
+                match dict("installed") {
+                    Some(m) => println!("installed:\n  {}", format_build(&m)),
+                    None => println!("installed: not listed by the update server"),
+                }
+                println!(
+                    "update: {}",
+                    if get_bool(&offer, "update") {
+                        "yes"
+                    } else {
+                        "no"
+                    }
+                );
+            }
+            Some("change") => change_images(&proxy, &args.change).await?,
+            Some("cancel") => {
+                proxy.cancel_images().await?;
+                println!("cancelling");
+            }
+            _ => unreachable!(),
+        },
         _ => unreachable!(),
     }
     Ok(())
@@ -382,6 +611,40 @@ mod tests {
 
     fn args(a: &[&str]) -> Result<Args, String> {
         parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn parses_images_commands() {
+        assert_eq!(args(&["images"]).unwrap().operand, None);
+        assert_eq!(
+            args(&["images", "check"]).unwrap().operand.as_deref(),
+            Some("check")
+        );
+        assert!(args(&["images", "frob"]).is_err());
+        let a = args(&["images", "change", "--type", "GAPPS", "--native-gl", "off"]).unwrap();
+        assert_eq!(a.change.system_type.as_deref(), Some("GAPPS"));
+        assert_eq!(a.change.native_gl, Some(false));
+        let options = a.change.to_options();
+        assert_eq!(options.len(), 2);
+        assert_eq!(options["system_type"], Value::from("GAPPS"));
+        assert!(args(&["images", "change"]).is_err());
+        assert!(args(&["images", "change", "--native-gl", "maybe"]).is_err());
+        assert!(args(&["images", "change", "--type"]).is_err());
+        assert!(args(&["status", "--update"]).is_err());
+        assert!(args(&["images", "check", "--update"]).is_err());
+        assert!(
+            args(&["images", "change", "--update"])
+                .unwrap()
+                .change
+                .update
+        );
+    }
+
+    #[test]
+    fn dates_builds() {
+        assert_eq!(date_of(0), "1970-01-01");
+        assert_eq!(date_of(1790512621), "2026-09-27");
+        assert_eq!(date_of(951_782_400), "2000-02-29");
     }
 
     #[test]

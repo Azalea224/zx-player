@@ -37,6 +37,34 @@ pub trait ContainerManager {
     fn unfreeze(&self) -> zbus::Result<()>;
 }
 
+/// System bus, `id.waydro.Container` `/Initializer`: Waydroid's own image
+/// setup (integration doc §2.1, §6.17). `Init` may start the container
+/// service: it only runs when the user asked to change the images.
+#[proxy(
+    interface = "id.waydro.Initializer",
+    default_service = "id.waydro.Container",
+    default_path = "/Initializer",
+    gen_blocking = false
+)]
+pub trait Initializer {
+    /// `system_channel`, `vendor_channel` and `system_type`. Asks polkit
+    /// first when the channels aren't the default ones.
+    fn init(&self, params: HashMap<&str, &str>) -> zbus::Result<()>;
+
+    #[zbus(no_autostart)]
+    fn cancel(&self) -> zbus::Result<()>;
+
+    /// A log line, or download progress.
+    #[zbus(signal)]
+    fn progress_changed(&self, message: String) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    fn finished(&self) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    fn interrupted(&self) -> zbus::Result<()>;
+}
+
 /// Session bus, `id.waydro.Session` `/SessionManager`.
 #[proxy(
     interface = "id.waydro.SessionManager",

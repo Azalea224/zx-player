@@ -44,6 +44,13 @@ async fn main() -> anyhow::Result<()> {
         rx,
         backend.subscribe_apps(),
     ));
+    let images = backend.subscribe_images();
+    let images_conn = conn.clone();
+    tokio::spawn(async move {
+        if let Err(e) = service::forward_images(images_conn, images).await {
+            error!("images signal forwarder exited: {e}");
+        }
+    });
 
     let mut term = signal(SignalKind::terminate())?;
     tokio::select! {

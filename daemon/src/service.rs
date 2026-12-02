@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use futures_util::StreamExt;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 use tracing::{info, warn};
 use zbus::fdo::DBusProxy;
@@ -16,7 +16,10 @@ use zbus::zvariant::{OwnedValue, Value};
 use zbus::{interface, Connection};
 
 use crate::api::OBJECT_PATH;
-use crate::backend::{self, AppInfo, Backend, State, Status, DISPLAY_DETAIL, GPU_DETAIL};
+use crate::backend::{
+    self, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, State,
+    Status, DISPLAY_DETAIL, GPU_DETAIL,
+};
 
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "io.github.Azalea224.ZxPlayer.Error")]
@@ -171,6 +174,83 @@ fn app_dict(app: AppInfo) -> HashMap<String, OwnedValue> {
     ])
 }
 
+/// `GetImages`' reply (docs/api.md).
+fn images_dict(i: Images) -> HashMap<String, OwnedValue> {
+    HashMap::from([
+        ("initialized".to_owned(), ov(i.initialized)),
+        ("system_type".to_owned(), ov(i.system_type)),
+        ("rom_type".to_owned(), ov(i.rom_type)),
+        ("system_channel".to_owned(), ov(i.system_channel)),
+        ("vendor_channel".to_owned(), ov(i.vendor_channel)),
+        (
+            "default_system_channel".to_owned(),
+            ov(i.default_system_channel),
+        ),
+        (
+            "default_vendor_channel".to_owned(),
+            ov(i.default_vendor_channel),
+        ),
+        ("vendor_type".to_owned(), ov(i.vendor_type)),
+        ("system_datetime".to_owned(), ov(i.system_datetime)),
+        ("vendor_datetime".to_owned(), ov(i.vendor_datetime)),
+        ("preinstalled".to_owned(), ov(i.preinstalled)),
+        ("official".to_owned(), ov(i.official)),
+        ("nvidia_setup".to_owned(), ov(i.nvidia_setup)),
+        ("nvidia_mode".to_owned(), ov(i.nvidia_mode)),
+        ("nvidia_native_gl".to_owned(), ov(i.nvidia_native_gl)),
+        ("job".to_owned(), ov(i.job)),
+    ])
+}
+
+fn build_dict(b: ImageBuild) -> HashMap<String, OwnedValue> {
+    HashMap::from([
+        ("type".to_owned(), ov(b.kind)),
+        ("version".to_owned(), ov(b.version)),
+        ("android".to_owned(), ov(b.android)),
+        ("datetime".to_owned(), ov(b.datetime)),
+        ("size".to_owned(), ov(b.size)),
+    ])
+}
+
+/// `CheckImages`' reply: `vendor` and `installed` are empty dicts when unknown.
+fn offer_dict(o: ImageOffer) -> HashMap<String, OwnedValue> {
+    let system: Vec<HashMap<String, OwnedValue>> = o.system.into_iter().map(build_dict).collect();
+    let or_empty = |b: Option<ImageBuild>| b.map(build_dict).unwrap_or_default();
+    HashMap::from([
+        ("system".to_owned(), ov(system)),
+        ("vendor".to_owned(), ov(or_empty(o.vendor))),
+        ("installed".to_owned(), ov(or_empty(o.installed))),
+        ("update".to_owned(), ov(o.update)),
+    ])
+}
+
+/// `ChangeImages`' options (docs/api.md): every key is optional, and an
+/// unknown key or a value of the wrong type is an `InvalidArgument`.
+fn change_of(options: HashMap<String, OwnedValue>) -> Result<ImageChange, ApiError> {
+    let text = |key: &str, v: &OwnedValue| {
+        v.downcast_ref::<&str>()
+            .map(str::to_owned)
+            .map_err(|_| ApiError::InvalidArgument(format!("{key} must be a string")))
+    };
+    let flag = |key: &str, v: &OwnedValue| {
+        v.downcast_ref::<bool>()
+            .map_err(|_| ApiError::InvalidArgument(format!("{key} must be a boolean")))
+    };
+    let mut change = ImageChange::default();
+    for (key, v) in &options {
+        match key.as_str() {
+            "system_type" => change.system_type = Some(text(key, v)?),
+            "system_channel" => change.system_channel = Some(text(key, v)?),
+            "vendor_channel" => change.vendor_channel = Some(text(key, v)?),
+            "nvidia_mode" => change.nvidia_mode = Some(text(key, v)?),
+            "nvidia_native_gl" => change.nvidia_native_gl = Some(flag(key, v)?),
+            "update" => change.update = flag(key, v)?,
+            other => return Err(ApiError::InvalidArgument(format!("unknown option {other}"))),
+        }
+    }
+    Ok(change)
+}
+
 #[interface(name = "io.github.Azalea224.ZxPlayer.Manager1")]
 impl Manager {
     async fn get_status(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
@@ -266,8 +346,43 @@ impl Manager {
         Ok(self.backend.set_prop(&key, &value).await?)
     }
 
+    async fn get_images(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(images_dict(self.backend.images().await?))
+    }
+
+    async fn check_images(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(offer_dict(self.backend.check_images().await?))
+    }
+
+    /// Returns once the change has started; `ImagesProgress` and
+    /// `ImagesFinished` follow it.
+    async fn change_images(&self, options: HashMap<String, OwnedValue>) -> Result<(), ApiError> {
+        let change = change_of(options)?;
+        Ok(self.backend.change_images(change).await?)
+    }
+
+    async fn cancel_images(&self) -> Result<(), ApiError> {
+        Ok(self.backend.cancel_images().await?)
+    }
+
     #[zbus(signal)]
     async fn apps_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn images_progress(
+        emitter: &SignalEmitter<'_>,
+        step: &str,
+        message: &str,
+        done: u64,
+        total: u64,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn images_finished(
+        emitter: &SignalEmitter<'_>,
+        result: &str,
+        message: &str,
+    ) -> zbus::Result<()>;
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn backend(&self) -> String {
@@ -358,10 +473,99 @@ pub async fn forward_changes(
     }
 }
 
+/// Turn `Backend::subscribe_images` events into `ImagesProgress` and
+/// `ImagesFinished`. A lagging receiver skips progress, which the next
+/// event replaces anyway.
+pub async fn forward_images(
+    conn: Connection,
+    mut events: broadcast::Receiver<ImagesEvent>,
+) -> zbus::Result<()> {
+    let iface_ref = conn
+        .object_server()
+        .interface::<_, Manager>(OBJECT_PATH)
+        .await?;
+    loop {
+        let emitter = iface_ref.signal_emitter();
+        match events.recv().await {
+            Ok(ImagesEvent::Progress {
+                step,
+                message,
+                done,
+                total,
+            }) => Manager::images_progress(emitter, &step, &message, done, total).await?,
+            Ok(ImagesEvent::Finished { result, message }) => {
+                Manager::images_finished(emitter, &result, &message).await?
+            }
+            Err(broadcast::error::RecvError::Lagged(n)) => warn!("{n} images events skipped"),
+            Err(broadcast::error::RecvError::Closed) => return Ok(()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backend::State;
+
+    #[test]
+    fn reads_change_images_options() {
+        let options = HashMap::from([
+            ("system_type".to_owned(), ov("GAPPS")),
+            ("nvidia_native_gl".to_owned(), ov(true)),
+            ("update".to_owned(), ov(true)),
+        ]);
+        let change = change_of(options).unwrap();
+        assert_eq!(change.system_type.as_deref(), Some("GAPPS"));
+        assert_eq!(change.nvidia_native_gl, Some(true));
+        assert!(change.update && change.system_channel.is_none());
+        let unknown = HashMap::from([("colour".to_owned(), ov("blue"))]);
+        assert!(matches!(
+            change_of(unknown),
+            Err(ApiError::InvalidArgument(_))
+        ));
+        let wrong = HashMap::from([("update".to_owned(), ov("yes"))]);
+        assert!(matches!(
+            change_of(wrong),
+            Err(ApiError::InvalidArgument(_))
+        ));
+    }
+
+    #[test]
+    fn images_replies_have_every_key() {
+        let i = images_dict(Images::default());
+        for key in [
+            "initialized",
+            "system_type",
+            "rom_type",
+            "system_channel",
+            "vendor_channel",
+            "default_system_channel",
+            "default_vendor_channel",
+            "vendor_type",
+            "system_datetime",
+            "vendor_datetime",
+            "preinstalled",
+            "official",
+            "nvidia_setup",
+            "nvidia_mode",
+            "nvidia_native_gl",
+            "job",
+        ] {
+            assert!(i.contains_key(key), "GetImages lacks {key}");
+        }
+        let offer = offer_dict(ImageOffer {
+            system: vec![ImageBuild {
+                kind: "GAPPS".into(),
+                ..ImageBuild::default()
+            }],
+            ..ImageOffer::default()
+        });
+        assert_eq!(offer.len(), 4);
+        let vendor = offer["vendor"]
+            .downcast_ref::<&zbus::zvariant::Dict>()
+            .unwrap();
+        assert_eq!(vendor.iter().count(), 0);
+    }
 
     #[test]
     fn status_dict_has_every_key_in_every_state() {

@@ -27,7 +27,7 @@ them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list` and `display`. |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display` and `images`. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 | `Gpu` | `s` | How Android renders: `GetStatus`'s `gpu`, i.e. `hardware`, `software`, `mixed` or `unknown`, and `""` until known (it is fetched once per session, shortly after the session is first `running` and `Ready`). GUIs should warn on `software` and `mixed`: apps render on the CPU. |
 | `Display` | `s` | The display Android draws on: `GetStatus`'s `wayland_display` for Waydroid, the session's Wayland socket as it was given (a name in the user's runtime directory, or a path), and `""` while there is no session. A window that started Android with `StartOn` sees whether the session draws on its own socket. |
@@ -82,6 +82,10 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | `InstallApk` | `(s path) → s package` | ✅ | `path` must be an **absolute** path to a regular file the daemon can read, and an APK whose manifest declares a valid package name. Otherwise `InvalidArgument`, before anything is queued. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. If it had to unfreeze, it **freezes again** when done, whatever the result, unless an app window is open or a `LaunchApp` overlapped it (Android wouldn't suspend again by itself, integration doc §6.5). Serialized internally: concurrent calls queue, in arrival order, together with `RemoveApp` calls. Waydroid ignores Android's install result, so the call **confirms** it (up to 30 s): a new package must appear in the app list, and an updated launcher app must get its launcher entry rewritten. `Failed` without that evidence (e.g. incompatible APK, update signed with another key). A reinstall of a package without a launcher entry can't be confirmed and counts as success. `Timeout` if `waydroid app install` takes over 3 min (Android may still finish). Returns the package name from the APK's manifest, the name `ListApps` and `LaunchApp` use. Long-running, so clients should raise their method timeout (≥ 5 min, more when several installs queue). Details: integration doc §6.13. |
 | `InstallApkFd` | `(h fd) → ()` | later | For sandboxed clients. |
 | `RemoveApp` | `(s package) → ()` | ✅ | **The user confirms it in Android's own uninstall dialog**, so the frontend shouldn't ask first. `InvalidArgument` if `package` isn't a valid package name. Then the same rules as `LaunchApp`: `NotRunning` without a live session, **unfreezes first**, waits for `Ready`. `InvalidArgument` if the package isn't in the app list. Then it shows the dialog ("Do you want to uninstall this app?", Cancel, OK) and **waits for the answer**. **Where:** with an Android app window open, inside that window (the app on top in Android, wherever its window is, so the frontend should point the user to it); with none open, over the app's **App info** page, in a new Android window. Ok once the app is gone. **`Cancelled`** once the dialog has closed and the app is still installed 5 s later: Cancel, BACK, or anything that closed it, and also an OK that Android couldn't carry out (e.g. for a system app). **`Timeout`** if there's no answer within 5 min: the dialog stays up, and a later OK still removes the app, which `AppsChanged` reports. `Failed` if the dialog doesn't come up. App info, if opened, closes itself after a removal and stays open after a Cancel. If it had to unfreeze, it freezes again like `InstallApk`, so not while App info is open. Queued with `InstallApk` calls, in arrival order: one dialog at a time, and installs wait while it is up. Where the daemon can't see Android's processes (`/proc` mounted with `hidepid`), a Cancel ends in `Timeout` too. Clients should raise their method timeout (≥ 7 min, more when installs queue ahead). Details: integration doc §6.15. |
+| `GetImages` | `() → a{sv}` | ✅ | Android's images, from the backend's own records, without asking Android or the network. Every key is always present: `initialized` b, `system_type` s (`VANILLA`, `FOSS` or `GAPPS`, without or with Google apps), `rom_type` s (`lineage`), `system_channel` s and `vendor_channel` s (the update servers), `default_system_channel` s and `default_vendor_channel` s (the backend's own, which a fresh setup uses), `vendor_type` s (`MAINLINE`), `system_datetime` x and `vendor_datetime` x (when the installed builds were made, in seconds since the epoch, 0 if unknown), `preinstalled` b (the images come with the system's packages and can't be changed), `official` b (Waydroid's own update servers, which need no password), `nvidia_setup` b (waydroid-nvidia's setup is installed), `nvidia_mode` s (its driver mode, `""` with Waydroid's own vendor image), `nvidia_native_gl` b, and `job` s (the step of a change in progress, `""` when none). Capability `images`. Details: integration doc §6.17. |
+| `CheckImages` | `() → a{sv}` | ✅ | What the update servers offer, read from the network (each file within 30 s): `system` aa{sv}, the newest build of each system type the system channel has; `vendor` a{sv}, the newest build of the installed vendor type; `installed` a{sv}, the installed system build, if the channel still lists it; `update` b, a newer build of the installed system or vendor image exists. A build: `type` s, `version` s (LineageOS's, such as `20.0`), `android` s (such as `13`, `""` if unknown), `datetime` x, `size` t (the download's bytes). `vendor` and `installed` are empty dicts when unknown. `NotInitialized` before Waydroid has images, `Unavailable` for preinstalled ones, `Failed` or `Timeout` when a server can't be read. Capability `images`. |
+| `ChangeImages` | `(a{sv} options) → ()` | ✅ | Changes the images, **stopping Android first**, and **returns once the change has started**: `ImagesProgress` and `ImagesFinished` follow it. Options, all optional: `system_type` s, `system_channel` s and `vendor_channel` s (http or https URLs), `update` b (also get newer builds of what is kept), `nvidia_mode` s (a waydroid-nvidia mode, `nvidia-prolapse`, `glibc-shim` or `venus`, or `official` for Waydroid's own vendor image) and `nvidia_native_gl` b. **Waydroid:** the system part goes through Waydroid's initializer (`id.waydro.Initializer.Init`), which downloads and checks the images, keeps Android's apps and data, and asks for an admin password (polkit) for update servers other than its defaults. The driver part runs waydroid-nvidia's setup as root through `pkexec`, which always asks for the password; after a system change with a waydroid-nvidia mode in use, the setup runs again to put its vendor image back. `InvalidArgument` for an unknown option, type or mode, a bad URL, waydroid-nvidia's options without it installed, or nothing to change; `Unavailable` for preinstalled images; `Busy` while a change runs. `Start` and `StartOn` give `Busy` until it ends, and Android isn't started again. Capability `images`. Details: integration doc §6.17. |
+| `CancelImages` | `() → ()` | ✅ | Stops the change in progress, which `ImagesFinished` reports as `cancelled`. Waydroid's initializer stops, and the images stay as they were. `NotRunning` without a change, `Busy` during waydroid-nvidia's setup, which runs as root and can't be stopped. Capability `images`. |
 | `GetProp` | `(s key) → s` | | Runtime Android property. |
 | `SetProp` | `(s key, s value) → ()` | | Runtime only. `persist.*` keys survive restarts, others don't. |
 
@@ -90,6 +94,8 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | Signal | Args | When |
 |---|---|---|
 | `AppsChanged` | `()` | The installed apps may have changed: the client re-calls `ListApps`. Debounced: one signal per burst of changes, 300 ms after the last one (at most 2 s after the first). It may come twice for one change. **Waydroid:** the session keeps a launcher entry, `<xdg_data_home>/applications/waydroid.<pkg>.desktop`, for every launcher app, and writes or deletes it when a launcher app is installed, updated or removed, by us or by anyone else (an app store inside Android, `waydroid app install`). The session rewrites all entries when Android unlocks the user at boot, so **expect one signal per boot**, around the time `Ready` turns true. `InstallApk` and `RemoveApp` also emit it for packages without a launcher entry. Changes to apps without a launcher entry made outside zx-player go unseen. Details: integration doc §6.14. |
+| `ImagesProgress` | `(s step, s message, t done, t total)` | During `ChangeImages`: `step` is `stopping`, `preparing`, `downloading`, `checking`, `installing`, `configuring` or `driver`, `message` says what happens in words, and `done` and `total` count a download's bytes, 0 otherwise. Waydroid's initializer reports a download every 2 s. |
+| `ImagesFinished` | `(s result, s message)` | `ChangeImages` ended: `result` is `changed`, `cancelled` (`CancelImages`, or a password dialog dismissed or refused) or `failed`, with why in `message`. The client reads `GetImages` again. |
 | (`PropertiesChanged`) | std | `State`, `Ready`, `LastError`, `Gpu`, `Display` transitions |
 
 ## Errors
@@ -143,6 +149,14 @@ pub trait Backend: Send + Sync {
     async fn remove_app(&self, pkg: &str) -> Result<()>      { Err(Error::NotSupported) }
     async fn get_prop(&self, k: &str) -> Result<String>      { Err(Error::NotSupported) }
     async fn set_prop(&self, k: &str, v: &str) -> Result<()> { Err(Error::NotSupported) }
+
+    // Android's images (capability "images"); change_images returns once
+    // started, and subscribe_images reports the rest.
+    async fn images(&self) -> Result<Images>                 { Err(Error::NotSupported) }
+    async fn check_images(&self) -> Result<ImageOffer>       { Err(Error::NotSupported) }
+    async fn change_images(&self, c: ImageChange) -> Result<()> { Err(Error::NotSupported) }
+    async fn cancel_images(&self) -> Result<()>              { Err(Error::NotSupported) }
+    fn subscribe_images(&self) -> tokio::sync::broadcast::Receiver<ImagesEvent> { … }
 }
 ```
 
@@ -229,7 +243,9 @@ hand-written from their published signatures. No Waydroid code is copied.
 ## Manual-test CLI (`zxctl`)
 
 `zxctl status | start [--timeout <s>] [--display <name>] | stop | apps [--json] [--cached] |
-launch <package> | install <apk> | remove <package> | watch`. It is a thin
+launch <package> | install <apk> | remove <package> | watch | images [check | cancel] |
+images change [--type <type>] [--system-channel <url>] [--vendor-channel <url>]
+[--nvidia <mode>|official] [--native-gl on|off] [--update]`. It is a thin
 zbus client of the interface above, with no backend logic. `apps --cached`
 lists with `ListCachedApps` instead of `ListApps`. `start` returns once Android is
 **Ready**, not merely `running`. Its default `--timeout` is 60 s. On timeout it
@@ -242,7 +258,10 @@ waits for the answer in Android's uninstall dialog. It sets no method timeout
 of its own, so it waits for the daemon's. `watch` prints `State`, `Ready`,
 `LastError`, `Gpu` and `Display` (the current values first, then each change) and every
 `AppsChanged`, one line each, prefixed with the seconds since it started,
-until interrupted.
+until interrupted. `images` prints `GetImages`, `images check` the builds
+`CheckImages` reports, one line each, and `images change` calls
+`ChangeImages` with its options, then prints each `ImagesProgress` until
+`ImagesFinished`, exiting 1 unless the result is `changed`.
 
 ## Resolved questions
 

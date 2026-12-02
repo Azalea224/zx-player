@@ -720,6 +720,72 @@ different `XDG_DATA_HOME`.
       one; an enter once the window shows content works (§7, F7's
       window).
 
+17. **Android's images** (`daemon/src/waydroid/images.rs`; the API's
+    `GetImages`, `CheckImages`, `ChangeImages`, approved 2026-12-02;
+    frontend.md, F9).
+    * **Where they are recorded.** `waydroid.cfg`'s `[waydroid]`:
+      `system_ota` and `vendor_ota`, the channel files the images came
+      from (`<system_channel>/<rom_type>/waydroid_<arch>/<system_type>.json`
+      and `<vendor_channel>/waydroid_<arch>/<vendor_type>.json`,
+      `initializer.py:102-118`), `system_datetime` and `vendor_datetime`, the
+      builds installed (`images.py:36-50,64-78`), and `images_path`. Images in
+      `/etc/waydroid-extra/images` or `/usr/share/waydroid-extra/images` come
+      with the system's packages, and Waydroid never downloads over them
+      (`system_ota = None`, `initializer.py:56-86`,
+      `config/__init__.py:37-40`). The file is world-readable, so the daemon
+      reads it directly.
+    * **What the channels offer.** A channel file is JSON, `{"response":
+      [...]}`, one entry per build with `datetime`, `filename`, `id` (its
+      sha256), `romtype`, `size`, `url` and `version` (`images.py:32-46`).
+      Checked on 2026-12-02: `ota.waydro.id` offers only LineageOS 20.0
+      (Android 13), as `VANILLA` and `GAPPS` (`FOSS.json` lists nothing), a
+      `MAINLINE` vendor image, and no `bliss` ROM. Waydroid installs the first
+      listed build newer than the installed one (`images.py:36-38`), so an
+      older build can't be chosen. Other Android versions exist only on
+      third-party servers.
+    * **How Waydroid changes them.** `id.waydro.Initializer.Init(a{ss})` with
+      `system_channel`, `vendor_channel` and `system_type` (§2.1) runs
+      `waydroid init -f` as root in a child process
+      (`initializer.py:275-309`). It stops the container if it runs, downloads
+      and checks each image newer than the installed one, writes the LXC
+      config and `waydroid_base.prop` again, and starts the container again
+      for the session it stopped (`initializer.py:135-185`). Its log lines and
+      download progress (`\r[Downloading] <done> MB/<total> MB …`, every 2 s,
+      in 10⁶ bytes, `http.py:32-33,89-90`) come as `ProgressChanged(s)`, then
+      `Finished` or `Interrupted`; `Cancel` kills the child. Anyone may call
+      `Init` with the default channels (`channels.cfg`'s, else
+      `ota.waydro.id`); other channels need polkit's
+      `id.waydro.Initializer.Init` (`auth_admin_keep`), which Waydroid asks for
+      the caller's process (`initializer.py:195-243`). Android's apps and data
+      live in the user data, not in the images, so they stay.
+    * **The daemon's choices.** It stops the session itself first, instead of
+      letting `init` start the container again under a session whose window
+      may be gone, and doesn't start Android again afterwards. `Start` gives
+      `Busy` meanwhile. `Init` may D-Bus-activate the container service: the
+      one deliberate exception to §6.4, as it only runs when the user asked
+      for a change. It follows `NameOwnerChanged` of `id.waydro.Container`, so
+      a crashed service ends the change. It reads the channels with `curl`,
+      so it needs no TLS library of its own.
+    * **waydroid-nvidia** (github.com/Shiro836/waydroid-nvidia, which
+      Bazzite's Nvidia images ship): a Waydroid build whose vendor image has
+      Nvidia drivers. Its root tool `waydroid-nvidia-setup` takes `--mode
+      nvidia-prolapse|glibc-shim|venus`, `--native-gl on|off` and
+      `--restore-official-vendor`, and keeps its state in `waydroid.cfg`
+      (`nvidia_driver_mode`, `nvidia_native_gl`, its `waydroid/README.md`).
+      `waydroid init` puts Waydroid's own vendor image back, and the container
+      then refuses to start until the setup has run again, so after a system
+      change the daemon runs the setup again. A system change also takes
+      Waydroid's default vendor channel, as the project's own instructions do,
+      not its channel, which would ask for a password once more. The daemon
+      runs the setup through `pkexec`, whose password dialog comes from the
+      user's polkit agent.
+    * **Not checked on hardware yet:** a real change (the installed images were
+      left alone), the password dialogs for other channels and for `pkexec`
+      from a systemd user service, and waydroid-nvidia, which isn't installed
+      here. Checked: `GetImages` and `CheckImages` against this machine's
+      config and `ota.waydro.id`, and `ChangeImages`' refusals, with the dev
+      daemon on a private session bus.
+
 ---
 
 ## 7. Verified on hardware
