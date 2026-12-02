@@ -32,6 +32,8 @@ pub trait Host: Send + Sync {
     async fn status(&self) -> Status;
     /// Wait until Android is ready or the state leaves `running`.
     async fn wait_ready(&self, limit: Duration) -> Result<Status>;
+    /// How long ago Android finished booting, if this daemon saw it.
+    fn since_boot(&self) -> Option<Duration>;
     /// `ContainerManager.Unfreeze`, without D-Bus-activating the container service.
     async fn unfreeze(&self) -> Result<()>;
     /// `ContainerManager.Freeze`, likewise.
@@ -58,6 +60,9 @@ pub trait Host: Send + Sync {
 pub struct Timing {
     /// How long to wait for Android to finish booting.
     pub ready: Duration,
+    /// How long after its boot Android gets before an app is launched: a
+    /// launch in the first moments is lost (integration doc §7).
+    pub boot_settle: Duration,
     /// Timeout of `waydroid app list`.
     pub list: Duration,
     /// Timeout of `waydroid app launch` and `waydroid app intent`.
@@ -160,6 +165,8 @@ pub struct Prepared {
     pub st: Status,
     /// It unfroze the container: Android had been asleep.
     pub woke: bool,
+    /// It waited for Android to finish booting.
+    pub booted: bool,
 }
 
 /// Bring Android to `running && ready` without ever starting a session:
@@ -167,6 +174,7 @@ pub struct Prepared {
 pub async fn prepare(host: &dyn Host, t: &Timing) -> Result<Prepared> {
     let deadline = Instant::now() + t.ready;
     let mut unfreezes = 0;
+    let mut booted = false;
     loop {
         let st = host.status().await;
         if st.state.is_up() && !host.session_owned().await {
@@ -181,9 +189,11 @@ pub async fn prepare(host: &dyn Host, t: &Timing) -> Result<Prepared> {
                 return Ok(Prepared {
                     st,
                     woke: unfreezes > 0,
+                    booted: booted && unfreezes == 0,
                 })
             }
             State::Running => {
+                booted = true;
                 host.wait_ready(deadline.saturating_duration_since(Instant::now()))
                     .await?;
             }
@@ -222,7 +232,8 @@ pub async fn launch(host: &dyn Host, shared: &Shared, package: &str, t: &Timing)
     check_package_name(package)?;
     shared.launches.fetch_add(1, Ordering::SeqCst);
     let _end = Launching(&shared.launches);
-    let st = prepare(host, t).await?.st;
+    let prep = prepare(host, t).await?;
+    let st = prep.st;
     let mut env = super::cli_env(&st);
 
     // Waydroid ignores unknown packages without an error, so check first.
@@ -236,6 +247,19 @@ pub async fn launch(host: &dyn Host, shared: &Shared, package: &str, t: &Timing)
         return Err(Error::InvalidArgument(format!(
             "{package} is not installed"
         )));
+    }
+
+    // Android just booted: an app started now may get no window.
+    let since_boot = if prep.booted {
+        Some(Duration::ZERO)
+    } else {
+        host.since_boot()
+    };
+    if let Some(left) = since_boot.and_then(|d| t.boot_settle.checked_sub(d)) {
+        if !left.is_zero() {
+            debug!("Android booted a moment ago, launching {package} in {left:?}");
+            sleep(left).await;
+        }
     }
 
     env.push((NO_SESSION_WAYLAND.0.into(), NO_SESSION_WAYLAND.1.into()));
@@ -703,6 +727,7 @@ mod tests {
 
     pub const TIMING: Timing = Timing {
         ready: Duration::from_millis(50),
+        boot_settle: Duration::from_millis(60),
         list: Duration::from_secs(1),
         launch: Duration::from_secs(1),
         install: Duration::from_secs(1),
@@ -778,6 +803,8 @@ mod tests {
         pub session_owned: AtomicBool,
         /// `wait_ready` makes Android ready (otherwise it times out).
         pub boots: AtomicBool,
+        /// How long ago Android booted, as the daemon saw it.
+        pub since_boot: Mutex<Option<Duration>>,
         pub apps: Mutex<Vec<AppInfo>>,
         pub calls: Mutex<Vec<Call>>,
         /// Keeps the session's XDG_DATA_HOME alive for the test.
@@ -841,6 +868,7 @@ mod tests {
                 st: Mutex::new(st),
                 session_owned: AtomicBool::new(true),
                 boots: AtomicBool::new(false),
+                since_boot: Mutex::new(None),
                 apps: Mutex::new(Vec::new()),
                 calls: Mutex::new(Vec::new()),
                 xdg,
@@ -1099,6 +1127,10 @@ mod tests {
             Err(Error::Timeout("not ready".into()))
         }
 
+        fn since_boot(&self) -> Option<Duration> {
+            *self.since_boot.lock().unwrap()
+        }
+
         async fn unfreeze(&self) -> Result<()> {
             self.calls.lock().unwrap().push(Call::Unfreeze);
             let mut st = self.st.lock().unwrap();
@@ -1198,6 +1230,35 @@ mod tests {
         let err = launch(&never, &shared(), PKG, &TIMING).await.unwrap_err();
         assert!(matches!(err, Error::Timeout(_)), "{err:?}");
         assert!(never.cli_calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn launch_gives_android_a_moment_after_its_boot() {
+        // Long up, or not seen booting: at once.
+        for since in [None, Some(Duration::from_secs(5))] {
+            let fake = Fake::new(State::Running, true);
+            fake.write_desktop(PKG);
+            *fake.since_boot.lock().unwrap() = since;
+            let start = Instant::now();
+            launch(&fake, &shared(), PKG, &TIMING).await.unwrap();
+            assert!(start.elapsed() < TIMING.boot_settle, "{since:?}");
+        }
+
+        // Booted just now, or while the launch waited for it.
+        let fresh = Fake::new(State::Running, true);
+        fresh.write_desktop(PKG);
+        *fresh.since_boot.lock().unwrap() = Some(Duration::from_millis(10));
+        let start = Instant::now();
+        launch(&fresh, &shared(), PKG, &TIMING).await.unwrap();
+        assert!(start.elapsed() >= TIMING.boot_settle - Duration::from_millis(10));
+        assert_eq!(fresh.cli_calls().len(), 1);
+
+        let booting = Fake::new(State::Running, false);
+        booting.write_desktop(PKG);
+        booting.boots.store(true, Ordering::SeqCst);
+        let start = Instant::now();
+        launch(&booting, &shared(), PKG, &TIMING).await.unwrap();
+        assert!(start.elapsed() >= TIMING.boot_settle);
     }
 
     #[tokio::test]

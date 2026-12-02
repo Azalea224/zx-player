@@ -101,6 +101,10 @@ const PROP_GET_TIMEOUT: Duration = Duration::from_secs(5);
 const FREEZE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long ListApps and app operations wait for Android to finish booting (docs/api.md).
 const READY_WAIT: Duration = Duration::from_secs(60);
+/// How long after its boot Android gets before LaunchApp starts an app. A
+/// launch 60 ms after `sys.boot_completed` got no window in 3 of 7 boots
+/// on 2026-12-03, one 3 s after it in none of 5 (integration doc §7).
+const BOOT_SETTLE: Duration = Duration::from_millis(2500);
 /// `Initializer.Init`, which waits up to 300 s for polkit with other
 /// channels (initializer.py:228-243).
 const INIT_CALL_TIMEOUT: Duration = Duration::from_secs(330);
@@ -109,6 +113,7 @@ const NVIDIA_SETUP_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 const APP_TIMING: apps::Timing = apps::Timing {
     ready: READY_WAIT,
+    boot_settle: BOOT_SETTLE,
     list: APP_LIST_TIMEOUT,
     launch: LAUNCH_TIMEOUT,
     install: INSTALL_TIMEOUT,
@@ -146,6 +151,8 @@ struct Inner {
     op_lock: Mutex<()>,
     /// The app operations' queue and launch counter.
     apps: apps::Shared,
+    /// When Android finished booting, if this daemon saw it (LaunchApp).
+    booted_at: std::sync::Mutex<Option<Instant>>,
     /// Bumped (debounced) when the app set changed: `AppsChanged`.
     apps_tx: watch::Sender<u64>,
     /// Ask the `AppsChanged` watcher for a signal.
@@ -223,6 +230,7 @@ impl WaydroidBackend {
             ready_kick: Arc::new(Notify::new()),
             op_lock: Mutex::new(()),
             apps: apps::Shared::default(),
+            booted_at: std::sync::Mutex::new(None),
             apps_tx: watch::channel(0).0,
             apps_request: Arc::new(Notify::new()),
             dialog: procs::DialogProbe::new("/proc"),
@@ -234,6 +242,7 @@ impl WaydroidBackend {
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
+        tokio::spawn(watch_boot(inner.clone()));
         if let Some(waydroid) = inner.waydroid.clone() {
             let props: Arc<dyn PropReader> = Arc::new(CliProps {
                 waydroid,
@@ -559,6 +568,10 @@ impl apps::Host for Inner {
         Inner::wait_ready(self, limit).await
     }
 
+    fn since_boot(&self) -> Option<Duration> {
+        self.booted_at.lock().unwrap().map(|at| at.elapsed())
+    }
+
     async fn unfreeze(&self) -> Result<()> {
         self.set_frozen(false).await
     }
@@ -630,6 +643,24 @@ fn is_not_initialized(e: &zbus::Error) -> bool {
         method_error_name(e),
         Some((PY_RUNTIME_ERROR, Some(msg))) if msg.contains("Waydroid is not initialized")
     )
+}
+
+/// Note when Android finishes booting: it becomes ready, and not from
+/// frozen, which is a thaw.
+async fn watch_boot(inner: Arc<Inner>) {
+    let mut rx = inner.tx.subscribe();
+    let mut before = rx.borrow_and_update().clone();
+    while rx.changed().await.is_ok() {
+        let now = rx.borrow_and_update().clone();
+        let mut at = inner.booted_at.lock().unwrap();
+        if !now.state.is_up() {
+            *at = None;
+        } else if now.ready && !before.ready && before.state != State::Frozen {
+            *at = Some(Instant::now());
+        }
+        drop(at);
+        before = now;
+    }
 }
 
 impl Inner {
