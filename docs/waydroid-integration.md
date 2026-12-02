@@ -779,12 +779,15 @@ different `XDG_DATA_HOME`.
       not its channel, which would ask for a password once more. The daemon
       runs the setup through `pkexec`, whose password dialog comes from the
       user's polkit agent.
-    * **Not checked on hardware yet:** a real change (the installed images were
-      left alone), the password dialogs for other channels and for `pkexec`
-      from a systemd user service, and waydroid-nvidia, which isn't installed
-      here. Checked: `GetImages` and `CheckImages` against this machine's
-      config and `ota.waydro.id`, and `ChangeImages`' refusals, with the dev
-      daemon on a private session bus.
+    * **Checked on hardware** (2026-12-02): `GetImages` and `CheckImages`
+      against this machine's config and `ota.waydro.id`, `ChangeImages`'
+      refusals, and a switch to waydroid-nvidia's glibc-shim mode (0.2.0, on
+      driver 620.73.04) from the window: `pkexec` from the daemon's systemd
+      user service got its password dialog from the desktop's polkit agent,
+      and the setup took 19 s. Its default mode refuses driver 620 for now
+      (its issue #41); glibc-shim and venus work there. **Not checked yet:**
+      a system image change (the installed images were left alone) and the
+      polkit dialog for other channels.
 
 ---
 

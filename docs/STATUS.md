@@ -237,25 +237,34 @@ verification log), and for the frontend `docs/frontend.md`.
    F7a (compositor.md, F7a results; integration doc §6.16, §7).
 4. **GPU buffers (dmabufs)** (frontend.md, "GPU buffers"): offered by the
    window since 2026-12-02, at the maintainer's request, and checked
-   headless with a GPU client on this machine's Nvidia card. **Not
-   checked:** Android itself drawing with the GPU. That needs an Intel
-   or AMD machine, or waydroid-nvidia here: the third-party Waydroid
-   build with Nvidia drivers inside Android that Bazzite's Nvidia images
-   ship (github.com/Shiro836/waydroid-nvidia, AUR `waydroid-nvidia-bin`).
-   It sends every frame as a dmabuf. It lists drivers up to 615 and may
-   refuse this machine's 620 until its next release; installing it
-   replaces the `waydroid` package and Waydroid's vendor image, so it's
-   the maintainer's call. waydroid-nvidia isn't installed; the window's
-   GPU buffers are (below).
+   headless with a GPU client on this machine's Nvidia card. **Android on
+   the GPU in the window works:** the same day the maintainer installed
+   waydroid-nvidia (github.com/Shiro836/waydroid-nvidia, AUR
+   `waydroid-nvidia-bin` 0.2.0, the third-party Waydroid build with
+   Nvidia drivers inside Android that Bazzite's Nvidia images ship) and
+   picked its glibc-shim mode in the Settings tab; 3DMark's Steel Nomad
+   then ran in the window, "faster than 99% of devices" (Android reports
+   `egl=angle`, `vulkan=nvidia`, `gpu=hardware`). Its default mode,
+   nvidia-prolapse, refuses driver 620 until a release has its ABI
+   profile (waydroid-nvidia issue #41, fix proposed in
+   Shiro836/nvidia-prolapse#1, unmerged as of 2026-12-02); glibc-shim and
+   venus work on 620. Not checked on an Intel or AMD machine.
 5. **F9, Android's images in Settings** (frontend.md, "F9"; api.md;
    integration doc §6.17): asked for on 2026-12-02, its mockup and three
    choices approved the same day, and built: `GetImages`, `CheckImages`,
    `ChangeImages`, `CancelImages` in the daemon, `zxctl images`, and a
    Settings tab in the window. Checked with tests and, read-only, against
    this machine's Waydroid and `ota.waydro.id`, and installed the same
-   day (below). **Not checked:** a real change (it replaces the installed
-   images: the maintainer's call), the password dialogs, waydroid-nvidia,
-   and the Settings tab on the desktop.
+   day (below). On the desktop the same day, the maintainer switched
+   waydroid-nvidia to glibc-shim from the tab: the daemon ran
+   `waydroid-nvidia-setup --mode glibc-shim` through `pkexec`, the
+   password dialog came from the desktop's polkit agent although the
+   daemon is a systemd user service, and the change took 19 s. **Not
+   checked:** a system image change (it downloads and replaces the
+   installed images: the maintainer's call), and the password dialog for
+   other update servers. **Seen:** Play Store downloads are slow (82 MiB
+   in about 3 min, while 3DMark's own download inside Android ran at
+   24 MiB/s); under investigation.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the

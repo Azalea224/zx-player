@@ -667,8 +667,10 @@ memory (integration doc §6.16).
   tab at about 80 frames a second. With Qt's default it fell back to
   EGLStreams and stalled after two frames; with
   `QT_QUICK_BACKEND=software` the window offers no dmabufs, as before.
-* **Not checked:** Android itself drawing with the GPU, which needs an
-  Intel or AMD machine, or waydroid-nvidia here (STATUS, Next).
+* **Android on the GPU:** checked on 2026-12-02 with waydroid-nvidia's
+  glibc-shim mode on the RTX 3090 Ti, which sends every frame as a dmabuf:
+  3DMark's Steel Nomad ran in the window (STATUS, Next). Not checked on
+  an Intel or AMD machine, with Waydroid's own drivers.
 * **Limits** of Qt 6.12's integration: it binds every buffer as a
   `GL_TEXTURE_2D`, while Nvidia's EGL takes `LINEAR` buffers only as
   external textures, so a `LINEAR` dmabuf wouldn't draw on Nvidia
@@ -875,10 +877,13 @@ drive it by hand.
   installed images (Android 13 with Google apps, up to date) and
   `ota.waydro.id`'s offer, and refused a bad type and waydroid-nvidia's
   modes. The page rendered offscreen in the desktop's style.
-* **Not checked yet:** a real change, which replaces the installed images;
-  the password dialogs (other servers, `pkexec` from the daemon's systemd
-  user service); waydroid-nvidia, not installed here; the tab in the
-  installed window.
+* **On the desktop** (2026-12-02, the maintainer): waydroid-nvidia's
+  glibc-shim mode picked in the installed window's tab; its setup ran
+  through `pkexec`, with the password dialog from the desktop's polkit
+  agent, and Android then drew on the GPU.
+* **Not checked yet:** a system image change, which downloads and replaces
+  the installed images, and the password dialog for other update
+  servers.
 
 ## Resolved questions
 
