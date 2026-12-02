@@ -99,6 +99,7 @@ qt_add_qml_module(zx-player
         qml/TabFrame.qml
         qml/RailButton.qml
         qml/RailSeparator.qml
+        qml/SegmentButton.qml
         qml/ControlsOverlay.qml
         qml/ControlMarker.qml
         qml/ControlsToolbar.qml

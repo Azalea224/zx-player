@@ -391,6 +391,24 @@ verification log), and for the frontend `docs/frontend.md`.
    Mocha surfaces in layers, a green accent, rounded cards and pills,
    Rubik. Seen offscreen only, against the real daemon. **Next:** the
    maintainer's eyes on it; the accent and a light variant are open.
+13. **Checks before the next release** (2026-12-03, headless against
+   the real daemon and Android, `tst_e2e` without its install steps,
+   run repeatedly): three faults found and fixed.
+   * An app launched within about 60 ms of Android's boot got no window
+     in 3 of 7 boots (a click on an app while Android is off does
+     that). The daemon now gives Android 2.5 s after its boot before
+     `LaunchApp` starts the app (`BOOT_SETTLE`); 14 of 14 since.
+   * A click on an app in the moment Stop had changed the state but not
+     yet answered left the app waiting for three minutes: the Start was
+     skipped. It is now sent once Stop is back (`AppListModel`).
+   * The Google app's `GoogleDiscoverWindow#…` window got a tab of its
+     own. Windows whose app id has a `#` get none (`AndroidWindows`).
+   Also seen passing there: a second app beside the first, both tabs
+   kept, and the window's process exiting cleanly. **Still not
+   checked:** a translation layer installed (needs the password) and an
+   ARM game; install and uninstall in this pass (`tst_e2e`'s steps 3
+   to 5 need a person at Android's dialog); anything on the visible
+   desktop, the new look included.
 10. **Stores to add, for 0.2.0** (asked for on 2026-12-03; a plan,
    nothing built): other app stores and APK sources as optional
    one-click installs, since Play alone doesn't cover everything.

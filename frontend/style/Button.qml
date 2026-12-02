@@ -2,12 +2,14 @@ import QtQuick
 import QtQuick.Controls.impl
 import QtQuick.Templates as T
 
-// A tonal button; `highlighted` makes it the filled main action, `flat`
+// A tonal button; `highlighted` or `checked` fills it with the accent, `flat`
 // leaves it bare until hovered.
 T.Button {
     id: control
 
-    readonly property color ink: !enabled ? Theme.faint : highlighted ? Theme.accentText : Theme.text
+    // Filled with the accent: the main action, or the one picked of a group.
+    readonly property bool filled: highlighted || checked
+    readonly property color ink: !enabled ? Theme.faint : filled ? Theme.accentText : Theme.text
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding)
@@ -33,7 +35,7 @@ T.Button {
         implicitHeight: Theme.controlHeight
         radius: Theme.radiusControl
         color: {
-            if (control.highlighted)
+            if (control.filled)
                 return !control.enabled ? Theme.control : control.down ? Theme.accent : control.hovered ? Theme.accentHover : Theme.accent;
 
             if (control.flat)

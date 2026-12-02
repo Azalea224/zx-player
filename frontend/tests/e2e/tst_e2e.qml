@@ -137,6 +137,21 @@ TestCase {
         }, 10000, "Calculator's tab shows no surface");
     }
 
+    // A second app beside the first: both keep their tabs.
+    function test_2b_second_app() {
+        mouseClick(find("homeTab"));
+        const tile = tileOf("com.android.deskclock");
+        mouseClick(tile);
+        tryCompare(tile, "busy", "", 120000);
+        const windows = find("androidWindows");
+        tryVerify(() => {
+            return windows.rowOf("com.android.deskclock") >= 0;
+        }, 30000, "no window for Clock");
+        wait(3000);
+        verify(windows.rowOf("com.android.calculator2") >= 0, "Calculator's window went away");
+        verify(!find("failure").shown, find("failure").text);
+    }
+
     function test_3_uninstall_cancelled() {
         compare(uninstall(e2ePackage), "cancelled");
         verify(apps.rowOf(e2ePackage) >= 0);

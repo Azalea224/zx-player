@@ -380,37 +380,84 @@ Pane {
 
                             }
 
-                            Row {
-                                spacing: 0
+                            // A picker: the thumb slides under the type picked.
+                            Rectangle {
+                                id: typePicker
 
-                                Button {
-                                    objectName: "type-VANILLA"
-                                    visible: page.types.indexOf("VANILLA") >= 0
-                                    text: page.typeName("VANILLA")
-                                    checkable: true
-                                    autoExclusive: true
-                                    checked: page.effectiveType === "VANILLA"
-                                    onClicked: page.pickType("VANILLA")
+                                readonly property Item current: [typeVanilla, typeFoss, typeGapps].find((button) => {
+                                    return button.visible && button.checked;
+                                }) ?? null
+
+                                implicitWidth: typeRow.implicitWidth + 6
+                                implicitHeight: typeRow.implicitHeight + 6
+                                radius: height / 2
+                                color: Theme.control
+
+                                Rectangle {
+                                    objectName: "typeThumb"
+                                    x: typeRow.x + (typePicker.current ? typePicker.current.x : 0)
+                                    y: typeRow.y
+                                    width: typePicker.current ? typePicker.current.width : 0
+                                    height: typeRow.height
+                                    radius: height / 2
+                                    visible: typePicker.current !== null
+                                    color: Theme.accent
+
+                                    Behavior on x {
+                                        NumberAnimation {
+                                            duration: 180
+                                            easing.type: Easing.OutCubic
+                                        }
+
+                                    }
+
+                                    Behavior on width {
+                                        NumberAnimation {
+                                            duration: 180
+                                            easing.type: Easing.OutCubic
+                                        }
+
+                                    }
+
                                 }
 
-                                Button {
-                                    objectName: "type-FOSS"
-                                    visible: page.types.indexOf("FOSS") >= 0
-                                    text: page.typeName("FOSS")
-                                    checkable: true
-                                    autoExclusive: true
-                                    checked: page.effectiveType === "FOSS"
-                                    onClicked: page.pickType("FOSS")
-                                }
+                                Row {
+                                    id: typeRow
 
-                                Button {
-                                    objectName: "type-GAPPS"
-                                    visible: page.types.indexOf("GAPPS") >= 0
-                                    text: page.typeName("GAPPS")
-                                    checkable: true
-                                    autoExclusive: true
-                                    checked: page.effectiveType === "GAPPS"
-                                    onClicked: page.pickType("GAPPS")
+                                    x: 3
+                                    y: 3
+                                    spacing: 0
+
+                                    SegmentButton {
+                                        id: typeVanilla
+
+                                        objectName: "type-VANILLA"
+                                        visible: page.types.indexOf("VANILLA") >= 0
+                                        text: page.typeName("VANILLA")
+                                        checked: page.effectiveType === "VANILLA"
+                                        onClicked: page.pickType("VANILLA")
+                                    }
+
+                                    SegmentButton {
+                                        id: typeFoss
+
+                                        objectName: "type-FOSS"
+                                        visible: page.types.indexOf("FOSS") >= 0
+                                        text: page.typeName("FOSS")
+                                        checked: page.effectiveType === "FOSS"
+                                        onClicked: page.pickType("FOSS")
+                                    }
+
+                                    SegmentButton {
+                                        id: typeGapps
+
+                                        objectName: "type-GAPPS"
+                                        visible: page.types.indexOf("GAPPS") >= 0
+                                        text: page.typeName("GAPPS")
+                                        checked: page.effectiveType === "GAPPS"
+                                        onClicked: page.pickType("GAPPS")
+                                    }
+
                                 }
 
                             }
