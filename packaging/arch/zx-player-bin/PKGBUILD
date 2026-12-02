@@ -1,0 +1,36 @@
+# Maintainer: Azalea224 <https://github.com/Azalea224>
+#
+# zx-player for Arch Linux, as the release's own build (docs/packaging.md).
+# The release workflow fills in pkgrel, _qtver and the checksum
+# (packaging/arch/build.sh) and publishes the result as
+# zx-player-bin.PKGBUILD; a rebuild after Arch's Qt changed has the next
+# pkgrel.
+
+pkgname=zx-player-bin
+pkgver=0.1.0
+pkgrel=1
+# The Qt the binary was built with. The window uses Qt Wayland Compositor's
+# private API (frontend/src/viewporter.h), which is only right with that Qt;
+# with another, it does without, and says so in a banner. To have pacman
+# hold Qt back until the rebuild is out instead, depend on
+# "qt6-base=$_qtver" and "qt6-wayland=$_qtver" below.
+_qtver=unknown
+pkgdesc='Android app manager for Linux, built on Waydroid (release build)'
+arch=('x86_64')
+url='https://github.com/Azalea224/zx-player'
+license=('GPL-3.0-or-later')
+# Waydroid comes from the AUR (or waydroid-nvidia-bin, which provides it).
+depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'curl' 'polkit'
+         'systemd' 'gcc-libs' 'glibc')
+optdepends=('nftables: download apps over TCP, from Settings'
+            'qqc2-desktop-style: the KDE desktop look')
+provides=("zx-player=$pkgver")
+conflicts=('zx-player' 'zx-player-git')
+options=('!debug' '!strip')
+source=("$url/releases/download/$pkgver/zx-player-$pkgver-$pkgrel-x86_64.pkg.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    # The source is the release's pacman package: its usr/ tree, as built.
+    cp -a "$srcdir/usr" "$pkgdir/usr"
+}

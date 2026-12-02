@@ -1,8 +1,10 @@
 # Maintainer: Azalea224 <https://github.com/Azalea224>
 #
-# zx-player for Arch Linux (docs/packaging.md). The release workflow builds
-# it from the release's source tarball and publishes this file beside the
-# package, with the tarball's checksum filled in.
+# zx-player for Arch Linux, built from a release's source tarball
+# (docs/packaging.md; zx-player-git builds the newest commit, zx-player-bin
+# installs the release's own build). The release workflow builds it and
+# publishes this file beside the package, with the tarball's checksum
+# filled in.
 
 pkgname=zx-player
 pkgver=0.1.0
@@ -13,12 +15,13 @@ url='https://github.com/Azalea224/zx-player'
 license=('GPL-3.0-or-later')
 # Waydroid comes from the AUR (or waydroid-nvidia-bin, which provides it).
 # The window uses Qt Wayland Compositor's private API (frontend/src/viewporter.h):
-# rebuild the package after a Qt update.
+# rebuild the package after a Qt update, as its pacman hook says then.
 depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'curl' 'polkit'
          'systemd' 'gcc-libs' 'glibc')
 makedepends=('cargo' 'cmake' 'ninja')
 optdepends=('nftables: download apps over TCP, from Settings'
             'qqc2-desktop-style: the KDE desktop look')
+conflicts=('zx-player-git' 'zx-player-bin')
 options=('!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/$pkgver/$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
@@ -32,4 +35,6 @@ build() {
 package() {
     cd "$pkgname-$pkgver"
     sh packaging/build.sh install "$pkgdir" /usr
+    install -Dm644 packaging/arch/zx-player-qt.hook \
+        "$pkgdir/usr/share/libalpm/hooks/zx-player-qt.hook"
 }

@@ -1,7 +1,8 @@
 # zx-player's Arch package, built from the source tarball and published as
-# a GitHub release when a version tag is pushed (docs/packaging.md). Run it
-# by hand (Actions, Release, Run workflow) to build the package without
-# releasing it.
+# a GitHub release when a version tag is pushed (docs/packaging.md), with
+# zx-player-bin's PKGBUILD for that build and the Qt it was built with,
+# which rebuild.yml watches. Run it by hand (Actions, Release, Run
+# workflow) to build the package without releasing it.
 name: Release
 
 on:

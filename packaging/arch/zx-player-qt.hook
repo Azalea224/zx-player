@@ -1,0 +1,14 @@
+# zx-player's window uses Qt Wayland Compositor's private API, which is only
+# right for the Qt it was built with (docs/packaging.md). Until it is
+# rebuilt, the window notices the other Qt and does without that API.
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = qt6-base
+Target = qt6-declarative
+Target = qt6-wayland
+
+[Action]
+Description = Qt was updated: rebuild zx-player (or update zx-player-bin once its rebuild is out)
+When = PostTransaction
+Exec = /usr/bin/true

@@ -1,0 +1,78 @@
+# Rebuilds the newest release's Arch package when Arch's Qt is no longer
+# the one it was built with (docs/packaging.md): the window uses Qt's
+# private API, which is only right with that Qt. The rebuilt package has
+# the next pkgrel and joins the release, with zx-player-bin's PKGBUILD for
+# it. Run it by hand (Actions, Rebuild, Run workflow) to check now.
+name: Rebuild
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    name: Arch package for Arch's Qt
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Build tools and Qt
+        run: >-
+          pacman -Syu --noconfirm --needed base-devel git cargo cmake ninja
+          qt6-base qt6-declarative qt6-wayland github-cli
+      - name: Is the release's Qt still Arch's?
+        id: check
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          version=${tag#v}
+          now=$(pacman -Q qt6-wayland | sed 's/^[^ ]* //; s/^[0-9]*://; s/-[^-]*$//')
+          # Releases from before the rebuilds carry no QT_VERSION: left alone.
+          built=$(gh release download "$tag" --pattern QT_VERSION --output - 2>/dev/null || true)
+          echo "release $tag was built with Qt ${built:-unknown}; Arch has $now"
+          if [ -z "$built" ] || [ "$built" = "$now" ]; then
+            echo "rebuild=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last=$(gh release view "$tag" --json assets --jq '.assets[].name' |
+            sed -n "s/^zx-player-$version-\([0-9]*\)-x86_64\.pkg\.tar\.gz$/\1/p" | sort -n | tail -n 1)
+          {
+            echo "rebuild=true"
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "pkgrel=$((${last:-1} + 1))"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.rebuild == 'true'
+        with:
+          ref: ${{ steps.check.outputs.tag }}
+      - name: Build
+        if: steps.check.outputs.rebuild == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
+          PKGREL: ${{ steps.check.outputs.pkgrel }}
+        run: |
+          gh release download "$TAG" --pattern "zx-player-$VERSION.tar.gz"
+          sh packaging/arch/build.sh "zx-player-$VERSION.tar.gz" dist "$PKGREL"
+      - name: Add it to the release
+        if: steps.check.outputs.rebuild == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          cd dist
+          # The source package's PKGBUILD is the release's own: unchanged.
+          rm PKGBUILD
+          gh release download "$TAG" --pattern SHA256SUMS
+          for f in zx-player-*.pkg.tar.gz zx-player-bin.PKGBUILD QT_VERSION; do
+            grep -v "  $f\$" SHA256SUMS > sums || true
+            sha256sum -- "$f" >> sums
+            mv sums SHA256SUMS
+          done
+          gh release upload "$TAG" zx-player-*.pkg.tar.gz zx-player-bin.PKGBUILD QT_VERSION \
+            SHA256SUMS --clobber

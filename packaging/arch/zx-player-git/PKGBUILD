@@ -1,0 +1,44 @@
+# Maintainer: Azalea224 <https://github.com/Azalea224>
+#
+# zx-player for Arch Linux, built from the newest commit (docs/packaging.md).
+
+pkgname=zx-player-git
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc='Android app manager for Linux, built on Waydroid (newest commit)'
+arch=('x86_64')
+url='https://github.com/Azalea224/zx-player'
+license=('GPL-3.0-or-later')
+# Waydroid comes from the AUR (or waydroid-nvidia-bin, which provides it).
+# The window uses Qt Wayland Compositor's private API (frontend/src/viewporter.h):
+# rebuild the package after a Qt update, as its pacman hook says then.
+depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'curl' 'polkit'
+         'systemd' 'gcc-libs' 'glibc')
+makedepends=('git' 'cargo' 'cmake' 'ninja')
+optdepends=('nftables: download apps over TCP, from Settings'
+            'qqc2-desktop-style: the KDE desktop look')
+provides=("zx-player=${pkgver%%.r*}")
+conflicts=('zx-player' 'zx-player-bin')
+options=('!debug')
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "$pkgname"
+    # 0.1.0.r12.gabc1234: the last version tag, the commits since, the commit.
+    git describe --long --tags --match '[0-9]*' --match 'v[0-9]*' |
+        sed 's/^v//; s/-\([0-9]*\)-g/.r\1.g/'
+}
+
+build() {
+    cd "$pkgname"
+    # Only makepkg's own compiler flags.
+    CMAKE_BUILD_TYPE=None sh packaging/build.sh build /usr
+}
+
+package() {
+    cd "$pkgname"
+    sh packaging/build.sh install "$pkgdir" /usr
+    install -Dm644 packaging/arch/zx-player-qt.hook \
+        "$pkgdir/usr/share/libalpm/hooks/zx-player-qt.hook"
+}
