@@ -232,10 +232,8 @@ verification log), and for the frontend `docs/frontend.md`.
    installed window on the desktop"). Two small things seen on the
    desktop are still open: a banner shrinks Android's screen while it
    shows, and leaving fullscreen from the rail leaves the window
-   maximized in Hyprland. zx-player's own license is still to be
-   chosen, compatible with GPL-3.0 (the frontend as built is under its
-   terms). How F7 came about: proposed after the first review, its
-   questions answered,
+   maximized in Hyprland. How F7 came about: proposed after the first
+   review, its questions answered,
    Qt Wayland Compositor chosen after `docs/compositor.md`, and the spike
    F7a (compositor.md, F7a results; integration doc §6.16, §7).
 
@@ -321,6 +319,11 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   unchanged. A bundle of the history before the rewrite is in
   `.git/zx-player-before-rewrite-2026-12-02.bundle`, never pushed: delete
   it once it isn't needed. Further rewrites are the maintainer's call.
+- 2026-12-02: the maintainer chose GPL-3.0 for zx-player, recorded as
+  GPL-3.0-or-later as proposed: `LICENSE` (the GPL's text), the daemon's
+  `Cargo.toml` and the README. It fits Qt Wayland Compositor, which the
+  frontend links under GPL-3.0's terms (compositor.md, A, License), and
+  Waydroid, which is GPL-3.0-or-later.
 
 ## How changes are checked off hardware
 

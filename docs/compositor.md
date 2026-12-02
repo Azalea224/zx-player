@@ -3,7 +3,7 @@
 Status: **decided (2026-12-01): A, Qt Wayland Compositor**, as
 recommended below, and checked by the spike F7a the same day (results at
 the end).
-zx-player's own license is still to be chosen, compatible with GPL-3.0
+zx-player's own license, chosen on 2026-12-02, is GPL-3.0-or-later
 (see A, License).
 
 F7 (frontend.md) shows Android inside zx-player's window, so something in

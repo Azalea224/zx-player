@@ -34,6 +34,7 @@ abstraction so Redroid can be added later.
 
 ## Licensing
 
+- zx-player itself is GPL-3.0-or-later (`LICENSE`, chosen 2026-12-02).
 - Waydroid and waydroid_script are GPL-3.0. **Never vendor or copy code from
   `refs/`** without asking first. Recording interface facts (bus names,
   signatures, CLI syntax, paths, binder transaction codes) is fine. Copying

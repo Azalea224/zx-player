@@ -558,9 +558,9 @@ integration doc, §6.16, and compositor.md.
 
 * **License.** Qt Wayland Compositor is GPL-3.0 or commercial (Qt's
   documentation), so the frontend as built is under GPL-3.0's terms.
-  zx-player's own files can carry any license compatible with it, still
-  to be chosen; the daemon isn't affected. The alternatives, a compositor
-  of our own, are in [`compositor.md`](compositor.md).
+  zx-player itself is GPL-3.0-or-later (chosen on 2026-12-02), which
+  fits. The alternatives, a compositor of our own, are in
+  [`compositor.md`](compositor.md).
 * **A dependency:** `qt6-wayland`, not installed on the development
   machine yet.
 * **Limits.** Copy and paste between Android and the desktop needs a
@@ -753,7 +753,7 @@ Answered by the maintainer on 2026-12-01, as proposed except the first:
    assessed in [`compositor.md`](compositor.md), then decided the same
    day, Qt Wayland Compositor, to be checked by the spike F7a. The
    frontend as built is then under GPL-3.0's terms; zx-player's own
-   license is still to be chosen.
+   license, chosen on 2026-12-02, is GPL-3.0-or-later.
 2. Closing the window stops Android, after asking while apps are open.
 3. Apps only inside the window, in tabs, and no longer in windows of their
    own on the desktop.
