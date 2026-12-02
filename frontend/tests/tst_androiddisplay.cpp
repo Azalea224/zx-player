@@ -57,6 +57,33 @@ private slots:
         QCOMPARE(display.screenSize(), QSize(640, 360));
     }
 
+    void theScreenFollowsAResizeWhileAndroidRuns()
+    {
+        AndroidDisplay display;
+        QSignalSpy changed(&display, &AndroidDisplay::screenSizeChanged);
+
+        // Not before Android's first window: that one fixes the size.
+        QVERIFY(!display.resizeScreen(QSize(1920, 1080)));
+        QCOMPARE(display.screenSize(), QSize(1280, 720));
+        QCOMPARE(changed.count(), 0);
+
+        display.fixScreenSize(QSize(1280, 720));
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(display.resizeScreen(QSize(1921, 1081)));
+        QCOMPARE(display.screenSize(), QSize(1920, 1080));
+        QCOMPARE(changed.count(), 2);
+        // The same size again needs no configure.
+        QVERIFY(!display.resizeScreen(QSize(1920, 1080)));
+        QVERIFY(!display.resizeScreen(QSize(1921, 1081)));
+        QCOMPARE(changed.count(), 2);
+        QVERIFY(display.resizeScreen(QSize(100, 100)));
+        QCOMPARE(display.screenSize(), QSize(640, 360));
+
+        display.releaseScreenSize();
+        QVERIFY(!display.resizeScreen(QSize(1920, 1080)));
+        QCOMPARE(display.screenSize(), QSize(640, 360));
+    }
+
     void takesDmabufsWhenTheWindowDrawsWithOpenGL()
     {
         QCOMPARE(AndroidDisplay::bufferIntegration({ }, true, { }, { }), "linux-dmabuf-v1"_ba);

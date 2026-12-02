@@ -100,8 +100,21 @@ void AndroidDisplay::fixScreenSize(const QSize &size)
 {
     if (m_screenFixed)
         return;
-    const QSize even(qMax(640, size.width() & ~1), qMax(360, size.height() & ~1));
     m_screenFixed = true;
+    m_screenSize = { };
+    setScreenSize(size);
+}
+
+bool AndroidDisplay::resizeScreen(const QSize &size)
+{
+    return m_screenFixed && setScreenSize(size);
+}
+
+bool AndroidDisplay::setScreenSize(const QSize &size)
+{
+    const QSize even(qMax(640, size.width() & ~1), qMax(360, size.height() & ~1));
+    if (even == m_screenSize)
+        return false;
     m_screenSize = even;
     if (m_output) {
         const QWaylandOutputMode mode(even, 60'000);
@@ -109,6 +122,7 @@ void AndroidDisplay::fixScreenSize(const QSize &size)
         m_output->setCurrentMode(mode);
     }
     emit screenSizeChanged();
+    return true;
 }
 
 void AndroidDisplay::releaseScreenSize()

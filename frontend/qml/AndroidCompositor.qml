@@ -15,11 +15,48 @@ WaylandCompositor {
     required property Window outputWindow
     required property AndroidWindows windows
     // The stage beside the control rail, in pixels: Android's screen when
-    // Android starts (F7, "Match the window").
+    // Android starts (F7, "Match the window"), and again after the window
+    // was resized.
     required property size stageSize
+
+    // Android's screen at the stage's size, once a resize of the window
+    // has settled: a configure of another size re-plugs Android's display
+    // (integration doc §6.16, Size). Only the window's own size starts it:
+    // a banner that takes room from the stage for a moment doesn't.
+    function followWindow() {
+        if (!AndroidDisplay.resizeScreen(stageSize))
+            return ;
+
+        for (let row = 0; row < windows.count; ++row) {
+            const toplevel = windows.toplevelAt(row) as XdgToplevel;
+            if (toplevel)
+                toplevel.sendMaximized(AndroidDisplay.screenSize);
+
+        }
+        AndroidDisplay.flush();
+    }
 
     socketName: AndroidDisplay.socketName
     Component.onCompleted: AndroidDisplay.setUp(waylandCompositor, output)
+
+    Connections {
+        function onWidthChanged() {
+            resized.restart();
+        }
+
+        function onHeightChanged() {
+            resized.restart();
+        }
+
+        target: waylandCompositor.outputWindow
+    }
+
+    Timer {
+        id: resized
+
+        interval: 400
+        onTriggered: waylandCompositor.followWindow()
+    }
 
     WaylandOutput {
         id: output
@@ -29,8 +66,8 @@ WaylandCompositor {
     }
 
     XdgShell {
-        // Android's screen takes the first configure's size for the boot:
-        // the stage's, as Android's first window comes.
+        // Android's screen takes the first configure's size: the stage's,
+        // as Android's first window comes.
         onToplevelCreated: (toplevel, xdgSurface) => {
             if (!AndroidDisplay.screenFixed)
                 AndroidDisplay.fixScreenSize(waylandCompositor.stageSize);

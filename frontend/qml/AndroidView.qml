@@ -26,7 +26,7 @@ Item {
     readonly property var surface: shellSurface ? shellSurface.surface : null
     // The seat Android's input goes through.
     readonly property WaylandSeat seat: AndroidDisplay.seat
-    // Android's screen, fixed for the boot.
+    // Android's screen: the stage's size as Android started, or after a resize.
     readonly property size screenSize: AndroidDisplay.screenSize
     // The stage left of the rail, and how much the screen is scaled to fit.
     readonly property real stageWidth: width - AndroidDisplay.railWidth

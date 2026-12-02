@@ -21,11 +21,12 @@ class AndroidDisplay : public QObject
     /// The compositor's socket in XDG_RUNTIME_DIR, this process's own, which
     /// Android's session is started on (StartOn).
     Q_PROPERTY(QString socketName READ socketName CONSTANT)
-    /// Android's screen: the size of its first window's configure, which
-    /// fixes it for the whole boot (integration doc §6.16). It matches the
-    /// window when Android starts (fixScreenSize), 1280×720 until then.
+    /// Android's screen: the size of its windows' configure (integration
+    /// doc §6.16). It matches the window when Android starts
+    /// (fixScreenSize) and after the window was resized (resizeScreen),
+    /// and is 1280×720 until then.
     Q_PROPERTY(QSize screenSize READ screenSize NOTIFY screenSizeChanged)
-    /// The screen size is fixed for this boot of Android.
+    /// Android runs with a screen size from the window.
     Q_PROPERTY(bool screenFixed READ screenFixed NOTIFY screenSizeChanged)
     /// The compositor's seat, which Android's input goes through, once set up.
     Q_PROPERTY(QWaylandSeat *seat READ seat NOTIFY seatChanged)
@@ -91,6 +92,11 @@ public:
     /// Fix Android's screen for this boot at `size` in pixels, kept even and
     /// at least 640×360, unless it is fixed already.
     Q_INVOKABLE void fixScreenSize(const QSize &size);
+    /// Another size for the running Android's screen, as the window was
+    /// resized: true if it changed, and Android's windows then need a
+    /// configure with it, which re-plugs Android's display (integration
+    /// doc §6.16, Size). Nothing while no size is fixed.
+    Q_INVOKABLE bool resizeScreen(const QSize &size);
     /// Android stopped: the next boot gets a size of its own.
     Q_INVOKABLE void releaseScreenSize();
     /// The keyboard leaves and enters `surface` again. The hwcomposer
@@ -121,6 +127,8 @@ signals:
     void screenshotFailed(const QString &reason);
 
 private:
+    bool setScreenSize(const QSize &size);
+
     QString m_socketName;
     QSize m_screenSize { 1280, 720 };
     bool m_screenFixed = false;
