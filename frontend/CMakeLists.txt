@@ -13,6 +13,10 @@ include(GNUInstallDirs)
 # its behavior for QML files in subdirectories (qml/), policy QTP0004.
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 Widgets
                                          WaylandCompositor)
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+# Qt's private API, for the viewporter (src/viewporter.h): the binary is
+# tied to the Qt it was built with, and is rebuilt with each Qt update.
+find_package(Qt6 6.8 REQUIRED COMPONENTS WaylandCompositorPrivate)
 qt_standard_project_setup(REQUIRES 6.8)
 # One root for the QML modules, at their URI paths, for qmllint and friends.
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
@@ -37,19 +41,20 @@ qt_add_qml_module(zxplayer_core
         src/imagesmodel.h src/imagesmodel.cpp
         src/networkmodel.h src/networkmodel.cpp
         src/touchmapper.h src/touchmapper.cpp
+        src/viewporter.h src/viewporter.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
 target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
                                            Qt6::WaylandCompositor)
+target_link_libraries(zxplayer_core PRIVATE Qt6::WaylandCompositorPrivate)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
 
 # The app: its window and views, the QML module ZxPlayer. A QApplication, for
 # the desktop's widget style (src/desktopstyle.h).
 qt_add_executable(zx-player src/main.cpp src/desktopstyle.h src/desktopstyle.cpp)
 # qmlcachegen compiles the QML ahead of time, and finds its errors at build
-# time, but its code calls Qt's private API, which ties the binary to the
-# exact Qt it was built with. The distribution packages must outlive Qt's
-# updates, so they build without it (packaging/build.sh), and Qt compiles the
+# time. Its code calls more of Qt's private API than the viewporter does, so
+# the package builds without it (packaging/build.sh), and Qt compiles the
 # QML when the window first starts, caching it on disk.
 option(ZX_QML_CACHEGEN "Compile the QML ahead of time, for this Qt only" ON)
 set(zx_cachegen)

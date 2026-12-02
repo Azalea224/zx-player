@@ -1,5 +1,7 @@
 #include "androiddisplay.h"
 
+#include "viewporter.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -7,7 +9,6 @@
 #include <QLoggingCategory>
 #include <QStandardPaths>
 #include <QWaylandOutputMode>
-#include <QWaylandViewporter>
 
 using namespace Qt::StringLiterals;
 
@@ -61,8 +62,7 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
         return;
     m_setUp = true;
     m_compositor = compositor;
-    auto *viewporter = new QWaylandViewporter(compositor);
-    viewporter->initialize();
+    new Viewporter(compositor);
     m_output = output;
     output->setSizeFollowsWindow(false);
     const QWaylandOutputMode mode(m_screenSize, 60'000);
