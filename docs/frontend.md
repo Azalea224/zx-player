@@ -901,6 +901,89 @@ QUIC inside Waydroid (integration doc §7, "Play Store downloads over QUIC").
   doc §6.18). `zxctl network`, `network block` and `network unblock` drive
   it by hand.
 
+### Control presets: as built (2026-12-03)
+
+* **What:** ready-made button mappings to load in the controls editor
+  instead of placing every control. A preset is a profile as
+  `ControlsModel` saves it (version 1: places as fractions of Android's
+  screen, keys as Qt's numbers), with an id, a name, a line saying what it
+  is for, and optionally the packages it is made for.
+* **Files:** `frontend/presets/<id>.json`, inside the binary as
+  `:/presets` (a resource of `zxplayer_core`). Either a layout of its own
+  (`"profile"`), or `"template"`: the id of a template, whose layout it
+  takes. A preset without `"packages"` is a template, offered for every
+  app; one with them is offered for those apps only.
+* **Which:** five templates (`pan-wasd`, where W, A, S and D move the
+  view, so each drags the finger the other way; `stick-buttons`,
+  `twin-stick`, `tap-grid`, `swipe-arrows`); Clash of Clans, the
+  maintainer's own layout from playing (W, A, S and D on a D-pad in the
+  middle that drags the map, Q and E as taps near the left and right
+  edges); and twelve starting layouts that take a template for a
+  well-known package (PUBG Mobile, Free Fire, Call of Duty: Mobile,
+  Genshin Impact, Brawl Stars, Mobile Legends, Minecraft, Roblox, Among
+  Us, Clash Royale, Subway Surfers, Postknight 2). Their descriptions say
+  that they are a starting layout to adjust, not the game's own button
+  places: nobody checked them against the games, most of which are ARM
+  only.
+* **The loader** (`ControlPresets`, `src/controlpresets.*`): reads the
+  directory when first asked. A user's profile is read forgivingly, a
+  preset strictly: a known type, places on the screen, every key set, a
+  radius, duration and rate in range, real package names, an id that is
+  the file's name. A file that isn't right is left out with a warning
+  (`zxplayer.presets`), and the rest stays. `fitting(package)` gives the
+  app's own presets, then the templates; `apply(id, model)` replaces the
+  model's controls and its two switches, which saves them as the app's
+  profile. The profile's reading and writing of one control moved into
+  `Control::fromJson` and `toJson`, shared by both.
+* **The editor:** a Presets button at the end of the bar's hint row opens
+  the list (`PresetsList.qml`), each preset with its name and description,
+  without taking the keyboard. With no controls yet, a preset loads at
+  once; with controls, the hint row asks first ("Replace the controls here
+  with the preset …?", Replace or Cancel). With no controls and a preset
+  made for the app, the hint offers it ("There is a preset for this app",
+  Load it): never loaded unasked.
+* **Checked** with unit tests (`tst_controlpresets`: every bundled preset
+  reads without a warning, uses the mapper's types, stays on the screen
+  with a D-pad's whole reach, uses no key twice, and each app has one
+  preset; the order for an app; a wrong file left out, in 21 ways; an
+  applied preset read back as a profile) and QML tests
+  (`tst_controlpresets.qml`: the list, loading, asking before replacing,
+  the offer), in both styles. Not on hardware, and no layout but Clash of
+  Clans' was ever tried in its game.
+* **Not yet:** an offer is made whenever the layout is empty, not only
+  when the app has no profile file; names and descriptions are not
+  translated; presets from a user's own directory. `qmlformat` fails
+  silently on a `: var` annotation of a function's parameter, so
+  `load(preset)` in `ControlsToolbar.qml` has none.
+
+### ARM apps: a translation layer (2026-12-03)
+
+Asked for on 2026-12-03. The Settings tab's "ARM apps" section
+(`TranslationSettings.qml`, bound to a `TranslationModel`), where the
+daemon has the capability `translation` (docs/api.md, `GetTranslation`
+and `SetTranslation`; integration doc §6.19).
+
+* It says what a layer is for, which one is installed, and offers the
+  two in a list, with the one for this machine's processor first picked
+  and marked "recommended here".
+* **Consent is the button.** Above "Download and install" one line says
+  how much is downloaded and from where, that it is proprietary software
+  zx-player doesn't ship, that Android stops and that the password is
+  asked for. Nothing is downloaded before the click.
+* While it runs, a progress bar and one line follow the daemon's steps
+  (the model reads `GetTranslation` every second while a change is
+  underway, its own or another client's): stopping Android, the
+  download's megabytes, unpacking, then the password and the install.
+* Afterwards it says ARM apps run from Android's next start, and that a
+  store which still hides them needs its data cleared in Android's
+  settings (stores remember the device they first saw). "Remove" and
+  "Switch to it" work the same way.
+* Where no layer can be installed (not Android 13, overlays off, a tool
+  missing) the section says why and offers nothing.
+* **Checked** with unit and view tests against the mock daemon. Not seen
+  in the window against the real daemon, and no layer has been installed
+  on hardware yet.
+
 ### zx-player's own updates, and another Qt (2026-12-03)
 
 Asked for on 2026-12-03, with the Arch packages (docs/packaging.md).

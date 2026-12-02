@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-03 (Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-03 (ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
@@ -343,8 +343,7 @@ verification log), and for the frontend `docs/frontend.md`.
      buffer (`frontend/src/viewporter.h`). Checked on the desktop the
      same day: Calculator, Settings and Clash of Clans open in three
      tabs, two snapshots made, no connection lost, and Calculator's tab
-     live again on a click. Not installed yet (`./install.fish`, the
-     maintainer's call).
+     live again on a click. Installed on 2026-12-03.
    * **Android's screen doesn't follow the window.** Built as asked,
      and parked on the branch `wip/resize-follows-window` (`23d220f`,
      tests pass): the window configures Android's windows at the
@@ -355,22 +354,63 @@ verification log), and for the frontend `docs/frontend.md`.
      maintainer's call whether to try that property (root, in
      Waydroid's config; the fork doesn't vouch for this image), then
      the branch again with it.
-   * **ARM apps:** few apps run without an ARM translation layer, and
-     the maintainer suggests offering one from Settings in the next
-     major version. Researched, nothing run: the CPU is AMD, for which
-     waydroid_script's README recommends libndk (libhoudini as the
-     fallback per game, never both). It copies the translator into
-     `/var/lib/waydroid/overlay/system` and adds properties to
-     `waydroid.cfg`, as root, with Android stopped
-     (`refs/waydroid_script/stuff/ndk.py`, `houdini.py`). Nothing of
-     that touches what waydroid-nvidia's glibc-shim mounts, and the
-     translated code should reach the GPU through Android's own x86
-     libraries, but nobody has reported an ARM game on glibc-shim.
-     Both translators are proprietary binaries from a third party's
-     GitHub repositories, checked by MD5 only: zx-player could run the
-     install as an opt-in that names the source, never ship them.
+   * **ARM apps:** few apps run without an ARM translation layer.
+     **Built** the same day at the maintainer's request (item 9).
    * **Button mapping's profile for Calculator** has a d-pad from the
      maintainer's try: theirs to remove.
+
+9. **ARM translation from Settings** (asked for on 2026-12-03;
+   integration doc §6.19, api.md, frontend.md "ARM apps"): `3928bbf`
+   and `f22e6b6`. Settings, "ARM apps", offers
+   libndk_translation (recommended on this AMD machine) and libhoudini.
+   On the click the daemon stops Android, downloads the archive
+   waydroid_script names (a third party's GitHub repositories; pinned
+   by SHA-256; proprietary, never shipped), and after one password
+   dialog copies it into Waydroid's system overlay, sets the properties
+   and runs `waydroid upgrade -o`. The ABI list among those properties
+   is what makes stores offer ARM-only apps. `zxctl translation
+   [libndk | libhoudini | remove]` does the same by hand. **Not checked
+   on hardware:** nothing has been installed yet, since it needs the
+   maintainer's password. So unknown: whether ARM games run with
+   waydroid-nvidia's glibc-shim (nobody has reported one), and whether
+   Play offers them at once or only after its data is cleared (the
+   window says to clear it if not). **Next:** the maintainer installs
+   it from Settings and tries an ARM-only game.
+11. **Control presets** (asked for on 2026-12-03, "if possible";
+   frontend.md, "Control presets: as built"): `0a645b0`. The controls
+   editor's Presets button loads a ready-made layout: five templates,
+   Clash of Clans from the maintainer's own profile, and twelve
+   well-known games that start from a template and say so. **Not
+   checked:** in the window on hardware, and every layout but Clash of
+   Clans' in its game (most need item 9 first). Real per-game layouts
+   can replace a `"template"` with a `"profile"` once a game runs here.
+10. **Stores to add, for 0.2.0** (asked for on 2026-12-03; a plan,
+   nothing built): other app stores and APK sources as optional
+   one-click installs, since Play alone doesn't cover everything.
+   * **In the window:** an "Add stores" tile that is always on Home
+     (not an Android app; it opens Settings at a "Stores" section),
+     and that section: one row a store with what it is, where its APK
+     comes from, and "Install". Installed ones show as installed (the
+     package is in the app list).
+   * **In the daemon:** `ListStores() → aa{sv}` and `InstallStore(s
+     id)`, with a capability `stores`. It downloads the store's APK
+     from the store's own address as the user, checks it, and installs
+     it the way `InstallApk` does (`waydroid app install`; no adb
+     needed, and Android must be running). No root.
+   * **Checking the download:** by the APK's signing certificate
+     (SHA-256 pinned per store), not the file's checksum, so a store's
+     newer release still installs. `apk.rs` reads only the package
+     name today, so it needs the APK Signature Scheme v2/v3 block read
+     and verified, or `apksigner` as a dependency: to decide.
+   * **Which stores** is the maintainer's call. Candidates, each from
+     its own site: F-Droid (free software only), Aurora Store (Play's
+     catalogue without a Google account), Obtainium (APKs straight
+     from projects' releases), APKMirror's installer (for the split
+     APKs its site serves) and Uptodown. Left out unless asked for:
+     APKPure and Aptoide (APKPure's own client shipped malware in
+     2021; Aptoide's catalogue is less curated).
+   * **With it:** stores decide what a device may install from its ABI
+     list, so ARM translation (item 9) comes first for games.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -385,8 +425,15 @@ from a mockup: the control rail on the right, Android's screen matching
 the window, zx-player's Home as the home screen, the same design
 tightened, the current tab in a rounded outline.
 
-The daemon, `zxctl` and the frontend were installed with `./install.fish`,
-last on 2026-12-02 from `bc2c1d6`, at the maintainer's request, with
+Installed again on 2026-12-03 from `f22e6b6`, at the maintainer's request,
+with Android off and no window open: the second app's fix, the update
+check, ARM translation and the presets. Checked after it: the daemon's
+capabilities (with `translation` and `update`), and `zxctl translation`
+(supported here, Android 13 read from the image, libndk recommended,
+nothing installed). The installed window wasn't opened.
+
+The install before it, with `./install.fish`,
+on 2026-12-02 from `bc2c1d6`, at the maintainer's request, with
 Android off and no window open: the QUIC switch in the daemon
 (capability `network`) and the window (Settings, Network). The installer
 restarted the running daemon. Checked after the install: the daemon's
