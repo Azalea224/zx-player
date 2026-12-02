@@ -36,6 +36,9 @@ pub trait Manager {
     /// Returns once the change has started; the signals follow it.
     fn change_images(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
     fn cancel_images(&self) -> zbus::Result<()>;
+    fn get_network(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    /// Returns once done, after the user's password dialog.
+    fn set_quic_blocked(&self, blocked: bool) -> zbus::Result<()>;
 
     #[zbus(signal)]
     fn apps_changed(&self) -> zbus::Result<()>;

@@ -256,6 +256,7 @@ exception code (0 means OK).
 | `/etc/waydroid-extra/images`, `/usr/share/waydroid-extra/images` | `config/__init__.py:37-40` | Preinstalled images. |
 | `/usr/share/waydroid-extra/channels.cfg` | `config/__init__.py:77` | OTA channels. |
 | `/var/lib/misc/dnsmasq.waydroid0.leases` | `helpers/net.py:43` | Container IP (first IPv4 in the file). |
+| `/etc/systemd/system/waydroid-container.service.d/zx-player-quic.conf` | ours, §6.18 | Written and removed by the daemon as root (`pkexec`): blocks QUIC for Android whenever the container service starts. Its first line marks it as ours. |
 
 ### Per-user (session's `xdg_data_home`, default `~/.local/share`)
 
@@ -788,6 +789,52 @@ different `XDG_DATA_HOME`.
       (its issue #41); glibc-shim and venus work there. **Not checked yet:**
       a system image change (the installed images were left alone) and the
       polkit dialog for other channels.
+18. **QUIC blocked for Android** (`daemon/src/waydroid/network.rs`; the
+    API's `GetNetwork` and `SetQuicBlocked`, asked for on 2026-12-02;
+    frontend.md, F9).
+    * **Why.** Play Store downloads crawl over QUIC inside Waydroid: Play's
+      own QUIC client takes in 64 KiB per connection every half second to a
+      second, while Waydroid's network, the host and the servers carry QUIC
+      and TCP alike at 24 MB/s or more (§7, "Play Store downloads over
+      QUIC"). With UDP port 443 rejected, every QUIC client falls back to
+      TCP, and Play then downloaded at 5.6 to 8 MB/s.
+    * **What it adds.** An nftables table of ours, `inet zx_player`, with a
+      `forward` chain (`type filter hook forward priority -10`) holding one
+      rule, `iifname waydroid0 udp dport 443 counter reject`. `waydroid0` is
+      the only bridge Waydroid's network script sets up
+      (`data/scripts/waydroid-net.sh:7-14`), and Android's traffic to the
+      internet is forwarded through it, so the host's own QUIC is untouched.
+      At priority −10 the chain comes before Waydroid's own `inet lxc`
+      forward chain (priority 0, which accepts the bridge's traffic,
+      `waydroid-net.sh:113-120`), and a reject is final.
+    * **How it lasts.** A drop-in for Waydroid's container service beside
+      any other (waydroid-nvidia's): `ExecStartPost=-nft "<the table's
+      commands>"` adds the table whenever the service starts, and
+      `ExecStopPost=-nft delete table inet zx_player` removes it when it
+      stops. `-` keeps a failing nft from stopping Waydroid, and the
+      commands flush the table first, as Waydroid's own do
+      (`waydroid-net.sh:113-114`), so a restart never doubles the rule. The
+      table can't be read without root, so `GetNetwork`'s `quic_blocked` is
+      the drop-in being there and ours (its first line, §5).
+    * **How it's written.** One `pkexec /bin/sh -c '<script>' zx-player-quic
+      <args>`: the script never changes, and the paths, the drop-in's text
+      and nft's commands come as arguments, which the password dialog's
+      details show. Blocking runs nft first, then writes the drop-in (a
+      `.new` file, then `mv`) and runs `systemctl daemon-reload`, so rules
+      nft refuses leave nothing behind. Unblocking removes the drop-in, and
+      its directory if nothing else is in it, reloads, and deletes the table.
+      Already as asked, nothing runs and no password is asked. pkexec exits
+      126 when the dialog was dismissed (`Cancelled`); the dialog and the
+      change get 5 min.
+    * **Where it can't.** Without systemd as the init system, Waydroid's
+      container service as a systemd unit, nftables (`nft`, also looked for
+      in `/usr/sbin` and `/sbin`), polkit's `pkexec` or `systemctl`:
+      `GetNetwork`'s `reason` says which.
+    * **Checked** (2026-12-02): the drop-in's syntax with `systemd-analyze
+      verify`, the script end to end against stand-ins for pkexec, nft and
+      systemctl (unit tests), and `GetNetwork` against this machine, which
+      has everything it needs. **Not checked yet:** a real `pkexec` run,
+      which writes to `/etc` and adds the table, and Play's downloads with it.
 
 ---
 
@@ -1167,6 +1214,8 @@ sudo nft add chain inet zxtest fwd '{ type filter hook forward priority -10; }'
 sudo nft add rule inet zxtest fwd ip saddr 192.168.240.0/24 udp dport 443 reject
 sudo nft delete table inet zxtest   # removes it
 ```
+
+zx-player's Settings offer the same block, kept across reboots (§6.18).
 
 Play's first request for the asset pack also got HTTP 503 from
 Google's download server after four redirects, and Play retried 9 s

@@ -27,7 +27,7 @@ them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display` and `images`. |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display`, `images` and `network`. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 | `Gpu` | `s` | How Android renders: `GetStatus`'s `gpu`, i.e. `hardware`, `software`, `mixed` or `unknown`, and `""` until known (it is fetched once per session, shortly after the session is first `running` and `Ready`). GUIs should warn on `software` and `mixed`: apps render on the CPU. |
 | `Display` | `s` | The display Android draws on: `GetStatus`'s `wayland_display` for Waydroid, the session's Wayland socket as it was given (a name in the user's runtime directory, or a path), and `""` while there is no session. A window that started Android with `StartOn` sees whether the session draws on its own socket. |
@@ -86,6 +86,8 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | `CheckImages` | `() → a{sv}` | ✅ | What the update servers offer, read from the network (each file within 30 s): `system` aa{sv}, the newest build of each system type the system channel has; `vendor` a{sv}, the newest build of the installed vendor type; `installed` a{sv}, the installed system build, if the channel still lists it; `update` b, a newer build of the installed system or vendor image exists. A build: `type` s, `version` s (LineageOS's, such as `20.0`), `android` s (such as `13`, `""` if unknown), `datetime` x, `size` t (the download's bytes). `vendor` and `installed` are empty dicts when unknown. `NotInitialized` before Waydroid has images, `Unavailable` for preinstalled ones, `Failed` or `Timeout` when a server can't be read. Capability `images`. |
 | `ChangeImages` | `(a{sv} options) → ()` | ✅ | Changes the images, **stopping Android first**, and **returns once the change has started**: `ImagesProgress` and `ImagesFinished` follow it. Options, all optional: `system_type` s, `system_channel` s and `vendor_channel` s (http or https URLs), `update` b (also get newer builds of what is kept), `nvidia_mode` s (a waydroid-nvidia mode, `nvidia-prolapse`, `glibc-shim` or `venus`, or `official` for Waydroid's own vendor image) and `nvidia_native_gl` b. **Waydroid:** the system part goes through Waydroid's initializer (`id.waydro.Initializer.Init`), which downloads and checks the images, keeps Android's apps and data, and asks for an admin password (polkit) for update servers other than its defaults. The driver part runs waydroid-nvidia's setup as root through `pkexec`, which always asks for the password; after a system change with a waydroid-nvidia mode in use, the setup runs again to put its vendor image back. `InvalidArgument` for an unknown option, type or mode, a bad URL, waydroid-nvidia's options without it installed, or nothing to change; `Unavailable` for preinstalled images; `Busy` while a change runs. `Start` and `StartOn` give `Busy` until it ends, and Android isn't started again. Capability `images`. Details: integration doc §6.17. |
 | `CancelImages` | `() → ()` | ✅ | Stops the change in progress, which `ImagesFinished` reports as `cancelled`. Waydroid's initializer stops, and the images stay as they were. `NotRunning` without a change, `Busy` during waydroid-nvidia's setup, which runs as root and can't be stopped. Capability `images`. |
+| `GetNetwork` | `() → a{sv}` | ✅ | Android's network options, from the backend's own records. Every key is always present: `supported` b (QUIC can be blocked on this machine), `reason` s (why not, in a few words, such as `it needs nftables (nft)`; `""` when it can), `quic_blocked` b (QUIC is blocked for Android, so its apps download over TCP), and `busy` b (a `SetQuicBlocked` is underway). Capability `network`. Details: integration doc §6.18. |
+| `SetQuicBlocked` | `(b blocked) → ()` | ✅ | Blocks QUIC (UDP port 443) for Android, so its apps download over TCP, or stops blocking it, and **returns once done**. Play Store downloads crawl over QUIC inside Waydroid (integration doc §7). It needs root, so **it asks for the password** through `pkexec`. **Waydroid:** a drop-in for Waydroid's container service adds an nftables table that rejects UDP port 443 from Waydroid's bridge, now and whenever the service starts. Already as asked: nothing runs, and no password is asked. `Cancelled` when the password dialog was dismissed, `Unavailable` where QUIC can't be blocked (`GetNetwork`'s `reason`), `Busy` while another change runs, `Timeout` without an answer within 5 min, and `Failed` with nft's or systemctl's message, after which nothing has changed. Clients should raise their method timeout (≥ 6 min). Capability `network`. Details: integration doc §6.18. |
 | `GetProp` | `(s key) → s` | | Runtime Android property. |
 | `SetProp` | `(s key, s value) → ()` | | Runtime only. `persist.*` keys survive restarts, others don't. |
 
@@ -112,7 +114,7 @@ human-readable.
 | `Busy` | Conflicting transition in progress (e.g. `Start` while `stopping`) |
 | `Timeout` | Backend did not reach the expected state in time |
 | `InvalidArgument` | Bad package name or path, or the package is not installed |
-| `Cancelled` | The user declined in a dialog the backend showed (`RemoveApp`) |
+| `Cancelled` | The user declined in a dialog the backend showed (`RemoveApp`, or a password dialog) |
 | `Failed` | Anything else. The message includes the backend's error text |
 
 ## Daemon-internal `Backend` trait
@@ -157,6 +159,11 @@ pub trait Backend: Send + Sync {
     async fn change_images(&self, c: ImageChange) -> Result<()> { Err(Error::NotSupported) }
     async fn cancel_images(&self) -> Result<()>              { Err(Error::NotSupported) }
     fn subscribe_images(&self) -> tokio::sync::broadcast::Receiver<ImagesEvent> { … }
+
+    // Android's network options (capability "network"); set_quic_blocked
+    // returns once done, after the password dialog.
+    async fn network(&self) -> Result<Network>              { Err(Error::NotSupported) }
+    async fn set_quic_blocked(&self, blocked: bool) -> Result<()> { Err(Error::NotSupported) }
 }
 ```
 
@@ -245,7 +252,7 @@ hand-written from their published signatures. No Waydroid code is copied.
 `zxctl status | start [--timeout <s>] [--display <name>] | stop | apps [--json] [--cached] |
 launch <package> | install <apk> | remove <package> | watch | images [check | cancel] |
 images change [--type <type>] [--system-channel <url>] [--vendor-channel <url>]
-[--nvidia <mode>|official] [--native-gl on|off] [--update]`. It is a thin
+[--nvidia <mode>|official] [--native-gl on|off] [--update] | network [block | unblock]`. It is a thin
 zbus client of the interface above, with no backend logic. `apps --cached`
 lists with `ListCachedApps` instead of `ListApps`. `start` returns once Android is
 **Ready**, not merely `running`. Its default `--timeout` is 60 s. On timeout it
@@ -261,7 +268,9 @@ of its own, so it waits for the daemon's. `watch` prints `State`, `Ready`,
 until interrupted. `images` prints `GetImages`, `images check` the builds
 `CheckImages` reports, one line each, and `images change` calls
 `ChangeImages` with its options, then prints each `ImagesProgress` until
-`ImagesFinished`, exiting 1 unless the result is `changed`.
+`ImagesFinished`, exiting 1 unless the result is `changed`. `network`
+prints `GetNetwork`, and `network block` and `network unblock` call
+`SetQuicBlocked`, saying on stderr that they wait for the password dialog.
 
 ## Resolved questions
 
@@ -277,3 +286,4 @@ until interrupted. `images` prints `GetImages`, `images check` the builds
 | GPU info for GUIs | A read-only `Gpu` property (`s`: `GetStatus`'s `gpu`, empty until known) with `PropertiesChanged` (approved 2026-11-30) |
 | Apps without waking Android, also while it is off | `ListCachedApps() → aa{sv}`, the launcher apps from Waydroid's launcher entries, with capability `cached-list`; with no session, the entries under the daemon's `XDG_DATA_HOME`. `ListApps` unchanged (approved 2026-11-30, frontend.md "F6") |
 | Android in the window | `StartOn(s display)`: the session on the caller's Wayland socket, stopped when the caller leaves the bus, with capability `display` and a `Display` property (frontend.md, F7; decided 2026-12-01 with F7's answers) |
+| Slow Play Store downloads | `GetNetwork() → a{sv}` and `SetQuicBlocked(b)`, with capability `network`: QUIC blocked for Android by a drop-in for Waydroid's container service, written as root through `pkexec` (asked for 2026-12-02; integration doc §6.18) |

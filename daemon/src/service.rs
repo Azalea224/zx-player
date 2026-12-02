@@ -17,8 +17,8 @@ use zbus::{interface, Connection};
 
 use crate::api::OBJECT_PATH;
 use crate::backend::{
-    self, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, State,
-    Status, DISPLAY_DETAIL, GPU_DETAIL,
+    self, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
+    State, Status, DISPLAY_DETAIL, GPU_DETAIL,
 };
 
 #[derive(Debug, zbus::DBusError)]
@@ -224,6 +224,16 @@ fn offer_dict(o: ImageOffer) -> HashMap<String, OwnedValue> {
     ])
 }
 
+/// `GetNetwork`'s reply (docs/api.md).
+fn network_dict(n: Network) -> HashMap<String, OwnedValue> {
+    HashMap::from([
+        ("supported".to_owned(), ov(n.supported)),
+        ("reason".to_owned(), ov(n.reason)),
+        ("quic_blocked".to_owned(), ov(n.quic_blocked)),
+        ("busy".to_owned(), ov(n.busy)),
+    ])
+}
+
 /// `ChangeImages`' options (docs/api.md): every key is optional, and an
 /// unknown key or a value of the wrong type is an `InvalidArgument`.
 fn change_of(options: HashMap<String, OwnedValue>) -> Result<ImageChange, ApiError> {
@@ -363,6 +373,15 @@ impl Manager {
 
     async fn cancel_images(&self) -> Result<(), ApiError> {
         Ok(self.backend.cancel_images().await?)
+    }
+
+    async fn get_network(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(network_dict(self.backend.network().await?))
+    }
+
+    /// Returns once done, after the user's password dialog.
+    async fn set_quic_blocked(&self, blocked: bool) -> Result<(), ApiError> {
+        Ok(self.backend.set_quic_blocked(blocked).await?)
     }
 
     #[zbus(signal)]
@@ -565,6 +584,15 @@ mod tests {
             .downcast_ref::<&zbus::zvariant::Dict>()
             .unwrap();
         assert_eq!(vendor.iter().count(), 0);
+    }
+
+    #[test]
+    fn network_replies_have_every_key() {
+        let n = network_dict(Network::default());
+        for key in ["supported", "reason", "quic_blocked", "busy"] {
+            assert!(n.contains_key(key), "GetNetwork lacks {key}");
+        }
+        assert_eq!(n.len(), 4);
     }
 
     #[test]

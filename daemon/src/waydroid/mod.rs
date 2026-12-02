@@ -11,6 +11,7 @@ mod cli;
 mod entries;
 mod gpu;
 mod images;
+mod network;
 mod procs;
 mod proxies;
 mod readiness;
@@ -35,8 +36,8 @@ use zbus::zvariant::Value;
 use zbus::Connection;
 
 use crate::backend::{
-    AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Result, State, Status,
-    DISPLAY_DETAIL,
+    AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network, Result, State,
+    Status, DISPLAY_DETAIL,
 };
 use proxies::*;
 use readiness::{
@@ -153,6 +154,17 @@ struct Inner {
     images_job: std::sync::Mutex<ImagesJob>,
     /// Its progress and end: `ImagesProgress`, `ImagesFinished`.
     images_tx: broadcast::Sender<ImagesEvent>,
+    /// Blocking QUIC, or unblocking it, is underway (SetQuicBlocked).
+    network_busy: AtomicBool,
+}
+
+/// Clears its flag when dropped.
+struct Cleared<'a>(&'a AtomicBool);
+
+impl Drop for Cleared<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 /// A change of the images: its step, empty when none runs, and its cancel.
@@ -211,6 +223,7 @@ impl WaydroidBackend {
             stopping: AtomicBool::new(false),
             images_job: std::sync::Mutex::new(ImagesJob::default()),
             images_tx: broadcast::channel(64).0,
+            network_busy: AtomicBool::new(false),
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
@@ -264,6 +277,7 @@ impl Backend for WaydroidBackend {
             "cached-list".into(),
             "display".into(),
             "images".into(),
+            "network".into(),
         ]
     }
 
@@ -358,6 +372,39 @@ impl Backend for WaydroidBackend {
 
     fn subscribe_images(&self) -> broadcast::Receiver<ImagesEvent> {
         self.inner.images_tx.subscribe()
+    }
+
+    async fn network(&self) -> Result<Network> {
+        Ok(network::state(
+            &network::tools(),
+            Path::new(network::DROP_IN_DIR),
+            self.inner.network_busy.load(Ordering::SeqCst),
+        ))
+    }
+
+    /// One change at a time; the drop-in is all there is to undo, so a
+    /// failure leaves the block as it was (integration doc §6.18).
+    async fn set_quic_blocked(&self, blocked: bool) -> Result<()> {
+        let tools = network::tools()
+            .map_err(|why| Error::Unavailable(format!("QUIC can't be blocked here: {why}")))?;
+        if self.inner.network_busy.swap(true, Ordering::SeqCst) {
+            return Err(Error::Busy("QUIC's block is already changing".into()));
+        }
+        // Not busy any more however this ends, even if the call is dropped.
+        let _busy = Cleared(&self.inner.network_busy);
+        info!(blocked, "changing QUIC's block for Android");
+        let end = network::set_blocked(
+            &tools,
+            Path::new(network::DROP_IN_DIR),
+            blocked,
+            network::LIMIT,
+        )
+        .await;
+        match &end {
+            Ok(()) => info!(blocked, "QUIC's block changed"),
+            Err(e) => info!(blocked, "QUIC's block not changed: {e}"),
+        }
+        end
     }
 
     async fn list_apps(&self) -> Result<Vec<AppInfo>> {

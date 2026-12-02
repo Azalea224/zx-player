@@ -174,6 +174,19 @@ pub enum ImagesEvent {
     Finished { result: String, message: String },
 }
 
+/// Android's network options (`GetNetwork`, docs/api.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Network {
+    /// QUIC can be blocked on this machine.
+    pub supported: bool,
+    /// Why not, in a few words, when not.
+    pub reason: String,
+    /// QUIC is blocked for Android, so its apps download over TCP.
+    pub quic_blocked: bool,
+    /// A change is underway: the password dialog, then the change.
+    pub busy: bool,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("not supported by this backend")]
@@ -287,5 +300,16 @@ pub trait Backend: Send + Sync {
     /// `change_images`' progress and end. The default never sends.
     fn subscribe_images(&self) -> broadcast::Receiver<ImagesEvent> {
         broadcast::channel(1).1
+    }
+
+    /// Android's network options (capability `network`).
+    async fn network(&self) -> Result<Network> {
+        Err(Error::NotSupported)
+    }
+    /// Blocks QUIC for Android, so its apps download over TCP, or stops
+    /// blocking it. It needs root, so the user is asked for their password;
+    /// returns once done.
+    async fn set_quic_blocked(&self, _blocked: bool) -> Result<()> {
+        Err(Error::NotSupported)
     }
 }

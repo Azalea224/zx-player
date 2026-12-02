@@ -17,6 +17,8 @@
 //!                         [--native-gl on|off] [--update]
 //!                                   # stops Android, then follows the change
 //!     zxctl images cancel
+//!     zxctl network                 # Android's network options (GetNetwork)
+//!     zxctl network block|unblock   # QUIC for Android, as root: asks for your password
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -36,7 +38,8 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      | apps [--json] [--cached] | launch <package> | install <apk> \
                      | remove <package> | watch | images [check | cancel] \
                      | images change [--type <type>] [--system-channel <url>] \
-                     [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update]";
+                     [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
+                     | network [block | unblock]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
@@ -162,7 +165,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         );
     }
     match (cmd.as_str(), &operand) {
-        ("status" | "start" | "stop" | "apps" | "watch" | "images", None)
+        ("status" | "start" | "stop" | "apps" | "watch" | "images" | "network", None)
         | ("launch" | "install" | "remove", Some(_)) => Ok(Args {
             cmd,
             operand,
@@ -184,6 +187,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             })
         }
         ("images", Some(sub)) => Err(format!("unknown images command {sub}")),
+        ("network", Some(sub)) if ["block", "unblock"].contains(&sub.as_str()) => Ok(Args {
+            cmd,
+            operand,
+            json,
+            cached,
+            timeout,
+            display,
+            change,
+        }),
+        ("network", Some(sub)) => Err(format!("unknown network command {sub}")),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
         ("install", None) => Err("install needs the path of an APK".into()),
         ("status" | "start" | "stop" | "apps" | "watch", Some(extra)) => {
@@ -558,6 +571,28 @@ async fn run(args: &Args) -> Result<(), Failure> {
             }
             _ => unreachable!(),
         },
+        "network" => match args.operand.as_deref() {
+            None => {
+                let network: BTreeMap<_, _> = proxy.get_network().await?.into_iter().collect();
+                let width = network.keys().map(String::len).max().unwrap_or(0);
+                for (k, v) in &network {
+                    println!("{k:<width$}  {}", display(v));
+                }
+            }
+            Some(sub) => {
+                let block = sub == "block";
+                eprintln!("zxctl: answer the password dialog (up to 5 min)");
+                proxy.set_quic_blocked(block).await?;
+                println!(
+                    "{}",
+                    if block {
+                        "QUIC is blocked for Android: its apps download over TCP"
+                    } else {
+                        "QUIC isn't blocked for Android any more"
+                    }
+                );
+            }
+        },
         _ => unreachable!(),
     }
     Ok(())
@@ -638,6 +673,20 @@ mod tests {
                 .change
                 .update
         );
+    }
+
+    #[test]
+    fn parses_network_commands() {
+        assert_eq!(args(&["network"]).unwrap().operand, None);
+        for sub in ["block", "unblock"] {
+            assert_eq!(
+                args(&["network", sub]).unwrap().operand.as_deref(),
+                Some(sub)
+            );
+        }
+        assert!(args(&["network", "quic"]).is_err());
+        assert!(args(&["network", "block", "now"]).is_err());
+        assert!(args(&["network", "block", "--update"]).is_err());
     }
 
     #[test]
