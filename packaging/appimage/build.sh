@@ -38,7 +38,12 @@ export QML_SOURCES_PATHS=$top/frontend/qml
 # The window is a Wayland compositor for Android, and a client of the
 # desktop's, on Wayland or X11.
 export EXTRA_QT_MODULES="waylandcompositor"
-export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
+# One Wayland platform plugin since Qt 6.12, two before.
+if [ -e "$QT_ROOT_DIR/plugins/platforms/libqwayland.so" ]; then
+    export EXTRA_PLATFORM_PLUGINS="libqwayland.so"
+else
+    export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
+fi
 export LDAI_OUTPUT=$out/zx-player-$version-x86_64.AppImage
 # No FUSE on CI machines: linuxdeploy's AppImages extract themselves.
 export APPIMAGE_EXTRACT_AND_RUN=1
