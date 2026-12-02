@@ -1266,6 +1266,19 @@ snapshot (`snapshot_inactive_app_window` in both binaries), so the
 difference is in the fork's, not looked into further. Not tried: the same
 on Hyprland itself, without zx-player's window.
 
+**Fixed in the window** the same day (`bc69802`): a viewporter of its
+own that never checks the source against the buffer
+(`frontend/src/viewporter.h`). A Qt Quick compositor creates Qt's
+viewporter itself (`QWaylandQuickCompositor`'s constructor), whose global
+comes after any other, and the hwcomposer uses the last one it sees: the
+window's first try, with both globals up, changed nothing, so Qt's is now
+deleted once it has joined the compositor's extensions. With that, on the
+desktop: Calculator, then Settings, then Clash of Clans, each in its tab,
+`Making inactive window snapshot` twice in the log and no connection
+lost, and a click on Calculator's tab brought it back live. A headless
+`cage` doesn't show the fault at all: there the hwcomposer makes no
+snapshot, and the old build passes too.
+
 **A configure of another size doesn't resize Android.** The window sent
 Android's toplevel a configure at the stage's new size (branch
 `wip/resize-follows-window`). `waydroid.display_width` and `height`

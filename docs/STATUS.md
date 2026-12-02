@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-02 (0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-03 (Arch only, a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
@@ -282,7 +282,11 @@ verification log), and for the frontend `docs/frontend.md`.
    Android was refused while TCP ran at 25 MB/s (integration doc §6.18).
    **Not checked:** the block coming back after a reboot, and a Play
    download with it.
-6. **Release 0.1.0** (docs/packaging.md): asked for on 2026-12-02, a
+6. **Arch only since 2026-12-03** (Decisions; docs/packaging.md,
+   `c867fcf`): the workflow builds the Arch package alone, and what
+   follows about the AppImage, .deb and .rpm is 0.1.0's history. The
+   changed workflow hasn't run yet.
+   **Release 0.1.0** (docs/packaging.md): asked for on 2026-12-02, a
    GitHub Actions workflow that builds an AppImage, a .deb, an .rpm and an
    Arch package (with its PKGBUILD) and publishes them as a release when a
    version tag is pushed, and the version set to 0.1.0 everywhere. Six
@@ -312,17 +316,17 @@ verification log), and for the frontend `docs/frontend.md`.
    `linux-dmabuf-unstable-v1`, which needs a check on hardware first.
 7. **From the maintainer's use, 2026-12-03** (integration doc §7, "A
    second app, and a resize, with waydroid-nvidia's hwcomposer"):
-   * **A second app over an open one ends Android's display**, with
+   * **A second app over an open one ended Android's display**, with
      waydroid-nvidia's hwcomposer: it commits a viewport larger than its
-     buffer, and Qt Wayland Compositor ends its connection. Every tab
-     goes, and Android needs a restart. Reproduced three times of three
-     (Calculator, then Settings or Clash of Clans); the maintainer saw
-     it with Clash of Clans. Nothing fixed yet. The choices, all the
-     maintainer's call: a viewporter of our own in the window that
-     doesn't end the client (it needs Qt's private API, which the
-     packages were just freed of, docs/packaging.md), a report to
-     waydroid-nvidia (from the maintainer's account), or going back to
-     the image's own hwcomposer, without the GPU.
+     buffer, and Qt's viewporter ended its connection. Every tab went,
+     and Android needed a restart; the maintainer saw it with Clash of
+     Clans. **Fixed** in `bc69802`: a viewporter of the window's own,
+     through Qt's private API, that doesn't check the source against the
+     buffer (`frontend/src/viewporter.h`). Checked on the desktop the
+     same day: Calculator, Settings and Clash of Clans open in three
+     tabs, two snapshots made, no connection lost, and Calculator's tab
+     live again on a click. Not installed yet (`./install.fish`, the
+     maintainer's call).
    * **Android's screen doesn't follow the window.** Built as asked,
      and parked on the branch `wip/resize-follows-window` (`23d220f`,
      tests pass): the window configures Android's windows at the
@@ -451,6 +455,14 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   (Fedora's latest) and an Arch `.pkg.tar.gz` with its PKGBUILD, as the
   maintainer asked; tags are the bare version (`0.1.0`), and
   `packaging/version.sh` holds every place that names it to the daemon's.
+- 2026-12-03: Arch only until the project is somewhat mature, the
+  maintainer's decision: the AppImage, .deb and .rpm are dropped
+  (`c867fcf`), no other system is a target, and the frontend may use
+  Qt's private API (first for the viewporter, `bc69802`).
+- 2026-12-03: nothing is reported to waydroid-nvidia, whose developer
+  seems away: zx-player is made to work with it as it is, as far as the
+  window can, and if it stays unmaintained, forking it to patch it is an
+  option for later (the maintainer's words).
 - 2026-12-02: slow Play Store downloads come from Play's own QUIC client
   inside Waydroid (integration doc §7), so the maintainer asked for a
   setting that blocks QUIC for Android: a root-owned drop-in for Waydroid's

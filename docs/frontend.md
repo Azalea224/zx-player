@@ -607,7 +607,10 @@ integration doc, §6.16, and compositor.md.
   (api.md). The session stops when its caller leaves the bus.
 * **The window:** `AndroidCompositor.qml` serves `zx-player-<pid>` in
   `XDG_RUNTIME_DIR` (`AndroidDisplay`, which also adds the viewporter, fixes
-  the output at 1280×720 and holds the seat). `DaemonClient::start()` calls
+  the output at 1280×720 and holds the seat). Since 2026-12-03 the
+  viewporter is the window's own (`src/viewporter.h`), through Qt's private
+  API: Qt's ends a client whose source reaches outside its buffer, which
+  waydroid-nvidia's hwcomposer does (integration doc §7, 2026-12-03). `DaemonClient::start()` calls
   `StartOn` there when the daemon has `display`, so Start and a click on a
   tile while Android is off (F6) both start Android in the window. Each
   toplevel is configured at 1280×720 and becomes a row of `AndroidWindows`
