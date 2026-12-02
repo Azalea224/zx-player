@@ -1380,3 +1380,12 @@ property is set. Not tried: setting it (root, and the fork calls it
 unsafe on this image), and the image's own hwcomposer. Android's own
 `wm size 1552x856` over adb did lay Android out anew, drawn into the same
 2400×1334 buffers.
+
+**A launch right after boot can be lost (2026-12-03).** `waydroid app
+launch` about 60 ms after `sys.boot_completed=1` exited 0 and Android
+showed no window for the app in 3 of 7 boots (Calculator, headless, in
+the window's own compositor); 3 s after the boot it never failed in 5,
+and an app launched after the lost one opened normally. Why isn't known:
+Android's home is still starting then. The daemon therefore waits until
+2.5 s after the boot it saw before `LaunchApp` runs the CLI
+(`BOOT_SETTLE`, `apps::launch`), not after a thaw; 14 of 14 boots since.
