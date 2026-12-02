@@ -48,6 +48,21 @@ QString AndroidDisplay::sceneGraphBackend(const QStringList &arguments,
     return !qmlsceneDevice.isEmpty() ? qmlsceneDevice : quickBackend;
 }
 
+bool AndroidDisplay::qtMatches(const QString &builtWith, const QString &running)
+{
+    return builtWith == running;
+}
+
+QString AndroidDisplay::qtBuiltWith() const
+{
+    return QStringLiteral(QT_VERSION_STR);
+}
+
+QString AndroidDisplay::qtRunning() const
+{
+    return QString::fromLatin1(qVersion());
+}
+
 void AndroidDisplay::setScreenshotDir(const QString &dir)
 {
     if (m_screenshotDir == dir)
@@ -62,7 +77,16 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
         return;
     m_setUp = true;
     m_compositor = compositor;
-    new Viewporter(compositor);
+    // A Qt Quick compositor has Qt's viewporter already, which stays with
+    // another Qt: ours is only safe with the one it was built with.
+    if (qtMismatch()) {
+        qCWarning(lc).noquote()
+                << "built with Qt" << qtBuiltWith() << "but running with Qt" << qtRunning()
+                << "so Qt's own viewporter is used, with which a second app can end Android's"
+                << "display: rebuild zx-player";
+    } else {
+        new Viewporter(compositor);
+    }
     m_output = output;
     output->setSizeFollowsWindow(false);
     const QWaylandOutputMode mode(m_screenSize, 60'000);

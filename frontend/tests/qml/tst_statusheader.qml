@@ -233,6 +233,30 @@ TestCase {
 
     }
 
+    // Another Qt than the one built with (src/viewporter.h).
+    function test_qt_warning() {
+        const header = makeHeader({
+            "daemonState": "running",
+            "ready": true
+        });
+        const warning = findChild(header, "qtWarning");
+        verify(warning);
+        verify(!warning.visible);
+        compare(header.qtDetail, "");
+        header.qtBuiltWith = "6.10.1";
+        header.qtRunning = "6.10.2";
+        header.qtMismatch = true;
+        verify(warning.visible);
+        compare(warning.text, "Qt version mismatch");
+        compare(header.qtDetail, "zx-player was built with Qt 6.10.1 but runs with Qt 6.10.2. Rebuild it, or opening a second app can end Android's display.");
+        compare(warning.Accessible.description, header.qtDetail);
+        // Whatever Android does, and without the daemon.
+        header.available = false;
+        verify(warning.visible);
+        header.qtMismatch = false;
+        verify(!warning.visible);
+    }
+
     function test_button_asks_for_start_or_stop() {
         const header = makeHeader({
             "daemonState": "stopped"

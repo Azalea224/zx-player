@@ -80,6 +80,22 @@ private slots:
         QCOMPARE(AndroidDisplay::sceneGraphBackend(device, u"openvg"_s, u"software"_s), u"rhi"_s);
     }
 
+    void onlyTheQtBuiltWithMatches()
+    {
+        QVERIFY(AndroidDisplay::qtMatches(u"6.10.1"_s, u"6.10.1"_s));
+        // A patch release too: the private API has no promise at all.
+        QVERIFY(!AndroidDisplay::qtMatches(u"6.10.1"_s, u"6.10.2"_s));
+        QVERIFY(!AndroidDisplay::qtMatches(u"6.10.1"_s, u"6.11.0"_s));
+        QVERIFY(!AndroidDisplay::qtMatches(u"6.10.1"_s, u"6.10"_s));
+        QVERIFY(!AndroidDisplay::qtMatches(u"6.10.1"_s, { }));
+
+        // The tests run with the Qt they were built with.
+        const AndroidDisplay display;
+        QCOMPARE(display.qtBuiltWith(), QStringLiteral(QT_VERSION_STR));
+        QCOMPARE(display.qtRunning(), QString::fromLatin1(qVersion()));
+        QVERIFY(!display.qtMismatch());
+    }
+
     void appNamesBecomeFileNames()
     {
         QCOMPARE(AndroidDisplay::fileNameOf(u"Clash of Clans"_s), u"Clash-of-Clans"_s);

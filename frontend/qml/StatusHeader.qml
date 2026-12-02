@@ -14,6 +14,11 @@ ToolBar {
     required property bool busy
     // How Android renders, the daemon's Gpu (docs/api.md).
     required property string gpu
+    // Qt is not the one zx-player was built with (AndroidDisplay), and the
+    // two versions.
+    property bool qtMismatch: false
+    property string qtBuiltWith: ""
+    property string qtRunning: ""
     // The tabs, on the left.
     default property alias tabArea: tabSlot.data
     // A word in the bar when apps render on the CPU, the details in its
@@ -39,6 +44,10 @@ ToolBar {
         }
         return "";
     }
+    // The same for another Qt than the one built with, which stays for as
+    // long as the window does.
+    readonly property string qtWarning: qtMismatch ? qsTr("Qt version mismatch") : ""
+    readonly property string qtDetail: qtMismatch ? qsTr("zx-player was built with Qt %1 but runs with Qt %2. Rebuild it, or opening a second app can end Android's display.").arg(qtBuiltWith).arg(qtRunning) : ""
     // Android's state as a sentence, the status badge's tooltip.
     readonly property string headline: {
         if (!available)
@@ -127,6 +136,32 @@ ToolBar {
 
             HoverHandler {
                 id: gpuHover
+            }
+
+            background: Rectangle {
+                radius: height / 2
+                color: header.palette.button
+            }
+
+        }
+
+        Label {
+            objectName: "qtWarning"
+            visible: header.qtWarning !== ""
+            text: header.qtWarning
+            font.pointSize: Application.font.pointSize * 0.9
+            leftPadding: 10
+            rightPadding: 10
+            topPadding: 3
+            bottomPadding: 3
+            color: header.palette.placeholderText
+            ToolTip.text: header.qtDetail
+            ToolTip.visible: qtHover.hovered
+            ToolTip.delay: 500
+            Accessible.description: header.qtDetail
+
+            HoverHandler {
+                id: qtHover
             }
 
             background: Rectangle {

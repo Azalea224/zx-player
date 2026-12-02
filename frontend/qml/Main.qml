@@ -556,6 +556,9 @@ ApplicationWindow {
         ready: DaemonClient.ready
         busy: DaemonClient.busy
         gpu: DaemonClient.gpu
+        qtMismatch: AndroidDisplay.qtMismatch
+        qtBuiltWith: AndroidDisplay.qtBuiltWith
+        qtRunning: AndroidDisplay.qtRunning
         onStartRequested: DaemonClient.start()
         onStopRequested: DaemonClient.stop()
         onSettingsRequested: window.openSettings()

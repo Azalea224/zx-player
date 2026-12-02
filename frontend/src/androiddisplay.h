@@ -35,6 +35,12 @@ class AndroidDisplay : public QObject
     /// Where screenshots go: Pictures/zx-player.
     Q_PROPERTY(QString screenshotDir READ screenshotDir WRITE setScreenshotDir NOTIFY
                        screenshotDirChanged)
+    /// This Qt is not the one zx-player was built with, so Android's
+    /// surfaces get Qt's own viewporter (setUp), and the window says so.
+    Q_PROPERTY(bool qtMismatch READ qtMismatch CONSTANT)
+    /// Qt's version at build time, and the one running.
+    Q_PROPERTY(QString qtBuiltWith READ qtBuiltWith CONSTANT)
+    Q_PROPERTY(QString qtRunning READ qtRunning CONSTANT)
 
 public:
     explicit AndroidDisplay(QObject *parent = nullptr);
@@ -59,6 +65,11 @@ public:
     static QString sceneGraphBackend(const QStringList &arguments, const QString &qmlsceneDevice,
                                      const QString &quickBackend);
 
+    /// Whether the Qt `running` is the one built with, `builtWith`: only the
+    /// very same version, as Qt's private API (src/viewporter.h) may differ
+    /// between any two.
+    static bool qtMatches(const QString &builtWith, const QString &running);
+
     QString socketName() const { return m_socketName; }
     QSize screenSize() const { return m_screenSize; }
     bool screenFixed() const { return m_screenFixed; }
@@ -66,10 +77,16 @@ public:
     int railWidth() const { return 48; }
     QString screenshotDir() const { return m_screenshotDir; }
     void setScreenshotDir(const QString &dir);
+    bool qtMismatch() const { return !qtMatches(qtBuiltWith(), qtRunning()); }
+    QString qtBuiltWith() const;
+    QString qtRunning() const;
 
     /// Once the compositor exists, before Android connects: the viewporter,
     /// through which Android crops and scales its layers (no QML type), and
-    /// the output at Android's screen size rather than the window's.
+    /// the output at Android's screen size rather than the window's. With
+    /// another Qt than the one built with (qtMismatch) Qt's own viewporter
+    /// stays instead: ours writes into Qt's private surface state, whose
+    /// layout may differ there.
     Q_INVOKABLE void setUp(QWaylandCompositor *compositor, QWaylandOutput *output);
     /// Fix Android's screen for this boot at `size` in pixels, kept even and
     /// at least 640×360, unless it is fixed already.

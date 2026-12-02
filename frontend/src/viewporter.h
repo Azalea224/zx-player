@@ -19,7 +19,9 @@ class QWaylandCompositor;
 ///
 /// Qt has no public way to give a surface a source rectangle or a
 /// destination size, so this writes them into the surface's pending state
-/// through Qt's private API.
+/// through Qt's private API. That state's layout may differ in another Qt,
+/// so this is only created with the Qt it was built with
+/// (AndroidDisplay::qtMismatch); with any other, Qt's own viewporter stays.
 class Viewporter : public QObject
 {
     Q_OBJECT
