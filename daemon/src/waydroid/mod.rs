@@ -11,6 +11,8 @@ mod cli;
 mod entries;
 mod gpu;
 mod images;
+/// Reading a URL with `curl`, also for the daemon's own update check.
+pub use images::{Curl, Fetch};
 mod network;
 mod procs;
 mod proxies;

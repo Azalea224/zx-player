@@ -19,6 +19,7 @@
 //!     zxctl images cancel
 //!     zxctl network                 # Android's network options (GetNetwork)
 //!     zxctl network block|unblock   # QUIC for Android, as root: asks for your password
+//!     zxctl update                  # whether a newer zx-player is out (CheckUpdate)
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -39,7 +40,7 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      | remove <package> | watch | images [check | cancel] \
                      | images change [--type <type>] [--system-channel <url>] \
                      [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
-                     | network [block | unblock]";
+                     | network [block | unblock] | update";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
@@ -165,7 +166,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         );
     }
     match (cmd.as_str(), &operand) {
-        ("status" | "start" | "stop" | "apps" | "watch" | "images" | "network", None)
+        (
+            "status" | "start" | "stop" | "apps" | "watch" | "images" | "network" | "update",
+            None,
+        )
         | ("launch" | "install" | "remove", Some(_)) => Ok(Args {
             cmd,
             operand,
@@ -199,7 +203,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         ("network", Some(sub)) => Err(format!("unknown network command {sub}")),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
         ("install", None) => Err("install needs the path of an APK".into()),
-        ("status" | "start" | "stop" | "apps" | "watch", Some(extra)) => {
+        ("status" | "start" | "stop" | "apps" | "watch" | "update", Some(extra)) => {
             Err(format!("unexpected argument {extra}"))
         }
         (other, _) => Err(format!("unknown command {other}")),
@@ -593,6 +597,13 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 );
             }
         },
+        "update" => {
+            let update: BTreeMap<_, _> = proxy.check_update().await?.into_iter().collect();
+            let width = update.keys().map(String::len).max().unwrap_or(0);
+            for (k, v) in &update {
+                println!("{k:<width$}  {}", display(v));
+            }
+        }
         _ => unreachable!(),
     }
     Ok(())
@@ -673,6 +684,12 @@ mod tests {
                 .change
                 .update
         );
+    }
+
+    #[test]
+    fn parses_update() {
+        assert_eq!(args(&["update"]).unwrap().cmd, "update");
+        assert!(args(&["update", "now"]).is_err());
     }
 
     #[test]

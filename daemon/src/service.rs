@@ -20,6 +20,8 @@ use crate::backend::{
     self, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
     State, Status, DISPLAY_DETAIL, GPU_DETAIL,
 };
+use crate::update::{self, Update};
+use crate::waydroid::Curl;
 
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "io.github.Azalea224.ZxPlayer.Error")]
@@ -234,6 +236,17 @@ fn network_dict(n: Network) -> HashMap<String, OwnedValue> {
     ])
 }
 
+fn update_dict(u: Update) -> HashMap<String, OwnedValue> {
+    HashMap::from([
+        ("current".to_owned(), ov(u.current)),
+        ("latest".to_owned(), ov(u.latest)),
+        ("newer".to_owned(), ov(u.newer)),
+        ("url".to_owned(), ov(u.url)),
+        ("install".to_owned(), ov(u.install.as_str())),
+        ("package".to_owned(), ov(u.package)),
+    ])
+}
+
 /// `ChangeImages`' options (docs/api.md): every key is optional, and an
 /// unknown key or a value of the wrong type is an `InvalidArgument`.
 fn change_of(options: HashMap<String, OwnedValue>) -> Result<ImageChange, ApiError> {
@@ -384,6 +397,12 @@ impl Manager {
         Ok(self.backend.set_quic_blocked(blocked).await?)
     }
 
+    /// Whether a newer zx-player is out: the daemon's own, whatever the
+    /// backend.
+    async fn check_update(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(update_dict(update::check(&Curl).await?))
+    }
+
     #[zbus(signal)]
     async fn apps_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
@@ -410,7 +429,9 @@ impl Manager {
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn capabilities(&self) -> Vec<String> {
-        self.backend.capabilities()
+        let mut capabilities = self.backend.capabilities();
+        capabilities.push("update".into());
+        capabilities
     }
 
     #[zbus(property)]

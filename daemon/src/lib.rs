@@ -4,4 +4,5 @@
 pub mod api;
 pub mod backend;
 pub mod service;
+pub mod update;
 pub mod waydroid;
