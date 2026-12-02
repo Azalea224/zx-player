@@ -212,8 +212,11 @@ verification log), and for the frontend `docs/frontend.md`.
 1. **F8, button mapping** (frontend.md, "F8: as built"): built on
    2026-12-02 (`5416720` `12bf6d4`), checked with unit and QML tests and
    offscreen on hardware, and installed the same day with F9 (below).
-   **Next:** on the desktop with real keys (the screen was locked as it
-   was built), the maintainer's look, and a game with controls by hand.
+   The maintainer's try on 2026-12-03, in Clash of Clans on the desktop
+   with real keys: W, A, S and D each moved the view as a finger's swipe
+   would, and a tap key tapped. **Not checked:** a d-pad in a game that
+   has one, swipe and repeat keys (no x86_64 game with a d-pad was found:
+   most games are ARM only, see 7).
 2. **GitHub:** `Azalea224/zx-player`, private, created on 2026-12-02 with
    `gh` at the maintainer's request; `origin` points at it. The same day,
    at their request, the history was rewritten to keep personal details
@@ -307,6 +310,24 @@ verification log), and for the frontend `docs/frontend.md`.
    got the logs. Left for later: GPU buffers with Qt older than 6.12 (the
    .deb's 6.8, the .rpm's 6.11), e.g. falling back to Qt's
    `linux-dmabuf-unstable-v1`, which needs a check on hardware first.
+7. **From the maintainer's use, 2026-12-03, nothing built yet:**
+   * **Android's screen doesn't follow the window:** after a resize it
+     is scaled until Android restarts, as designed on 2026-12-01
+     (frontend.md, "The window after the review"), and the maintainer
+     has to restart Android for the new size. The hwcomposer re-plugs
+     Android's display on a configure of another size (integration doc
+     §6.16, Size), so the window could send one once a resize settles.
+     Not tried: what running apps make of the re-plug.
+   * **Clash of Clans:** a resolution change while it runs "crashes the
+     display completely" (the maintainer's words). When that happens
+     (the window never sends Android a new size today) and what the
+     window then shows are still to find out.
+   * **ARM apps:** few apps run without an ARM translation layer, and
+     the maintainer suggests offering some from Settings in the next
+     major version. waydroid_script installs libndk and libhoudini
+     (`refs/waydroid_script/stuff/ndk.py`, `houdini.py`); both are
+     proprietary binaries, so how they'd be fetched is a licensing
+     question first.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
