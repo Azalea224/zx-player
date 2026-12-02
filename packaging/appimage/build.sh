@@ -22,6 +22,9 @@ sh "$top/packaging/build.sh" install "$appdir" /usr
 sed -i 's|^Exec=.*|Exec=zx-player|' "$appdir/usr/share/applications/$app.desktop"
 
 export QMAKE=$QT_ROOT_DIR/bin/qmake
+# The installed binaries have no path to Qt's own libraries, which aren't
+# the system's.
+export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # The window's QML is compiled into it, so name where it comes from.
 export QML_SOURCES_PATHS=$top/frontend/qml
 # The window is a Wayland compositor for Android, and a client of the

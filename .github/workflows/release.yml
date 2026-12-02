@@ -64,6 +64,8 @@ jobs:
     needs: source
     runs-on: ubuntu-24.04
     container: debian:trixie
+    env:
+      LANG: C.UTF-8
     steps:
       - name: Build tools and Qt
         env:

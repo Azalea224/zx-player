@@ -38,16 +38,21 @@ libs=$(cd "$scratch" && dpkg-shlibdeps -O $bins | sed -n 's/^shlibs:Depends=//p'
 qmldir=$(qmake6 -query QT_INSTALL_QML)
 scanner=$(qmake6 -query QT_HOST_LIBEXECS)/qmlimportscanner
 "$scanner" -rootPath "$top/frontend/qml" -importPath "$qmldir" >"$scratch/imports.json"
-python3 - "$scratch/imports.json" >"$scratch/modules" <<'EOF'
-import json, sys
-# Every module the window imports, but its own (ZxPlayer.*), must resolve.
+python3 - "$scratch/imports.json" "$top/frontend/qml" >"$scratch/modules" <<'EOF'
+import glob, json, re, sys
+# Every module the window's files import, but its own (ZxPlayer.*), must
+# resolve. The modules those import in turn count where they resolve: some
+# are other platforms' (QtQuick.Controls' Windows and macOS styles).
+direct = set()
+for f in glob.glob(sys.argv[2] + "/*.qml"):
+    direct |= set(re.findall(r"^import\s+([A-Za-z][\w.]*)", open(f).read(), re.M))
 missing, paths = [], set()
 for i in json.load(open(sys.argv[1])):
     if i.get("type") != "module" or i["name"].startswith("ZxPlayer"):
         continue
     if "path" in i:
         paths.add(i["path"])
-    else:
+    elif i["name"] in direct:
         missing.append(i["name"])
 if missing:
     sys.exit("QML modules not installed for the build: " + ", ".join(sorted(missing)))
