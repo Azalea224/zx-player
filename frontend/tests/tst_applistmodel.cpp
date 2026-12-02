@@ -437,6 +437,28 @@ private slots:
         QCOMPARE(daemon.callsOf(u"Start"_s), 1);
     }
 
+    void aClickRightAfterStopStillStartsAndroid()
+    {
+        // The state says stopped before Stop has answered.
+        MockDaemon daemon;
+        daemon.script(u"Stop"_s, { .delayMs = 200 });
+        daemon.set(kCachedList);
+        daemon.setCachedApps({ app(u"org.example.a"_s, u"alpha"_s) });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        AppListModel model;
+        model.setClient(&client);
+        QTRY_VERIFY(model.loaded());
+
+        client.stop();
+        QVERIFY(client.busy());
+        model.launch(u"org.example.a"_s);
+        QCOMPARE(busy(model, 0), u"starting"_s);
+        QCOMPARE(daemon.callsOf(u"Start"_s), 0);
+        QTRY_COMPARE(daemon.callsOf(u"Start"_s), 1);
+        QCOMPARE(busy(model, 0), u"starting"_s);
+    }
+
     void aFailedStartEndsTheWait()
     {
         MockDaemon daemon;

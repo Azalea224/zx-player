@@ -81,6 +81,7 @@ void AppListModel::setClient(DaemonClient *client)
         connect(m_client, &DaemonClient::availableChanged, this, &AppListModel::onWaitState);
         connect(m_client, &DaemonClient::stateChanged, this, &AppListModel::onWaitState);
         connect(m_client, &DaemonClient::readyChanged, this, &AppListModel::onWaitState);
+        connect(m_client, &DaemonClient::busyChanged, this, &AppListModel::onWaitState);
         // A failed Start says why in a banner of its own (Main.qml).
         connect(m_client, &DaemonClient::failed, this, [this](const QString &method) {
             if (method == "Start"_L1)
@@ -164,7 +165,13 @@ void AppListModel::launch(const QString &package)
     m_waiting << package;
     if (!m_waitTimer.isActive())
         m_waitTimer.start();
-    if (state == "stopped"_L1 && !m_client->busy())
+    if (state != "stopped"_L1)
+        return;
+    // A call is underway, such as a Stop whose answer comes after the
+    // state: Start once it is back, unless Android is coming up by then.
+    if (m_client->busy())
+        m_startOwed = true;
+    else
         m_client->start();
 }
 
@@ -184,6 +191,9 @@ void AppListModel::onWaitState()
             setBusy(package, { });
             launchNow(package);
         }
+    } else if (state == "stopped"_L1 && m_startOwed && !m_client->busy()) {
+        m_startOwed = false;
+        m_client->start();
     } else if (state == "stopping"_L1 || state == "unavailable"_L1 || state == "uninitialized"_L1) {
         // Stopped by someone, or Waydroid went: no more reason to wait.
         stopWaiting();
@@ -193,6 +203,7 @@ void AppListModel::onWaitState()
 void AppListModel::stopWaiting(const QString &error, const QString &message)
 {
     m_waitTimer.stop();
+    m_startOwed = false;
     const QStringList waiting = std::exchange(m_waiting, { });
     for (const QString &package : waiting) {
         setBusy(package, { });

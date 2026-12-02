@@ -162,4 +162,6 @@ private:
     QStringList m_waiting;
     /// The limit on that wait.
     QTimer m_waitTimer;
+    // Start is to be called once the client's call underway is back.
+    bool m_startOwed = false;
 };
