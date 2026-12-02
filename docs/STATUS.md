@@ -282,11 +282,31 @@ verification log), and for the frontend `docs/frontend.md`.
 6. **Release 0.1.0** (docs/packaging.md): asked for on 2026-12-02, a
    GitHub Actions workflow that builds an AppImage, a .deb, an .rpm and an
    Arch package (with its PKGBUILD) and publishes them as a release when a
-   version tag is pushed, and the version set to 0.1.0 everywhere. The
-   Arch package was built and checked on this machine with makepkg; the
-   .deb, .rpm and AppImage are built only by the workflow, which hasn't
-   run yet. The tag `0.1.0` is local: pushing it (the maintainer's call)
-   publishes the release.
+   version tag is pushed, and the version set to 0.1.0 everywhere. Six
+   runs by hand found and fixed the deb's QML-module check, the AppImage's
+   Qt libraries and Wayland plugin, the packages' use of Qt's private API
+   (they build without ahead-of-time QML now), the AppImage's GPU buffers
+   (Qt 6.12.1 and the compositor's dmabuf plugins) and its blank icon-only
+   buttons (an installed icon theme, QtSvg). The sixth, run 46961923197,
+   passed at `42cb78f`. At the maintainer's word the tag `0.1.0` was pushed
+   at `42cb78f` the same day; its release run, 46964840702, had built the
+   Arch, Debian and Fedora packages when the session ended for a Claude
+   update, the AppImage still building and nothing published yet.
+   **Next session:** check that run (`gh run view 46964840702`) and the
+   release (`gh release view 0.1.0`: the AppImage, .deb, .rpm,
+   .pkg.tar.gz, PKGBUILD, source tarball and SHA256SUMS). If it failed,
+   fix it, then the tag must be deleted on GitHub and pushed again (the
+   maintainer's call). Then look at the AppImage for real: the maintainer
+   was downloading the sixth run's artifact to `~/Downloads/appimage.zip`;
+   extract a copy (not in place) and run its `AppRun` in a headless `cage`
+   with `QT_QUICK_BACKEND=software` (frontend.md, Build) to see the power
+   and settings buttons drawn, as the dev build drew them without a
+   platform theme. GitHub's log and artifact downloads were throttled that
+   evening ("Egress is over the account limit", then 50 KiB/s); `gh api
+   --allow-escape-sequences repos/Azalea224/zx-player/actions/jobs/<id>/logs`
+   got the logs. Left for later: GPU buffers with Qt older than 6.12 (the
+   .deb's 6.8, the .rpm's 6.11), e.g. falling back to Qt's
+   `linux-dmabuf-unstable-v1`, which needs a check on hardware first.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
@@ -385,7 +405,7 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   frontend links under GPL-3.0's terms (compositor.md, A, License), and
   Waydroid, which is GPL-3.0-or-later.
 - 2026-12-02: releases are built by GitHub Actions from one source
-  tarball, as an AppImage (Qt 6.8.3 bundled), a .deb (Debian 13), an .rpm
+  tarball, as an AppImage (Qt 6.12.1 bundled), a .deb (Debian 13), an .rpm
   (Fedora's latest) and an Arch `.pkg.tar.gz` with its PKGBUILD, as the
   maintainer asked; tags are the bare version (`0.1.0`), and
   `packaging/version.sh` holds every place that names it to the daemon's.
