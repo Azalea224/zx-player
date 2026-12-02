@@ -1134,3 +1134,40 @@ the maintainer was away. Screenshots of the window only (`grim -g`).
 | Android home while fullscreen | ✅ The app tabs closed, the window left fullscreen (state 0), Home with its top bar |
 | A tab's close button | ✅ Calculator closed in Android, and its tab went |
 | Closing the window with an app open | ✅ "Stop Android?" first; "Stop and close" stopped Android and quit within 2 s, the socket removed |
+
+### Play Store downloads over QUIC (2026-12-02, same machine)
+
+Play Store downloads crawled (82 MiB in about 3 min) while other
+downloads inside Android were fast. Measured while Play downloaded a
+558 MB game, 434 MB of it one asset pack: Android's own
+counters four times a second (`/proc/net/dev`, `/proc/net/snmp`,
+`/proc/net/udp` through `adb shell`), Play's log (`logcat`, tag
+`Finsky`), and a throwaway QUIC client of our own (Rust and quinn, one
+static binary, run on the desktop and inside Android from
+`/data/local/tmp`).
+
+| Check | Result |
+|---|---|
+| Play over QUIC | ❌ Each connection starts fast, then takes in exactly 64 KiB (54 or 55 packets) every half second to a second: about 64 KiB/s per file, 52 MB of the asset pack in 200 s |
+| Where it waits | Play's own QUIC client, the Cronet it carries ("Device is ineligible for platform Cronet and will use embedded Cronet instead"). It acknowledges each 64 KiB at once (a packet back for every eight in), then lets in nothing more until the next 64 KiB, so the server waits on Play's flow control, not on lost packets |
+| Drops | ✅ None: Android's sockets (`RcvbufErrors` 0, no socket drops), its link, the host's uplink, connection tracking and ARP cache |
+| The server | ✅ Play's own link for the asset pack, from the same server (a Google cache inside the ISP): 24 MB/s over TCP and over QUIC, from the desktop and from inside Android |
+| QUIC through Waydroid's network | ✅ Our client inside Android: 33 MB/s from another of the ISP's cache servers, no packet lost |
+| Play with UDP 443 blocked for Android | ✅ Play falls back to TCP: the rest of the asset pack (294 MB) in 53 s, 5.6 MB/s on average and 8 MB/s at the end |
+| Android holding Play back | ✅ No: Play's processes are in the foreground group (`fg`) with the normal timer slack (50 µs) |
+
+Not found: why Play's QUIC client lets so little in at a time here. The
+workaround is a host rule that rejects UDP port 443 from Android, so
+its apps fall back to TCP, as every QUIC client does. By hand, until a
+reboot:
+
+```fish
+sudo nft add table inet zxtest
+sudo nft add chain inet zxtest fwd '{ type filter hook forward priority -10; }'
+sudo nft add rule inet zxtest fwd ip saddr 192.168.240.0/24 udp dport 443 reject
+sudo nft delete table inet zxtest   # removes it
+```
+
+Play's first request for the asset pack also got HTTP 503 from
+Google's download server after four redirects, and Play retried 9 s
+later. That was a passing server error, apart from the slowness.

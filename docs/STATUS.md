@@ -264,7 +264,13 @@ verification log), and for the frontend `docs/frontend.md`.
    installed images: the maintainer's call), and the password dialog for
    other update servers. **Seen:** Play Store downloads are slow (82 MiB
    in about 3 min, while 3DMark's own download inside Android ran at
-   24 MiB/s); under investigation.
+   24 MiB/s). Diagnosed the same day (integration doc §7, "Play Store
+   downloads over QUIC"): Play's own QUIC client lets each connection
+   take in only 64 KiB every half second to a second. Waydroid's network
+   and the servers are fine, and with UDP port 443 blocked for Android,
+   Play falls back to TCP and downloads at 5.6 to 8 MB/s. **Next:**
+   whether zx-player should offer that block (it needs root): the
+   maintainer's call.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
