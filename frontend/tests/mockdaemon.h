@@ -76,6 +76,8 @@ public:
     void setNetwork(const QVariantMap &network) { m_network = network; }
     /// The values SetQuicBlocked was called with, in order.
     QList<bool> quicChanges() const { return m_quicChanges; }
+    /// What CheckUpdate answers (docs/api.md), unless scripted to fail.
+    void setUpdate(const QVariantMap &update) { m_update = update; }
 
     QString backend() const;
     QString state() const;
@@ -100,6 +102,7 @@ public slots:
     void CancelImages();
     QVariantMap GetNetwork();
     void SetQuicBlocked(bool blocked);
+    QVariantMap CheckUpdate();
 
 signals:
     void AppsChanged();
@@ -127,4 +130,5 @@ private:
     QList<QVariantMap> m_imageChanges;
     QVariantMap m_network;
     QList<bool> m_quicChanges;
+    QVariantMap m_update;
 };

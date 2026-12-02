@@ -198,6 +198,12 @@ void MockDaemon::SetQuicBlocked(bool blocked)
     answer(u"SetQuicBlocked"_s);
 }
 
+QVariantMap MockDaemon::CheckUpdate()
+{
+    answer(u"CheckUpdate"_s, { m_update });
+    return m_update;
+}
+
 void MockDaemon::emitImagesProgress(const QString &step, const QString &message, qulonglong done,
                                     qulonglong total)
 {

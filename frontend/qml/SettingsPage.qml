@@ -4,7 +4,8 @@ import ZxPlayer.Core
 
 // The Settings tab (docs/frontend.md, F9): Android's images, through an
 // ImagesModel, which asks the update servers once the tab first shows; and
-// Android's network, through a NetworkModel.
+// Android's network, through a NetworkModel; and zx-player's own updates,
+// through an UpdateModel, which asks once, as the tab first shows.
 ImagesSettings {
     id: settings
 
@@ -46,6 +47,9 @@ ImagesSettings {
         if (visible)
             network.refresh();
 
+        if (visible && update.available && !update.checked && !update.checking)
+            update.check();
+
     }
     onLoadedChanged: {
         if (visible && loaded && initialized && !checked && !checking)
@@ -65,8 +69,31 @@ ImagesSettings {
             onQuicBlockRequested: (blocked) => {
                 network.setQuicBlocked(blocked);
             }
+        },
+        UpdateSettings {
+            Layout.fillWidth: true
+            available: update.available
+            checking: update.checking
+            checked: update.checked
+            current: update.current
+            latest: update.latest
+            newer: update.newer
+            url: update.url
+            install: update.install
+            packageName: update.package
+            error: update.error
+            onCheckRequested: update.check()
+            onOpenRequested: (url) => {
+                Qt.openUrlExternally(url);
+            }
         }
     ]
+
+    UpdateModel {
+        id: update
+
+        client: DaemonClient
+    }
 
     NetworkModel {
         id: network
