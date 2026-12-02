@@ -1,8 +1,8 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-02 (F8, button mapping, built; the history
-rewritten without personal details and pushed to a private GitHub
-repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
+Last updated 2026-12-02 (0.1.0 released; F8, button mapping, built;
+the history rewritten without personal details and pushed to a private
+GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
 verification log), and for the frontend `docs/frontend.md`.
 
@@ -289,19 +289,19 @@ verification log), and for the frontend `docs/frontend.md`.
    (Qt 6.12.1 and the compositor's dmabuf plugins) and its blank icon-only
    buttons (an installed icon theme, QtSvg). The sixth, run 46961923197,
    passed at `42cb78f`. At the maintainer's word the tag `0.1.0` was pushed
-   at `42cb78f` the same day; its release run, 46964840702, had built the
-   Arch, Debian and Fedora packages when the session ended for a Claude
-   update, the AppImage still building and nothing published yet.
-   **Next session:** check that run (`gh run view 46964840702`) and the
-   release (`gh release view 0.1.0`: the AppImage, .deb, .rpm,
-   .pkg.tar.gz, PKGBUILD, source tarball and SHA256SUMS). If it failed,
-   fix it, then the tag must be deleted on GitHub and pushed again (the
-   maintainer's call). Then look at the AppImage for real: the maintainer
-   was downloading the sixth run's artifact to `~/Downloads/appimage.zip`;
-   extract a copy (not in place) and run its `AppRun` in a headless `cage`
-   with `QT_QUICK_BACKEND=software` (frontend.md, Build) to see the power
-   and settings buttons drawn, as the dev build drew them without a
-   platform theme. GitHub's log and artifact downloads were throttled that
+   at `42cb78f` the same day, and its release run, 46964840702, passed
+   and published the release: the AppImage, .deb, .rpm, .pkg.tar.gz,
+   PKGBUILD, source tarball and SHA256SUMS
+   (`gh release view 0.1.0`). The AppImage looked at the same day: the
+   sixth run's artifact (the same commit, not the release's own file),
+   extracted to a scratch directory, its `AppRun` run in a headless `cage`
+   with `QT_QUICK_BACKEND=software` and no `QT_QPA_PLATFORMTHEME`, against
+   the installed daemon with Android off. The window came up in Fusion
+   with the app grid, and the settings and power buttons drawn; nothing
+   was started. **Not checked:** the release's own AppImage, any package
+   installed on its distribution, and the AppImage on a machine without
+   the daemon installed. GitHub's log and artifact downloads were
+   throttled that
    evening ("Egress is over the account limit", then 50 KiB/s); `gh api
    --allow-escape-sequences repos/Azalea224/zx-player/actions/jobs/<id>/logs`
    got the logs. Left for later: GPU buffers with Qt older than 6.12 (the
