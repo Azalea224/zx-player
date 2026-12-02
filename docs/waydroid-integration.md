@@ -709,6 +709,9 @@ different `XDG_DATA_HOME`.
       touch pipe made anew, and a hotplug for SurfaceFlinger. One of the
       same size changes nothing. The density is `ro.sf.lcd_density`, or
       180 × the output's scale (`:158-171`).
+      **Not with waydroid-nvidia's hwcomposer** as installed here: it
+      changes the properties and the touch pipe but sends Android no
+      reconnect, so Android keeps its size (§7, 2026-12-03).
     * **Windows** follow §6.15: in single-window mode (the default) the
       composed screen goes into a toplevel for the bottom-most visible task,
       app id `waydroid.<package>`, and every window closes when the launcher
@@ -1230,3 +1233,54 @@ zx-player's Settings offer the same block, kept across reboots (§6.18).
 Play's first request for the asset pack also got HTTP 503 from
 Google's download server after four redirects, and Play retried 9 s
 later. That was a passing server error, apart from the slowness.
+
+### A second app, and a resize, with waydroid-nvidia's hwcomposer (2026-12-03, same machine)
+
+On the desktop (DP-1, workspace 1, the maintainer away), the dev build of
+the window against the installed daemon, Android on waydroid-nvidia's
+glibc-shim (`/var/lib/waydroid/nv/guest/vendor/lib64/hw/hwcomposer.waydroid.so`,
+not the image's own), adb's logcat running.
+
+**A second app over an open one ends Android's display.** With Calculator
+open, `zxctl launch` of Settings or of Clash of Clans, three times of
+three:
+
+```
+hwcomposer: Making inactive window snapshot for 174
+wayland-hwc: wp_viewport#34: error 2: source 0,0, 2400x1334 extends outside attached buffer 2400x75
+hwcomposer: Wayland connection lost (protocol error: interface wp_viewport id 34 code 2); hwcomposer exits with status 75 so that init restarts it and SurfaceFlinger
+```
+
+The hwcomposer commits a surface whose viewport source is the whole
+screen while its buffer is the 75-pixel navigation bar's. Qt Wayland
+Compositor checks the source against the buffer at every commit
+(`wp_viewport.out_of_buffer`) and ends the client. Android's framework
+then restarts (`Android with user 0 is ready` again in the session's log),
+every tab is gone, the window still says Running, and adb answers no more
+until Android is restarted. That is what the maintainer saw as "the
+display crashes" with Clash of Clans, whose Play Games sign-in is a second
+task. Focus leaving the window and coming back, and a desktop toast over
+it, did nothing to Calculator. Two apps open worked on 2026-12-01 with the
+image's own hwcomposer (frontend.md, "F7: as built"), which has the same
+snapshot (`snapshot_inactive_app_window` in both binaries), so the
+difference is in the fork's, not looked into further. Not tried: the same
+on Hyprland itself, without zx-player's window.
+
+**A configure of another size doesn't resize Android.** The window sent
+Android's toplevel a configure at the stage's new size (branch
+`wip/resize-follows-window`). `waydroid.display_width` and `height`
+followed, and Android's touch device was made anew, but `wm size` and
+the buffers stayed 2400×1334, and a tap on Calculator's 7 no longer
+reached it. The hwcomposer says why at its start:
+
+```
+hwcomposer: display resize: the Android display keeps the size it was calibrated with; ro.vendor.composer.safe_primary_reconnect is not set, so this vendor image's composer HAL is not known to survive a display reconnect while frames are in flight, and none is sent
+```
+
+Its binary also has "the Android display follows the window (…; settled
+after persist.waydroid.resize_settle_ms…)" and
+`persist.waydroid.display_modes`, so it can follow a window where that
+property is set. Not tried: setting it (root, and the fork calls it
+unsafe on this image), and the image's own hwcomposer. Android's own
+`wm size 1552x856` over adb did lay Android out anew, drawn into the same
+2400×1334 buffers.

@@ -310,24 +310,45 @@ verification log), and for the frontend `docs/frontend.md`.
    got the logs. Left for later: GPU buffers with Qt older than 6.12 (the
    .deb's 6.8, the .rpm's 6.11), e.g. falling back to Qt's
    `linux-dmabuf-unstable-v1`, which needs a check on hardware first.
-7. **From the maintainer's use, 2026-12-03, nothing built yet:**
-   * **Android's screen doesn't follow the window:** after a resize it
-     is scaled until Android restarts, as designed on 2026-12-01
-     (frontend.md, "The window after the review"), and the maintainer
-     has to restart Android for the new size. The hwcomposer re-plugs
-     Android's display on a configure of another size (integration doc
-     §6.16, Size), so the window could send one once a resize settles.
-     Not tried: what running apps make of the re-plug.
-   * **Clash of Clans:** a resolution change while it runs "crashes the
-     display completely" (the maintainer's words). When that happens
-     (the window never sends Android a new size today) and what the
-     window then shows are still to find out.
+7. **From the maintainer's use, 2026-12-03** (integration doc §7, "A
+   second app, and a resize, with waydroid-nvidia's hwcomposer"):
+   * **A second app over an open one ends Android's display**, with
+     waydroid-nvidia's hwcomposer: it commits a viewport larger than its
+     buffer, and Qt Wayland Compositor ends its connection. Every tab
+     goes, and Android needs a restart. Reproduced three times of three
+     (Calculator, then Settings or Clash of Clans); the maintainer saw
+     it with Clash of Clans. Nothing fixed yet. The choices, all the
+     maintainer's call: a viewporter of our own in the window that
+     doesn't end the client (it needs Qt's private API, which the
+     packages were just freed of, docs/packaging.md), a report to
+     waydroid-nvidia (from the maintainer's account), or going back to
+     the image's own hwcomposer, without the GPU.
+   * **Android's screen doesn't follow the window.** Built as asked,
+     and parked on the branch `wip/resize-follows-window` (`23d220f`,
+     tests pass): the window configures Android's windows at the
+     stage's new size once a resize settles. On this machine Android
+     keeps its size, because waydroid-nvidia's hwcomposer sends no
+     reconnect unless `ro.vendor.composer.safe_primary_reconnect` is
+     set, and taps then miss, so it isn't on `main`. **Next:** the
+     maintainer's call whether to try that property (root, in
+     Waydroid's config; the fork doesn't vouch for this image), then
+     the branch again with it.
    * **ARM apps:** few apps run without an ARM translation layer, and
-     the maintainer suggests offering some from Settings in the next
-     major version. waydroid_script installs libndk and libhoudini
-     (`refs/waydroid_script/stuff/ndk.py`, `houdini.py`); both are
-     proprietary binaries, so how they'd be fetched is a licensing
-     question first.
+     the maintainer suggests offering one from Settings in the next
+     major version. Researched, nothing run: the CPU is AMD, for which
+     waydroid_script's README recommends libndk (libhoudini as the
+     fallback per game, never both). It copies the translator into
+     `/var/lib/waydroid/overlay/system` and adds properties to
+     `waydroid.cfg`, as root, with Android stopped
+     (`refs/waydroid_script/stuff/ndk.py`, `houdini.py`). Nothing of
+     that touches what waydroid-nvidia's glibc-shim mounts, and the
+     translated code should reach the GPU through Android's own x86
+     libraries, but nobody has reported an ARM game on glibc-shim.
+     Both translators are proprietary binaries from a third party's
+     GitHub repositories, checked by MD5 only: zx-player could run the
+     install as an opt-in that names the source, never ship them.
+   * **Button mapping's profile for Calculator** has a d-pad from the
+     maintainer's try: theirs to remove.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
