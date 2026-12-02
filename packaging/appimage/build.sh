@@ -36,8 +36,8 @@ export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # The window's QML is compiled into it, so name where it comes from.
 export QML_SOURCES_PATHS=$top/frontend/qml
 # The window is a Wayland compositor for Android, and a client of the
-# desktop's, on Wayland or X11.
-export EXTRA_QT_MODULES="waylandcompositor"
+# desktop's, on Wayland or X11. The desktop's icon themes are SVG.
+export EXTRA_QT_MODULES="waylandcompositor;svg"
 # One Wayland platform plugin since Qt 6.12, two before.
 if [ -e "$QT_ROOT_DIR/plugins/platforms/libqwayland.so" ]; then
     export EXTRA_PLATFORM_PLUGINS="libqwayland.so"

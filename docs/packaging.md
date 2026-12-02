@@ -82,7 +82,10 @@ it), from Fedora's own repositories, and from Waydroid's repository
   Known limits).
   `zx-player-*.AppImage zxctl …` runs the command line. The desktop's own Qt
   styles and platform themes don't load into its Qt, so it draws with Qt's
-  Fusion style.
+  Fusion style, and never learns the desktop's icon theme: the window then
+  takes the first of Adwaita, Papirus and breeze that is installed with its
+  icons (`desktopstyle::iconTheme`), which the bundled QtSvg draws. Before
+  that, its icon-only buttons, the power button among them, were blank.
 
 ## Making a release
 

@@ -25,7 +25,7 @@ icon file, whose path `ListApps` returns.
 | | |
 |---|---|
 | Toolkit | Qt 6.8 or later, the LTS (6.12 on the development machine): Qt Quick, Qt Quick Controls, QtDBus, Qt Widgets for the desktop's widget style, and Qt Wayland Compositor for Android's display (F7, compositor.md) |
-| Look | The desktop's, with no style of our own: a Qt Quick Controls style the environment chooses (`QT_QUICK_CONTROLS_STYLE`, or the platform theme's), otherwise KDE's `org.kde.desktop` (qqc2-desktop-style) where it is installed, which draws the controls with the desktop's widget style and needs a `QApplication`, otherwise Qt's default, Fusion. Colors and fonts come from the platform theme either way (`src/desktopstyle.h`) |
+| Look | The desktop's, with no style of our own: a Qt Quick Controls style the environment chooses (`QT_QUICK_CONTROLS_STYLE`, or the platform theme's), otherwise KDE's `org.kde.desktop` (qqc2-desktop-style) where it is installed, which draws the controls with the desktop's widget style and needs a `QApplication`, otherwise Qt's default, Fusion. Colors, fonts and the icon theme come from the platform theme either way; without one that has the window's symbolic icons (the AppImage's Qt can't load the desktop's), it takes the first of Adwaita, Papirus and breeze installed with them (`src/desktopstyle.h`) |
 | Languages | C++20 for everything that talks to the daemon or holds state, QML for the views |
 | Build | CMake (`qt_standard_project_setup`, `qt_add_qml_module`) with Ninja |
 | Tests | Qt Test and Qt Quick Test, run by CTest under `dbus-run-session` |
