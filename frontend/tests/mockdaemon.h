@@ -63,6 +63,14 @@ public:
     QStringList installed() const { return m_installed; }
     /// The packages RemoveApp was called with, in order.
     QStringList removed() const { return m_removed; }
+    /// What GetImages answers, and CheckImages (docs/api.md).
+    void setImages(const QVariantMap &images) { m_images = images; }
+    void setOffer(const QVariantMap &offer) { m_offer = offer; }
+    /// The options ChangeImages was called with, in order.
+    QList<QVariantMap> imageChanges() const { return m_imageChanges; }
+    void emitImagesProgress(const QString &step, const QString &message, qulonglong done,
+                            qulonglong total);
+    void emitImagesFinished(const QString &result, const QString &message);
 
     QString backend() const;
     QString state() const;
@@ -81,9 +89,16 @@ public slots:
     void LaunchApp(const QString &package);
     QString InstallApk(const QString &path);
     void RemoveApp(const QString &package);
+    QVariantMap GetImages();
+    QVariantMap CheckImages();
+    void ChangeImages(const QVariantMap &options);
+    void CancelImages();
 
 signals:
     void AppsChanged();
+    void ImagesProgress(const QString &step, const QString &message, qulonglong done,
+                        qulonglong total);
+    void ImagesFinished(const QString &result, const QString &message);
 
 private:
     /// Answer the call, as scripted, with `args` unless with an error.
@@ -100,4 +115,7 @@ private:
     QStringList m_launched;
     QStringList m_installed;
     QStringList m_removed;
+    QVariantMap m_images;
+    QVariantMap m_offer;
+    QList<QVariantMap> m_imageChanges;
 };

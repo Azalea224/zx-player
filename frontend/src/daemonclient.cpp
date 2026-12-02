@@ -46,6 +46,12 @@ DaemonClient::DaemonClient(const QDBusConnection &bus, QObject *parent)
     if (!m_bus.connect(api::service(), api::objectPath(), api::interfaceName(), u"AppsChanged"_s,
                        this, SLOT(onAppsChanged())))
         qCWarning(lc) << "cannot follow AppsChanged:" << m_bus.lastError().message();
+    if (!m_bus.connect(api::service(), api::objectPath(), api::interfaceName(), u"ImagesProgress"_s,
+                       this, SLOT(onImagesProgress(QString, QString, qulonglong, qulonglong))))
+        qCWarning(lc) << "cannot follow ImagesProgress:" << m_bus.lastError().message();
+    if (!m_bus.connect(api::service(), api::objectPath(), api::interfaceName(), u"ImagesFinished"_s,
+                       this, SLOT(onImagesFinished(QString, QString))))
+        qCWarning(lc) << "cannot follow ImagesFinished:" << m_bus.lastError().message();
     // This also D-Bus-activates the daemon if it isn't running yet.
     refresh();
 }
@@ -121,9 +127,9 @@ int DaemonClient::timeoutFor(const QString &method)
     // 25 s would cut most of these calls off.
     using namespace std::chrono_literals;
     static const QHash<QString, std::chrono::milliseconds> timeouts = {
-        { u"Start"_s, 2min },      { u"StartOn"_s, 2min },   { u"Stop"_s, 2min },
-        { u"ListApps"_s, 2min },   { u"LaunchApp"_s, 2min }, { u"InstallApk"_s, 10min },
-        { u"RemoveApp"_s, 15min },
+        { u"Start"_s, 2min },      { u"StartOn"_s, 2min },     { u"Stop"_s, 2min },
+        { u"ListApps"_s, 2min },   { u"LaunchApp"_s, 2min },   { u"InstallApk"_s, 10min },
+        { u"RemoveApp"_s, 15min }, { u"CheckImages"_s, 3min },
     };
     return int(timeouts.value(method, 30s).count());
 }
@@ -160,6 +166,17 @@ void DaemonClient::onPropertiesChanged(const QString &interface, const QVariantM
 void DaemonClient::onAppsChanged()
 {
     emit appsChanged();
+}
+
+void DaemonClient::onImagesProgress(const QString &step, const QString &message, qulonglong done,
+                                    qulonglong total)
+{
+    emit imagesProgress(step, message, done, total);
+}
+
+void DaemonClient::onImagesFinished(const QString &result, const QString &message)
+{
+    emit imagesFinished(result, message);
 }
 
 void DaemonClient::send(const QDBusMessage &message, int timeoutMs, OnReply onReply,

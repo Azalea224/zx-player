@@ -161,6 +161,40 @@ void MockDaemon::RemoveApp(const QString &package)
     answer(u"RemoveApp"_s);
 }
 
+QVariantMap MockDaemon::GetImages()
+{
+    answer(u"GetImages"_s, { m_images });
+    return m_images;
+}
+
+QVariantMap MockDaemon::CheckImages()
+{
+    answer(u"CheckImages"_s, { m_offer });
+    return m_offer;
+}
+
+void MockDaemon::ChangeImages(const QVariantMap &options)
+{
+    m_imageChanges << options;
+    answer(u"ChangeImages"_s);
+}
+
+void MockDaemon::CancelImages()
+{
+    answer(u"CancelImages"_s);
+}
+
+void MockDaemon::emitImagesProgress(const QString &step, const QString &message, qulonglong done,
+                                    qulonglong total)
+{
+    emit ImagesProgress(step, message, done, total);
+}
+
+void MockDaemon::emitImagesFinished(const QString &result, const QString &message)
+{
+    emit ImagesFinished(result, message);
+}
+
 void MockDaemon::answer(const QString &method, const QVariantList &args)
 {
     m_calls << method;

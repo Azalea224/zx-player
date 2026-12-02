@@ -92,6 +92,8 @@ ApplicationWindow {
     property bool quitting: false
     // Android outside this window, stopped to start here.
     property bool restarting: false
+    // An app's tab is current: not Home, nor Settings.
+    readonly property bool appTabCurrent: tabs.currentIndex > 0 && tabs.currentIndex <= androidWindows.count
     // Device pixels per window unit, for Android's screen in pixels.
     readonly property real pixelRatio: Screen.devicePixelRatio
     readonly property var content: {
@@ -118,6 +120,19 @@ ApplicationWindow {
 
         grid.reveal(row, revealPackage);
         revealPackage = "";
+    }
+
+    // The Settings tab (F9), last among the tabs.
+    function openSettings() {
+        tabs.settingsOpen = true;
+        tabs.currentIndex = tabs.settingsIndex;
+    }
+
+    function closeSettings() {
+        if (tabs.currentIndex === tabs.settingsIndex)
+            tabs.currentIndex = 0;
+
+        tabs.settingsOpen = false;
     }
 
     function isApk(url: url) : bool {
@@ -202,9 +217,9 @@ ApplicationWindow {
             Layout.fillHeight: true
             currentIndex: tabs.currentIndex
             // Fullscreen is for an app's tab: as the app goes, Home comes
-            // back in the window, with the top bar.
+            // back in the window, with the top bar, and so does Settings.
             onCurrentIndexChanged: {
-                if (currentIndex === 0 && window.visibility === Window.FullScreen)
+                if (!window.appTabCurrent && window.visibility === Window.FullScreen)
                     window.showNormal();
 
             }
@@ -324,6 +339,11 @@ ApplicationWindow {
 
             }
 
+            // After the apps' pages, as its tab comes after theirs (F9).
+            SettingsPage {
+                objectName: "settingsPage"
+            }
+
         }
 
         ChangesPanel {
@@ -417,7 +437,9 @@ ApplicationWindow {
             tabs.currentIndex = row + 1;
         }
         onCountChanged: {
-            if (tabs.currentIndex > count)
+            // Settings stays, after the remaining apps.
+            const settings = tabs.settingsOpen && tabs.currentIndex === count + 1;
+            if (tabs.currentIndex > count && !settings)
                 tabs.currentIndex = 0;
 
         }
@@ -528,7 +550,7 @@ ApplicationWindow {
 
     header: StatusHeader {
         // Hidden while an app's tab is fullscreen.
-        visible: window.visibility !== Window.FullScreen || tabs.currentIndex === 0
+        visible: window.visibility !== Window.FullScreen || !window.appTabCurrent
         available: DaemonClient.available
         daemonState: DaemonClient.state
         ready: DaemonClient.ready
@@ -536,6 +558,7 @@ ApplicationWindow {
         gpu: DaemonClient.gpu
         onStartRequested: DaemonClient.start()
         onStopRequested: DaemonClient.stop()
+        onSettingsRequested: window.openSettings()
 
         // Home, the app grid, and one tab per open Android app (F7).
         AppTabs {
@@ -549,6 +572,7 @@ ApplicationWindow {
             onOpenRequested: (packageName) => {
                 apps.launch(packageName);
             }
+            onSettingsCloseRequested: window.closeSettings()
         }
 
     }

@@ -34,6 +34,7 @@ qt_add_qml_module(zxplayer_core
         src/controls.h src/controls.cpp
         src/daemonclient.h src/daemonclient.cpp
         src/dbusvalue.h src/dbusvalue.cpp
+        src/imagesmodel.h src/imagesmodel.cpp
         src/touchmapper.h src/touchmapper.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
@@ -64,6 +65,8 @@ qt_add_qml_module(zx-player
         qml/AppGrid.qml
         qml/AppTile.qml
         qml/ChangesPanel.qml
+        qml/ImagesSettings.qml
+        qml/SettingsPage.qml
 )
 target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
                                         Qt6::WaylandCompositor zxplayer_coreplugin)

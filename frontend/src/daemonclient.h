@@ -108,6 +108,11 @@ signals:
     void busyChanged();
     /// The installed apps may have changed (`AppsChanged`).
     void appsChanged();
+    /// A change of Android's images goes on (`ImagesProgress`, docs/api.md).
+    void imagesProgress(const QString &step, const QString &message, qulonglong done,
+                        qulonglong total);
+    /// It ended (`ImagesFinished`): `changed`, `cancelled` or `failed`.
+    void imagesFinished(const QString &result, const QString &message);
     /// A Start or Stop asked for here failed. `error` is `Failure::name`.
     void failed(const QString &method, const QString &error, const QString &message);
 
@@ -115,6 +120,9 @@ private slots:
     void onPropertiesChanged(const QString &interface, const QVariantMap &changed,
                              const QStringList &invalidated);
     void onAppsChanged();
+    void onImagesProgress(const QString &step, const QString &message, qulonglong done,
+                          qulonglong total);
+    void onImagesFinished(const QString &result, const QString &message);
 
 private:
     void send(const QDBusMessage &message, int timeoutMs, OnReply onReply, OnFailure onFailure);

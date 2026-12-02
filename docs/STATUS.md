@@ -247,6 +247,15 @@ verification log), and for the frontend `docs/frontend.md`.
    refuse this machine's 620 until its next release; installing it
    replaces the `waydroid` package and Waydroid's vendor image, so it's
    the maintainer's call. Not installed yet.
+5. **F9, Android's images in Settings** (frontend.md, "F9"; api.md;
+   integration doc §6.17): asked for on 2026-12-02, its mockup and three
+   choices approved the same day, and built: `GetImages`, `CheckImages`,
+   `ChangeImages`, `CancelImages` in the daemon, `zxctl images`, and a
+   Settings tab in the window. Checked with tests and, read-only, against
+   this machine's Waydroid and `ota.waydro.id`. **Not checked:** a real
+   change (it replaces the installed images: the maintainer's call), the
+   password dialogs, waydroid-nvidia. **Not installed** (the daemon and the
+   window).
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the

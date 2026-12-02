@@ -294,6 +294,9 @@ without a word. Avoid all three: e.g. a table of objects looked up by key
   where the daemon's name is taken or activatable.
 * **The style** the window takes (Stack, Look) with Qt Test, on temporary
   import directories (`tst_desktopstyle`).
+* **Android's images** (F9): `ImagesModel` against `MockDaemon`
+  (`tst_imagesmodel`), and the Settings page fed by plain values
+  (`tst_imagessettings`).
 * **Android's windows** as the tabs' model (F7), with stand-in toplevels
   (`tst_androidwindows`), and Android's screen, file names and
   screenshots (`tst_androiddisplay`).
@@ -803,6 +806,79 @@ Answered by the maintainer on 2026-12-01, as proposed except the first:
    setting later.
 5. The mouse as a finger by default, with a switch per app.
 6. Tap, D-pad, Swipe and Repeat as the first controls.
+
+## F9: Android's images (Settings)
+
+Asked for by the maintainer on 2026-12-02: a setting in the window to
+manage Android's images: Google apps or not, the Android version, Waydroid's
+own vendor image or waydroid-nvidia's, and updates. The mockup and three
+choices were approved the same day: a Settings tab from a gear in the top
+bar, other update servers allowed for other Android versions, and
+waydroid-nvidia's driver modes managed once it is installed, never
+installed by zx-player. Waydroid's own server offers only Android 13
+(LineageOS 20), with or without Google apps (integration doc §6.17).
+
+### The daemon
+
+`GetImages`, `CheckImages`, `ChangeImages`, `CancelImages`, and the signals
+`ImagesProgress` and `ImagesFinished` (api.md, capability `images`;
+`daemon/src/waydroid/images.rs`). It reads `waydroid.cfg` for what is
+installed, the channels' JSON files with `curl` for what they offer, and
+changes the images through Waydroid's initializer on the system bus, which
+needs no password for its own servers. Android stops first and isn't started
+again. waydroid-nvidia's setup runs as root through `pkexec`; after a system
+change it runs again, since `waydroid init` puts Waydroid's vendor image
+back. `zxctl images`, `images check`, `images change …` and `images cancel`
+drive it by hand.
+
+### The window
+
+* **The gear** in the top bar (`StatusHeader.qml`, `preferences-system-symbolic`)
+  opens a **Settings tab**, last among the tabs, with a close button
+  (`AppTabs.qml`). It leaves fullscreen like Home, and stays open while app
+  tabs come and go before it.
+* **The page** (`ImagesSettings.qml`, a view of plain values;
+  `SettingsPage.qml` binds it to an `ImagesModel`):
+  * **Android:** the version (`Android 13`, `LineageOS 20.0, built 27 Sep
+    2026`) with "Up to date", "Update available" (an Update button) or
+    "Couldn't check" and Check for updates; Google apps, Without or With
+    (Free software only too where the server has it); the update server,
+    "Waydroid's own" or its address, with Change: two addresses, a note
+    that Waydroid asks for the password for another server, and "Use
+    Waydroid's own".
+  * **Graphics driver:** with waydroid-nvidia, its modes as radio buttons
+    (Waydroid's own, NVK inside Android, Through the desktop's driver,
+    Nvidia's own driver) and "Android's own OpenGL ES driver instead of
+    ANGLE"; without it, how Android draws (the daemon's `Gpu`) and a note
+    on waydroid-nvidia with "About waydroid-nvidia".
+  * **The bar** at the bottom once something is picked: what applying does
+    ("Downloads 847 MB and stops Android while it switches. Your apps and
+    data stay.", Google services going, the password asked for), Cancel,
+    and Switch, Update or Apply. Underway: the step, a progress bar with
+    "413 of 847 MB" during a download, and Cancel, disabled during
+    waydroid-nvidia's setup. The end shows above the sections: changed
+    (start Android to use them), cancelled, or why it failed.
+* **`ImagesModel`** (`src/imagesmodel.h`): `GetImages` when the daemon has
+  `images`, `CheckImages` the first time the tab shows (CheckImages may take
+  up to 3 min), `ChangeImages`, `CancelImages`, and `DaemonClient`'s new
+  `imagesProgress` and `imagesFinished`; after a change, it reads the
+  images and the offer again.
+
+### Checks
+
+* **Unit and QML tests:** `tst_imagesmodel` against `MockDaemon` (the
+  installed images, the offer, a change followed to its end, a refused one,
+  one already underway); `tst_imagessettings` (the rows, picking and
+  applying, the update, another server, waydroid-nvidia's modes, the bar
+  underway, the results, what can't be changed); the daemon's own tests.
+* **On this machine,** read-only: the dev daemon on a private bus read the
+  installed images (Android 13 with Google apps, up to date) and
+  `ota.waydro.id`'s offer, and refused a bad type and waydroid-nvidia's
+  modes. The page rendered offscreen in the desktop's style.
+* **Not checked yet:** a real change, which replaces the installed images;
+  the password dialogs (other servers, `pkexec` from the daemon's systemd
+  user service); waydroid-nvidia, not installed here; the tab in the
+  installed window.
 
 ## Resolved questions
 

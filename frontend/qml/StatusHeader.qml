@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // The window's top bar (docs/frontend.md, "States", F7): the tabs, given as
-// its content, then how Android renders, Android's state, and Start or
-// Stop. `frozen` is Android's normal idle state, never "off".
+// its content, then how Android renders, Android's state, Settings (F9),
+// and Start or Stop. `frozen` is Android's normal idle state, never "off".
 ToolBar {
     id: header
 
@@ -92,6 +92,7 @@ ToolBar {
 
     signal startRequested()
     signal stopRequested()
+    signal settingsRequested()
 
     implicitHeight: 44
     leftPadding: 6
@@ -179,6 +180,17 @@ ToolBar {
 
             }
 
+        }
+
+        ToolButton {
+            objectName: "settings"
+            text: qsTr("Settings")
+            icon.name: "preferences-system-symbolic"
+            display: AbstractButton.IconOnly
+            ToolTip.text: text
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            onClicked: header.settingsRequested()
         }
 
         ToolButton {

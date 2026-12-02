@@ -6,16 +6,21 @@ import ZxPlayer.Core
 
 // The window's tabs (docs/frontend.md, F7): Home, the app grid, then one
 // per open Android app, with its icon, which a click brings to the front in
-// Android.
+// Android, and last Settings while it is open (F9).
 TabBar {
     id: bar
 
     required property AndroidWindows windows
     // For the apps' icons.
     required property AppListModel appModel
+    // The Settings tab shows.
+    property bool settingsOpen: false
+    // Its index, after the apps' tabs.
+    readonly property int settingsIndex: windows.count + 1
 
     // Android draws only the app in front: bring this one there.
     signal openRequested(string packageName)
+    signal settingsCloseRequested()
 
     spacing: 4
     background: null
@@ -121,6 +126,59 @@ TabBar {
                 tab: appTab
             }
 
+        }
+
+    }
+
+    TabButton {
+        id: settingsTab
+
+        objectName: "settingsTab"
+        visible: bar.settingsOpen
+        width: visible ? implicitWidth : 0
+        height: 32
+        leftPadding: 10
+        rightPadding: 4
+        implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
+        text: qsTr("Settings")
+        icon.name: "preferences-system-symbolic"
+        icon.width: 16
+        icon.height: 16
+        Accessible.name: text
+
+        contentItem: RowLayout {
+            spacing: 8
+
+            IconLabel {
+                spacing: 8
+                display: AbstractButton.TextBesideIcon
+                icon: settingsTab.icon
+                text: settingsTab.text
+                font: settingsTab.font
+                color: settingsTab.palette.buttonText
+            }
+
+            ToolButton {
+                objectName: "closeSettings"
+                Layout.preferredWidth: 22
+                Layout.preferredHeight: 22
+                padding: 3
+                icon.name: "window-close-symbolic"
+                icon.width: 14
+                icon.height: 14
+                display: AbstractButton.IconOnly
+                focusPolicy: Qt.NoFocus
+                text: qsTr("Close Settings")
+                ToolTip.text: text
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                onClicked: bar.settingsCloseRequested()
+            }
+
+        }
+
+        background: TabFrame {
+            tab: settingsTab
         }
 
     }
