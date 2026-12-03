@@ -5,8 +5,9 @@ import ZxPlayer.Core
 // The Settings tab (docs/frontend.md, F9): Android's images, through an
 // ImagesModel, which asks the update servers once the tab first shows; and
 // Android's network, through a NetworkModel; ARM translation, through a
-// TranslationModel; and zx-player's own updates, through an UpdateModel,
-// which asks once, as the tab first shows.
+// TranslationModel; the display, through the settings' store and a
+// TuningModel; and zx-player's own updates, through an UpdateModel, which
+// asks once, as the tab first shows.
 ImagesSettings {
     id: settings
 
@@ -48,6 +49,7 @@ ImagesSettings {
         if (visible) {
             network.refresh();
             translation.refresh();
+            tuning.refresh();
         }
         if (visible && update.available && !update.checked && !update.checking)
             update.check();
@@ -59,6 +61,27 @@ ImagesSettings {
 
     }
     sections: [
+        DisplaySettings {
+            id: displaySection
+
+            Layout.fillWidth: true
+            followWindow: Settings.values.followWindow === true
+            available: tuning.available
+            loaded: tuning.loaded
+            supported: tuning.supported
+            reason: tuning.reason
+            density: tuning.density
+            reconnect: tuning.reconnect
+            reconnectKnown: tuning.reconnectKnown
+            busy: tuning.busy
+            error: tuning.error
+            onFollowWindowRequested: (follow) => {
+                Settings.set("followWindow", follow);
+            }
+            onChangeRequested: (options) => {
+                tuning.set(options);
+            }
+        },
         NetworkSettings {
             Layout.fillWidth: true
             available: network.available
@@ -115,6 +138,18 @@ ImagesSettings {
         id: update
 
         client: DaemonClient
+    }
+
+    TuningModel {
+        id: tuning
+
+        client: DaemonClient
+        onFinished: (result) => {
+            displaySection.result = result === "changed" ? result : "";
+            if (result === "changed")
+                displaySection.reset();
+
+        }
     }
 
     TranslationModel {

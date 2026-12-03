@@ -185,13 +185,17 @@ Rules, not features: the whole cost of other systems until job 3.
 
 ## Job 2: games run, and can be got (0.4.0)
 
-- [ ] **2.1** (0.4.0) Settings sections fed by the store: Display,
-  Performance, Apps; a `TuningModel` for `GetTuning`.
+- [x] **2.1** (0.4.0) Settings sections fed by the store, and a
+  `TuningModel` for `GetTuning`: the Display section, with following the
+  window, the density and the reconnect. Performance and Apps come with
+  their first control. Not run against Android.
 - [ ] **2.2** (0.4.0) Render resolution: the window's, a share of it, or
   720p, 1080p, 1440p.
 - [ ] **2.3** (0.4.0) The monitor's refresh rate instead of a fixed
   60 Hz, with a cap of 30, 60, 90 or 120.
 - [ ] **2.4** (0.4.0) DPI presets (run time over adb, or the property).
+  The property's way is in Display (2.1); open: `zxctl tuning set` on
+  hardware, then the run-time way over adb.
 - [ ] **2.5** (0.4.0) An fps counter in the rail.
 - [ ] **2.6** (0.4.0) Device profile in Settings, after 0.3 showed the
   properties take.

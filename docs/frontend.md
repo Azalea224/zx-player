@@ -1110,6 +1110,32 @@ them stand on.
   waydroid-nvidia it needs the reconnect property first, and nobody has
   run it with upstream's hwcomposer.
 
+### After the foundations: the roadmap's job 2 (from 2026-12-03)
+
+What is built of `docs/ROADMAP.md`'s job 2, each as it lands. None of it
+has run against Android: Android was off, and stopping or starting it is
+the maintainer's.
+
+* **Settings' Display section** (2.1; `DisplaySettings.qml`,
+  `TuningModel`). The switch for "Android's screen follows the window"
+  writes `followWindow` in the settings' store, and stays off until
+  asked for: turning it on by itself where the hwcomposer re-plugs waits
+  for that to be seen on hardware (1.5). Under it, Android's properties
+  from `GetTuning`, shown once the daemon has told them: the screen's
+  density (Android's own, or 160 to 480 dpi, and whatever else is set)
+  and, where the hwcomposer reads it (`reconnect_known`), "Reconnect the
+  display on a new size". Both are picked first and sent together by
+  "Apply" (`SetTuning` with only what differs, typed as the daemon wants
+  it: QML's numbers are doubles), because applying stops Android and
+  asks for the password. A dismissed dialog keeps the picks. With
+  following on and the reconnect off where it is known, a line says the
+  one needs the other. The device profile isn't offered yet (2.6 waits
+  for hardware to show the properties take). Performance and Apps
+  sections come with their first control. `SetTuning` gets 13 min.
+  Checked: `tst_tuningmodel` against `MockDaemon`,
+  `tst_displaysettings.qml`, and a look at the section rendered
+  offscreen.
+
 ### Checks
 
 * **Unit and QML tests:** `tst_imagesmodel` against `MockDaemon` (the

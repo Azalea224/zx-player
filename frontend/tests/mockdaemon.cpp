@@ -212,6 +212,20 @@ void MockDaemon::SetTranslation(const QString &layer)
     answer(u"SetTranslation"_s);
 }
 
+QVariantMap MockDaemon::GetTuning()
+{
+    answer(u"GetTuning"_s, { m_tuning });
+    return m_tuning;
+}
+
+void MockDaemon::SetTuning(const QVariantMap &options)
+{
+    m_tuningChanges << options;
+    if (m_replies.value(u"SetTuning"_s).error.isEmpty())
+        m_tuning.insert(options);
+    answer(u"SetTuning"_s);
+}
+
 QVariantMap MockDaemon::CheckUpdate()
 {
     answer(u"CheckUpdate"_s, { m_update });

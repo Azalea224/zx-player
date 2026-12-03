@@ -1,0 +1,273 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import ZxPlayer.Style
+
+// The Settings tab's Display section (docs/frontend.md): whether
+// Android's screen follows the window, a setting of the window's own, and
+// Android's screen density and its display's reconnect, which are
+// Android's properties (GetTuning, docs/api.md). Those two are picked
+// first and applied together, since applying stops Android and asks for
+// the password. A view: SettingsPage binds it to the settings' store and a
+// TuningModel, and the tests to plain values.
+ColumnLayout {
+    id: section
+
+    // The window's setting.
+    property bool followWindow: false
+    // The daemon has Android's properties (capability `tuning`), and has
+    // told them.
+    property bool available: false
+    property bool loaded: false
+    // They can be changed on this machine, or why not.
+    property bool supported: false
+    property string reason: ""
+    // The density in dpi, 0 for the image's own.
+    property int density: 0
+    property bool reconnect: false
+    // This machine's hwcomposer reads the reconnect property at all.
+    property bool reconnectKnown: false
+    // A change is underway: Android stopping, the password dialog, the
+    // change.
+    property bool busy: false
+    // Why the last change failed, or empty; and how the last one ended
+    // (`changed`, or empty).
+    property string error: ""
+    property string result: ""
+    // What is picked and not applied yet: -1 and null for nothing.
+    property int pickedDensity: -1
+    property var pickedReconnect: null
+    // The densities on offer, with the one that is set if it is another.
+    readonly property var densities: {
+        const known = [0, 160, 200, 240, 280, 320, 400, 480];
+        if (known.indexOf(density) < 0)
+            known.push(density);
+
+        return known.sort((a, b) => {
+            return a - b;
+        });
+    }
+    // What "Apply" would send: only what differs from what is.
+    readonly property var pending: {
+        const options = {
+        };
+        if (pickedDensity >= 0 && pickedDensity !== density)
+            options.density = pickedDensity;
+
+        if (pickedReconnect !== null && pickedReconnect !== reconnect)
+            options.reconnect = pickedReconnect;
+
+        return options;
+    }
+    readonly property bool hasPending: Object.keys(pending).length > 0
+
+    signal followWindowRequested(bool follow)
+    signal changeRequested(var options)
+
+    function densityName(dpi: int) : string {
+        return dpi === 0 ? qsTr("Android's own") : qsTr("%1 dpi").arg(dpi);
+    }
+
+    // Forget what was picked: after a change, what is shows again.
+    function reset() {
+        pickedDensity = -1;
+        pickedReconnect = null;
+    }
+
+    spacing: 8
+
+    Label {
+        text: qsTr("Display")
+        font.weight: Font.DemiBold
+        topPadding: 8
+    }
+
+    Frame {
+        Layout.fillWidth: true
+        padding: 12
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 14
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: followTitle
+
+                        text: qsTr("Android's screen follows the window")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("After you resize the window, Android's screen takes the new size and apps lay themselves out again. Off, the screen keeps its size and the picture is scaled.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                    Label {
+                        objectName: "followNeedsReconnect"
+                        Layout.fillWidth: true
+                        visible: section.followWindow && section.available && section.loaded && section.reconnectKnown && !section.reconnect
+                        text: qsTr("This machine's graphics driver only gives Android a new screen size with \"Reconnect the display on a new size\" below.")
+                        color: Theme.warning
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                Switch {
+                    objectName: "followWindow"
+                    Accessible.name: followTitle.text
+                    checked: section.followWindow
+                    onToggled: {
+                        section.followWindowRequested(checked);
+                        checked = Qt.binding(() => {
+                            return section.followWindow;
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: section.available && section.loaded
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: densityTitle
+
+                        text: qsTr("Screen density")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("How large Android draws everything: a lower number fits more on the screen, a higher one makes it bigger.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                ComboBox {
+                    objectName: "density"
+                    Accessible.name: densityTitle.text
+                    Layout.preferredWidth: 170
+                    enabled: section.supported && !section.busy
+                    model: section.densities.map(section.densityName)
+                    currentIndex: section.densities.indexOf(section.pickedDensity >= 0 ? section.pickedDensity : section.density)
+                    onActivated: (index) => {
+                        section.result = "";
+                        section.pickedDensity = section.densities[index];
+                        currentIndex = Qt.binding(() => {
+                            return section.densities.indexOf(section.pickedDensity >= 0 ? section.pickedDensity : section.density);
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: section.available && section.loaded && section.reconnectKnown
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: reconnectTitle
+
+                        text: qsTr("Reconnect the display on a new size")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Lets this machine's graphics driver give Android a screen of another size while it runs. The driver doesn't promise it on every Android image: if the picture freezes after a resize, turn it off again.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                Switch {
+                    objectName: "reconnect"
+                    Accessible.name: reconnectTitle.text
+                    enabled: section.supported && !section.busy
+                    checked: section.pickedReconnect !== null ? section.pickedReconnect : section.reconnect
+                    onToggled: {
+                        section.result = "";
+                        section.pickedReconnect = checked;
+                        checked = Qt.binding(() => {
+                            return section.pickedReconnect !== null ? section.pickedReconnect : section.reconnect;
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: section.available && section.loaded && section.supported
+                spacing: 12
+
+                Button {
+                    objectName: "displayApply"
+                    enabled: section.hasPending && !section.busy
+                    text: qsTr("Apply")
+                    onClicked: section.changeRequested(section.pending)
+                }
+
+                Label {
+                    objectName: "displayApplyNote"
+                    Layout.fillWidth: true
+                    visible: section.hasPending && !section.busy
+                    text: qsTr("Applying stops Android and asks for your password. It holds from Android's next start.")
+                    color: Theme.subtext
+                    wrapMode: Text.Wrap
+                }
+
+            }
+
+            Label {
+                objectName: "displayStatus"
+                Layout.fillWidth: true
+                visible: text !== ""
+                wrapMode: Text.Wrap
+                text: {
+                    if (!section.available || !section.loaded)
+                        return "";
+
+                    if (!section.supported)
+                        return section.reason !== "" ? qsTr("Density can't be changed on this system: %1.").arg(section.reason) : qsTr("Density can't be changed on this system.");
+
+                    if (section.busy)
+                        return qsTr("Stopping Android, then waiting for your password…");
+
+                    if (section.error !== "")
+                        return qsTr("Couldn't change it: %1").arg(section.error);
+
+                    if (section.result === "changed")
+                        return qsTr("Done. Start Android to see it.");
+
+                    return "";
+                }
+            }
+
+        }
+
+    }
+
+}

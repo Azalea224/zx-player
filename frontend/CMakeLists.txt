@@ -45,6 +45,7 @@ qt_add_qml_module(zxplayer_core
         src/touchmapper.h src/touchmapper.cpp
         src/updatemodel.h src/updatemodel.cpp
         src/translationmodel.h src/translationmodel.cpp
+        src/tuningmodel.h src/tuningmodel.cpp
         src/viewporter.h src/viewporter.cpp
         src/windowinstance.h src/windowinstance.cpp
 )
@@ -113,6 +114,7 @@ qt_add_qml_module(zx-player
         qml/AppTile.qml
         qml/ChangesPanel.qml
         qml/ImagesSettings.qml
+        qml/DisplaySettings.qml
         qml/NetworkSettings.qml
         qml/UpdateSettings.qml
         qml/TranslationSettings.qml

@@ -46,7 +46,17 @@ int main(int argc, char *argv[])
                  { u"Ready"_s, true },
                  { u"Gpu"_s, u"software"_s },
                  { u"Capabilities"_s,
-                   QStringList { u"launch"_s, u"install"_s, u"remove"_s, u"cached-list"_s } } });
+                   QStringList { u"launch"_s, u"install"_s, u"remove"_s, u"cached-list"_s,
+                                 u"tuning"_s } } });
+    daemon.setTuning({ { u"supported"_s, true },
+                       { u"reason"_s, QString() },
+                       { u"density"_s, QVariant::fromValue(240U) },
+                       { u"device"_s, QString() },
+                       { u"devices"_s, QStringList() },
+                       { u"device_names"_s, QStringList() },
+                       { u"reconnect"_s, false },
+                       { u"reconnect_known"_s, true },
+                       { u"busy"_s, false } });
     daemon.setApps(apps);
     daemon.setCachedApps(apps);
     if (!daemon.up()) {

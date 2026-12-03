@@ -81,6 +81,11 @@ public:
     void setTranslation(const QVariantMap &translation) { m_translation = translation; }
     /// The layers SetTranslation was called with, in order.
     QStringList translationChanges() const { return m_translationChanges; }
+    /// What GetTuning answers (docs/api.md). SetTuning changes the options
+    /// it is given unless scripted to fail.
+    void setTuning(const QVariantMap &tuning) { m_tuning = tuning; }
+    /// The options SetTuning was called with, in order.
+    QList<QVariantMap> tuningChanges() const { return m_tuningChanges; }
     /// What CheckUpdate answers (docs/api.md), unless scripted to fail.
     void setUpdate(const QVariantMap &update) { m_update = update; }
 
@@ -109,6 +114,8 @@ public slots:
     void SetQuicBlocked(bool blocked);
     QVariantMap GetTranslation();
     void SetTranslation(const QString &layer);
+    QVariantMap GetTuning();
+    void SetTuning(const QVariantMap &options);
     QVariantMap CheckUpdate();
 
 signals:
@@ -139,5 +146,7 @@ private:
     QList<bool> m_quicChanges;
     QVariantMap m_translation;
     QStringList m_translationChanges;
+    QVariantMap m_tuning;
+    QList<QVariantMap> m_tuningChanges;
     QVariantMap m_update;
 };
