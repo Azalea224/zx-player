@@ -142,7 +142,7 @@ Rules, not features: the whole cost of other systems until job 3.
   binary (the window falls back to the system's font, so nothing
   breaks; putting a font file in the repository is the maintainer's
   call), and "it needs adb (android-tools)" names Arch's and Fedora's
-  package, not Debian's `adb` (3.5's table).
+  package, not Debian's `adb` (done with 3.5: it names no package now).
 - [x] **−1.4** (0.3.0) The README says how to build from source:
   requirements, packages per base (Arch's known, the others untried),
   `packaging/build.sh` into `/usr/local`. Checked on Arch into a staging
@@ -240,11 +240,13 @@ none blocks an Arch release.
   AppImage offscreen against `zx-fake-daemon`, and the daemon's tests,
   in a container each of Ubuntu 24.04, Debian 13, Fedora 44 and Arch. A
   failure there holds the AppImage back, not the Arch packages.
-- [ ] **3.5** (0.4.0) "Waydroid isn't installed": the notice names the
+- [x] **3.5** (0.4.0) "Waydroid isn't installed": the notice names the
   command for this system from one table keyed by `/etc/os-release`
   (`pacman`, the waydro.id repository, `dnf`, `rpm-ostree`, Bazzite's
-  `ujust configure-waydroid`), and a missing tool names its package the
-  same way. Text only.
+  `ujust configure-waydroid`). Text only. A missing tool is named by
+  its project, not by a package, so it needs no table. Built ahead of
+  the rest of job 3, since it needs no AppImage; the lines for systems
+  other than Arch are untried.
 - [ ] **3.6** (0.4.0) The README and packaging.md say the tiers as they
   are; the update section and "Qt version mismatch" get the AppImage's
   case.

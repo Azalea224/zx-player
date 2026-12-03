@@ -42,6 +42,7 @@ qt_add_qml_module(zxplayer_core
         src/dbusvalue.h src/dbusvalue.cpp
         src/framecounter.h src/framecounter.cpp
         src/imagesmodel.h src/imagesmodel.cpp
+        src/installhints.h src/installhints.cpp
         src/networkmodel.h src/networkmodel.cpp
         src/settings.h src/settings.cpp
         src/touchmapper.h src/touchmapper.cpp

@@ -1174,6 +1174,18 @@ the maintainer's.
   note and "Open anyway", once per run of the window. Checked:
   `tst_compatlist`, `tst_apptile.qml`, `tst_appgrid.qml`; the dialog
   itself only by the window starting clean, offscreen.
+* **"Waydroid isn't installed" names the command** (3.5;
+  `InstallHints`). From `/etc/os-release` (`ID`, `ID_LIKE`) and whether
+  the root is an image (`/run/ostree-booted`): `sudo pacman -S waydroid`
+  on the Arch base, `sudo apt install waydroid` on Debian's and Ubuntu's
+  (with a line about Waydroid's own repository where apt has none),
+  `sudo dnf install waydroid` on Fedora's, `rpm-ostree install waydroid`
+  on its image-based kinds, `ujust configure-waydroid` on Bazzite, and
+  the old general sentence anywhere else, SteamOS included. Text only,
+  and the one table by distribution there is (ROADMAP, "Support
+  tiers"). The daemon's "it needs adb" names no package any more, since
+  the package's name differs by system. Checked: `tst_installhints`,
+  by os-release contents; only Arch's line was seen to be true.
 
 ### Checks
 

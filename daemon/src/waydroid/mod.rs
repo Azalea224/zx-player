@@ -521,7 +521,7 @@ impl Backend for WaydroidBackend {
             reason: if found {
                 String::new()
             } else {
-                "it needs adb (android-tools)".into()
+                "it needs adb (Android's platform tools)".into()
             },
             address: if address.is_empty() {
                 address
@@ -1033,7 +1033,7 @@ impl Inner {
     /// awake and ready: adbd doesn't answer while frozen.
     async fn adb_channel(&self) -> Result<adb::Channel> {
         let tool = adb::find_adb()
-            .ok_or_else(|| Error::Unavailable("it needs adb (android-tools)".into()))?;
+            .ok_or_else(|| Error::Unavailable("it needs adb (Android's platform tools)".into()))?;
         let st = self.refresh_now().await;
         if st.state != State::Running || !st.ready {
             return Err(Error::NotRunning(

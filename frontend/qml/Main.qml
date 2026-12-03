@@ -6,6 +6,8 @@ import ZxPlayer.Core
 import ZxPlayer.Style
 
 ApplicationWindow {
+    // The command for this system, where one is known (InstallHints).
+
     id: window
 
     // Where Android is, for the main area (docs/frontend.md, "States").
@@ -30,8 +32,8 @@ ApplicationWindow {
         },
         "unavailable": {
             "title": qsTr("Waydroid isn't installed"),
-            "body": qsTr("zx-player runs Android apps through Waydroid. Install it with your distribution's package manager, then set it up with:"),
-            "command": "sudo waydroid init"
+            "body": InstallHints.waydroidCommand !== "" ? qsTr("zx-player runs Android apps through Waydroid. Install it with the command below, then set it up with \"sudo waydroid init\". %1").arg(InstallHints.waydroidNote).trim() : qsTr("zx-player runs Android apps through Waydroid. Install it with your distribution's package manager, then set it up with:"),
+            "command": InstallHints.waydroidCommand !== "" ? InstallHints.waydroidCommand : "sudo waydroid init"
         },
         "uninitialized": {
             "title": qsTr("Waydroid isn't set up"),
