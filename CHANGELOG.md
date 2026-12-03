@@ -3,6 +3,74 @@
 Each version's section is its GitHub release's notes
 (`.github/workflows/release.yml`, docs/packaging.md).
 
+## 0.3.0 (2026-12-03)
+
+The first release with games seen playing: Honkai: Star Rail and Clash
+of Clans at 60 frames a second on an RTX 3090 Ti with waydroid-nvidia
+(glibc-shim mode), Star Rail with libhoudini as the ARM translation.
+
+* **Themes:** fifteen built in (Catppuccin, Rosé Pine, Gruvbox,
+  Everforest, Nord, Tokyo Night, Dracula, Kanagawa), each with a choice
+  of accent, a System theme that takes Qt's palette, one that follows
+  Caelestia, and your own as JSON files (docs/themes.md).
+* **Display settings:** how many pixels Android draws (the window's
+  size, a share of it, or 720p to 1440p), a frame rate limit (30, 60,
+  90, 120) under the monitor's own rate, a frame counter in the rail,
+  Android's screen density, and Android's screen following the window
+  after a resize. Following is off unless you turn it on, and with
+  waydroid-nvidia it needs that driver's reconnect property, which
+  nobody has tried with a game yet: without it the picture is scaled.
+* **Android's navigation bar can be hidden** (Settings, Display), at
+  once and without the password; the rail's Back and Android home do
+  its work. Needs adb (`android-tools`).
+* **Uninstalling without Android's dialog:** with adb installed, the
+  window asks itself and the app is gone at once.
+* **A compatibility list:** a mark on apps known to have trouble and a
+  warning before one that isn't supported. PUBG Mobile and Call of Duty:
+  Mobile are listed as not supported, since they ban accounts on
+  anything but a phone.
+* **One window:** starting zx-player again brings the open window
+  forward, and `zx-player --launch <package>` opens an app in it.
+* **GameMode** is asked for while an Android app is open, where it is
+  installed.
+* **Icons of its own** where the desktop has no icon theme, and "Waydroid
+  isn't installed" names the command for your system.
+* For other programs: the daemon has an adb channel of its own
+  (`GetAdb`, `TestAdb`, `SetNavigationBar`) and Android's properties
+  (`GetTuning`, `SetTuning`), see docs/api.md.
+
+Not proven yet: the density and device profile settings on hardware,
+and games on anything but the one machine above.
+
+### Bugs fixed
+
+In 0.2.0:
+
+* **Honkai: Star Rail closed as it started** with libndk_translation,
+  a known fault of that layer. It runs with libhoudini, and the
+  compatibility list says so.
+* **With waydroid-nvidia's venus mode Android didn't start** unless its
+  helper service was already running; the daemon starts it.
+* **Leaving fullscreen left the window maximized** in Hyprland.
+* **The D-pad's finger jumped** to its edge and between directions,
+  which felt clunky in games; it glides now, and stays down through a
+  turn.
+* **The install and uninstall progress drew over the tabs**; it is a
+  small strip at the window's bottom left.
+* **A banner shrank Android's screen** while it showed.
+* **A second daemon took the first one's place** on the bus.
+* **A missing curl or pkexec** was reported as something else.
+
+Found and fixed between the releases, so never in one:
+
+* The frame rate limit did nothing, and the counter read 0 without the
+  keyboard's focus.
+* The navigation bar's switch did nothing.
+* `zx-player --launch` was dropped when Android was off.
+* With following on and waydroid-nvidia, a smaller window showed only a
+  part of Android's screen.
+* The light themes had too little contrast between their shades.
+
 ## 0.2.0 (2026-12-03)
 
 * **A look of its own.** The window no longer looks like plain Qt: dark

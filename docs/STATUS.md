@@ -559,6 +559,12 @@ Machine state left: driver mode venus (the maintainer's change),
 `wd-venus.service` started and not enabled, Android's navigation bar
 hidden with `androidNavbar` false in the settings to match.
 
+**0.3.0 is prepared** (2026-12-03, at the maintainer's word to get the
+next release out): the version is set in every place, the changelog
+has its section, and roadmap items 0.3 and 1.5 moved to 0.4.0. Left,
+and the maintainer's: push `main` (1.1), then tag `0.3.0` and push the
+tag, which publishes the release (packaging.md).
+
 Installed on 2026-12-03 from `acd8af3`, with Android off and no window
 open: the fullscreen and resize fixes.
 

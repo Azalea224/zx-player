@@ -154,7 +154,7 @@ Rules, not features: the whole cost of other systems until job 3.
   `~/.config/zx-player/settings.json` (`1f1c8d8`; unit tests).
 - [x] **0.2** (0.3.0) Android's properties in one root step: `GetTuning`,
   `SetTuning`, `zxctl tuning` (`b201883`; unit tests, read on hardware).
-- [ ] **0.3** (0.3.0) The same on hardware: a density, a device profile
+- [ ] **0.3** (0.4.0; moved out of 0.3.0 by the maintainer, 2026-12-03) The same on hardware: a density, a device profile
   and the reconnect each set and read back by Android. Needs the
   password.
 - [x] **0.4** (0.3.0) The daemon's adb channel: `GetAdb`, `TestAdb`,
@@ -175,17 +175,20 @@ Rules, not features: the whole cost of other systems until job 3.
   (a known upstream bug); with libhoudini it starts and draws its title
   (2026-12-03, integration doc §7), and plays at 60 frames a second
   in glibc-shim mode (the maintainer, the same day).
-- [ ] **1.3** (0.3.0) The new look and the Google apps picker seen on the
+- [x] **1.3** (0.3.0; the look and its themes seen by the maintainer on
+  2026-12-03, the picker not named) The new look and the Google apps picker seen on the
   visible desktop.
 - [x] **1.4** (0.3.0) Following the window after a resize, behind
   `"followWindow"` (`2f399dd`, `6605056`).
-- [ ] **1.5** (0.3.0) The same on hardware, with the reconnect property
+- [ ] **1.5** (0.4.0; moved out of 0.3.0 by the maintainer, 2026-12-03) The same on hardware, with the reconnect property
   on waydroid-nvidia, and once with upstream's hwcomposer.
 - [x] **1.6** (0.3.0) A banner no longer shrinks Android's screen
   (`ee16fa7`; seen headless on Home).
 - [x] **1.7** (0.3.0) Leaving fullscreen leaves the window maximized in
   Hyprland: fixed 2026-12-03 (frontend.md).
-- [ ] **1.8** (0.3.0) Tag 0.3.0 once jobs 0 and 1 are ticked.
+- [ ] **1.8** (0.3.0) Tag 0.3.0 once jobs 0 and 1 are ticked. The
+  version and its changelog are set (2026-12-03); the push and the tag
+  are the maintainer's.
 
 ## Job 2: games run, and can be got (0.4.0)
 
