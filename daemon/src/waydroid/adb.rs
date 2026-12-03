@@ -189,8 +189,17 @@ impl Channel {
             _server: server,
         };
         let until = Instant::now() + limit;
-        // The server needs a moment before it answers.
-        while channel.plain(&["devices"]).await.is_err() {
+        // The server needs a moment before it listens. Not asked with an
+        // adb command: a client that finds no server starts one of its own
+        // on that port, which then aborts on ours and leaves a core dump
+        // (seen 2026-12-03).
+        let listening = format!("127.0.0.1:{}", channel.port);
+        // (The tests' stand-in adb is a script, which can't listen.)
+        while if cfg!(test) {
+            channel.plain(&["devices"]).await.is_err()
+        } else {
+            tokio::net::TcpStream::connect(&listening).await.is_err()
+        } {
             if Instant::now() >= until {
                 return Err(Error::Failed("adb's server didn't come up".into()));
             }
@@ -243,9 +252,60 @@ impl Channel {
     }
 }
 
+/// Android's shell commands that take its navigation bar away or put it
+/// back (integration doc §6.21), each a list of words. Away: gesture
+/// navigation, whose bar LineageOS shrinks to nothing once its hint is
+/// off, with the back gesture's edges at no width, so a drag from the
+/// screen's edge stays the app's. Android keeps all of it across starts.
+pub fn navbar_commands(shown: bool) -> Vec<Vec<&'static str>> {
+    const OVERLAY: [&str; 4] = ["cmd", "overlay", "enable-exclusive", "--category"];
+    let overlay = |name: &'static str| OVERLAY.iter().copied().chain([name]).collect();
+    let edges = [
+        "back_gesture_inset_scale_left",
+        "back_gesture_inset_scale_right",
+    ];
+    let mut out: Vec<Vec<&str>> = Vec::new();
+    if shown {
+        out.push(overlay("com.android.internal.systemui.navbar.threebutton"));
+        out.push(vec![
+            "settings",
+            "--lineage",
+            "delete",
+            "system",
+            "navigation_bar_hint",
+        ]);
+        out.extend(edges.map(|key| vec!["settings", "delete", "secure", key]));
+    } else {
+        out.push(overlay("com.android.internal.systemui.navbar.gestural"));
+        out.push(vec![
+            "settings",
+            "--lineage",
+            "put",
+            "system",
+            "navigation_bar_hint",
+            "0",
+        ]);
+        out.extend(edges.map(|key| vec!["settings", "put", "secure", key, "0"]));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_navigation_bars_commands_undo_each_other() {
+        let (hide, show) = (navbar_commands(false), navbar_commands(true));
+        assert_eq!(hide.len(), show.len());
+        assert!(hide[0].ends_with(&["com.android.internal.systemui.navbar.gestural"]));
+        assert!(show[0].ends_with(&["com.android.internal.systemui.navbar.threebutton"]));
+        // Every setting that hiding puts, showing deletes.
+        for (h, s) in hide.iter().zip(&show).skip(1) {
+            assert!(h.contains(&"put") && s.contains(&"delete"), "{h:?} {s:?}");
+            assert_eq!(h[h.len() - 2], s[s.len() - 1]);
+        }
+    }
     use std::os::unix::fs::PermissionsExt;
 
     /// An executable script. A shell writes it: a file this process had

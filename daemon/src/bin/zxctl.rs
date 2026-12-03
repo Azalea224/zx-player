@@ -22,9 +22,9 @@
 //!     zxctl translation             # ARM translation for Android (GetTranslation)
 //!     zxctl translation libndk|libhoudini|remove
 //!     zxctl adb [test]              # the daemon's adb channel (GetAdb, TestAdb)
+//!     zxctl adb navbar-on|navbar-off  # Android's own navigation bar (SetNavigationBar)
 //!     zxctl tuning                  # Android's properties we set (GetTuning)
 //!     zxctl tuning set [--density <dpi>] [--device <id>] [--reconnect on|off]
-//!                      [--navbar on|off]
 //!                                   # stops Android, downloads the layer, asks for your password
 //!     zxctl update                  # whether a newer zx-player is out (CheckUpdate)
 
@@ -49,9 +49,9 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
                      | network [block | unblock] | update\n       \
                      zxctl translation [libndk | libhoudini | remove]\n\
-       zxctl adb [test]\n\
+       zxctl adb [test | navbar-on | navbar-off]\n\
        zxctl tuning [set [--density <dpi, 0 for the image's>] [--device <id, or none>]\n\
-                         [--reconnect on|off] [--navbar on|off]]";
+                         [--reconnect on|off]]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
@@ -77,7 +77,6 @@ struct TuneOpts {
     density: Option<u32>,
     device: Option<String>,
     reconnect: Option<bool>,
-    navbar: Option<bool>,
 }
 
 impl TuneOpts {
@@ -95,9 +94,6 @@ impl TuneOpts {
         }
         if let Some(on) = self.reconnect {
             out.insert("reconnect", Value::from(on));
-        }
-        if let Some(on) = self.navbar {
-            out.insert("navbar", Value::from(on));
         }
         out
     }
@@ -188,13 +184,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                     other => return Err(format!("--reconnect: on or off, not {other}")),
                 })
             }
-            "--navbar" => {
-                tune.navbar = Some(match value("on or off")?.as_str() {
-                    "on" => true,
-                    "off" => false,
-                    other => return Err(format!("--navbar: on or off, not {other}")),
-                })
-            }
             "--json" => json = true,
             "--cached" => cached = true,
             "--timeout" => {
@@ -238,13 +227,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     let tuning = cmd == "tuning" && operand.as_deref() == Some("set");
     if !tuning && !tune.is_empty() {
-        return Err("--density, --device, --reconnect and --navbar go with tuning set only".into());
+        return Err("--density, --device and --reconnect go with tuning set only".into());
     }
     if tuning && tune.is_empty() {
-        return Err(
-            "tuning set needs something to set: --density, --device, --reconnect or --navbar"
-                .into(),
-        );
+        return Err("tuning set needs something to set: --density, --device or --reconnect".into());
     }
     match (cmd.as_str(), &operand) {
         ("adb", None) => Ok(Args {
@@ -257,16 +243,18 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             change,
             tune,
         }),
-        ("adb", Some(sub)) if sub == "test" => Ok(Args {
-            cmd,
-            operand,
-            json,
-            cached,
-            timeout,
-            display,
-            change,
-            tune,
-        }),
+        ("adb", Some(sub)) if ["test", "navbar-on", "navbar-off"].contains(&sub.as_str()) => {
+            Ok(Args {
+                cmd,
+                operand,
+                json,
+                cached,
+                timeout,
+                display,
+                change,
+                tune,
+            })
+        }
         ("adb", Some(sub)) => Err(format!("unknown adb command {sub}")),
         ("tuning", None) => Ok(Args {
             cmd,
@@ -772,7 +760,15 @@ async fn run(args: &Args) -> Result<(), Failure> {
                     println!("{k:<width$}  {}", display(v));
                 }
             }
-            Some(_) => println!("Android {} answers over adb", proxy.test_adb().await?),
+            Some("test") => println!("Android {} answers over adb", proxy.test_adb().await?),
+            Some(sub) => {
+                let shown = sub == "navbar-on";
+                proxy.set_navigation_bar(shown).await?;
+                println!(
+                    "Android's navigation bar is {}",
+                    if shown { "shown" } else { "taken away" }
+                );
+            }
         },
         "tuning" => match args.operand.as_deref() {
             None => {

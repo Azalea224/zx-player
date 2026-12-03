@@ -101,8 +101,8 @@ cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --che
                                             #       | watch (property changes + AppsChanged)
                                             #       | update (is a newer zx-player out?)
                                             #       | translation [libndk | libhoudini | remove]
-                                            #       | adb [test]  (the daemon's adb channel)
-                                            #       | tuning [set --density <dpi> --device <id> --reconnect on|off --navbar on|off]
+                                            #       | adb [test | navbar-on | navbar-off]  (the daemon's adb channel)
+                                            #       | tuning [set --density <dpi> --device <id> --reconnect on|off]
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
 journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log
 

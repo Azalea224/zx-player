@@ -225,8 +225,6 @@ pub struct Tuning {
     pub reconnect: bool,
     /// This Waydroid's hwcomposer reads that property at all.
     pub reconnect_known: bool,
-    /// Android draws its own navigation bar (Back, Home, Recents).
-    pub navbar: bool,
     /// A change is underway: the password dialog, then the change.
     pub busy: bool,
 }
@@ -237,7 +235,6 @@ pub struct TuningChange {
     pub density: Option<u32>,
     pub device: Option<String>,
     pub reconnect: Option<bool>,
-    pub navbar: Option<bool>,
 }
 
 /// A native bridge that runs ARM apps on x86 (`GetTranslation`).
@@ -420,6 +417,12 @@ pub trait Backend: Send + Sync {
     /// and returns Android's version as it answers. Android must be
     /// running and awake.
     async fn test_adb(&self) -> Result<String> {
+        Err(Error::NotSupported)
+    }
+
+    /// Shows or takes away Android's own navigation bar, over the adb
+    /// channel, at once. Android must be running and awake.
+    async fn set_navigation_bar(&self, _shown: bool) -> Result<()> {
         Err(Error::NotSupported)
     }
 

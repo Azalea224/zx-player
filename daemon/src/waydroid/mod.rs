@@ -69,6 +69,11 @@ pub const DETAIL_KEYS: &[&str] = &[
 ];
 
 const WAYDROID_CFG: &str = "/var/lib/waydroid/waydroid.cfg";
+/// waydroid-nvidia's render server for its venus mode: a user unit of its
+/// package, and the socket the session looks for.
+const VENUS_UNIT: &str = "wd-venus.service";
+const VENUS_SOCKET: &str = "/run/waydroid-venus/venus.sock";
+const VENUS_LIMIT: Duration = Duration::from_secs(5);
 const WAYDROID_ROOTFS: &str = "/var/lib/waydroid/rootfs";
 const DNSMASQ_LEASES: &str = "/var/lib/misc/dnsmasq.waydroid0.leases";
 
@@ -541,6 +546,15 @@ impl Backend for WaydroidBackend {
             .shell(&["getprop", "ro.build.version.release"], adb::CALL_LIMIT)
             .await?;
         Ok(release.trim().to_owned())
+    }
+
+    async fn set_navigation_bar(&self, shown: bool) -> Result<()> {
+        let channel = self.inner.adb_channel().await?;
+        for command in adb::navbar_commands(shown) {
+            channel.shell(&command, adb::CALL_LIMIT).await?;
+        }
+        info!(shown, "Android's navigation bar set");
+        Ok(())
     }
 
     async fn tuning(&self) -> Result<Tuning> {
@@ -1240,6 +1254,24 @@ impl Inner {
         // A failed previous run keeps the name taken (default CollectMode) until reset.
         if let Err(e) = systemd.reset_failed_unit(SESSION_UNIT).await {
             debug!("ResetFailedUnit: {e}");
+        }
+
+        // waydroid-nvidia's venus mode draws through a render server of the
+        // user's, which the session refuses to start without (its own log
+        // says to start this unit). Started, not enabled: only while asked.
+        let venus = std::fs::read_to_string(WAYDROID_CFG)
+            .is_ok_and(|cfg| images::Config::parse(&cfg).nvidia_mode == "venus");
+        if venus && !Path::new(VENUS_SOCKET).exists() {
+            info!("starting {VENUS_UNIT} for waydroid-nvidia's venus mode");
+            match systemd.start_unit(VENUS_UNIT, "replace").await {
+                Ok(_) => {
+                    let until = Instant::now() + VENUS_LIMIT;
+                    while !Path::new(VENUS_SOCKET).exists() && Instant::now() < until {
+                        sleep(Duration::from_millis(100)).await;
+                    }
+                }
+                Err(e) => warn!("{VENUS_UNIT} didn't start: {e}"),
+            }
         }
 
         // ExecStart is a(sasb): (path, argv, ignore_failure).

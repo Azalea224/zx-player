@@ -926,11 +926,9 @@ different `XDG_DATA_HOME`.
     approved 2026-12-03). Three things a user wants to set are Android
     properties that are fixed once it boots, so they can't be set with
     `waydroid prop set`: the screen's density, the phone Android says it
-    is, and waydroid-nvidia's reconnect on a resize. A fourth since
-    2026-12-03: `qemu.hw.mainkeys = 1`, which tells Android the device
-    has hardware keys, so its window policy draws no navigation bar
-    (option `navbar`; the rail has Back and Android home). **Not seen on
-    this image yet.**
+    is, and waydroid-nvidia's reconnect on a resize. (Android's
+    navigation bar was a fourth for a day, as `qemu.hw.mainkeys`; it
+    never took and is done over adb instead, §6.21.)
     * **Where they go.** `[properties]` in `waydroid.cfg`, which
       overrides everything else when Waydroid writes
       `waydroid_base.prop` (`tools/helpers/lxc.py:362-369`), on
@@ -1014,15 +1012,41 @@ different `XDG_DATA_HOME`.
       left behind). Where the channel can't be opened (no adb, the key
       not listed or not taken, which costs the 15 s it waits for the
       key) the dialog's way runs as before. The client asks the user
-      itself when the capability `adb` is there. **Not run against
-      Android yet**, like the channel itself.
+      itself when the capability `adb` is there. Seen to work by the
+      maintainer on 2026-12-03 (§7).
+    * **Android's navigation bar** (`SetNavigationBar`, 2026-12-03,
+      asked for by the maintainer). Three things as the shell user,
+      each live, none needing root (`navbar_commands`): `cmd overlay
+      enable-exclusive --category
+      com.android.internal.systemui.navbar.gestural` (no buttons),
+      `settings --lineage put system navigation_bar_hint 0` (Lineage
+      then enables its `navbar.nohint` overlay, whose bar is 0 high)
+      and `settings put secure back_gesture_inset_scale_left` and
+      `_right` `0` (no Back from the edges). Back: the `threebutton`
+      overlay, and the three settings deleted. Android keeps all of it
+      in its data, so it is told only when the wish changes or Android
+      comes up. Lineage's setting is why this is tied to Waydroid's
+      LineageOS images.
+    * **Waiting for the server:** the channel waits until its server's
+      port takes a TCP connection before the first client call. An adb
+      client that finds no server forks one of its own on that port,
+      which then aborted against ours (core dumps of adb, 2026-12-03).
     * **Checked** with unit tests against a stand-in `adb` (the key
       made once, listed once beside others, the server's key and port,
       a refused key), and offline with the real adb 37: `keygen`, and a
       `server nodaemon` on a port of its own answering `devices`.
-      **Not checked yet:** the channel against a running Android
-      (`zxctl adb test`, with the dev or a newly installed daemon), and
-      a machine whose user isn't uid 1000.
+      On hardware on 2026-12-03 (§7): the channel, `RemoveApp` and the
+      navigation bar. **Not checked yet:** a machine whose user isn't
+      uid 1000.
+
+22. **waydroid-nvidia's venus mode needs a user unit.** With
+    `nvidia_driver_mode = venus` in `waydroid.cfg`, Android's graphics
+    go through the socket `/run/waydroid-venus/venus.sock`, served by
+    the user unit `wd-venus.service`; without it the session exits with
+    status 1 at once. Before it starts the session the daemon starts
+    that unit when the mode is venus and the socket is missing
+    (`StartUnit`, not enabling it), and goes on either way: a unit that
+    isn't there fails as the session would have.
 
 ---
 
@@ -1492,3 +1516,46 @@ and an app launched after the lost one opened normally. Why isn't known:
 Android's home is still starting then. The daemon therefore waits until
 2.5 s after the boot it saw before `LaunchApp` runs the CLI
 (`BOOT_SETTLE`, `apps::launch`), not after a thaw; 14 of 14 boots since.
+
+### After the maintainer's tests of `0e6178c` (2026-12-03, same machine)
+
+Waydroid 1.6.3 with waydroid-nvidia, RTX 3090 Ti, Hyprland; the dev
+daemon and window, Android on the free monitor.
+
+| Check | Result |
+|---|---|
+| `RemoveApp` over adb | ✅ The maintainer, from the installed window: gone without Android's dialog |
+| `zxctl adb test` | ✅ Android 13 answers through the daemon's server and key |
+| `zxctl adb navbar-off` | ✅ No bar, `navigation_bar_height` 0, apps get the space; `navbar-on` brings three buttons back |
+| `qemu.hw.mainkeys` through `SetTuning` | ❌ Never took; removed |
+| The frame limit, 60 on a 165 Hz monitor | ✅ after a fix: Android reports 60 Hz, a `requestAnimationFrame` page reads 60.0 |
+| The counter | ✅ 60 with that page, also while the window hasn't the keyboard |
+| `zx-player --launch <pkg>` with Android off | ✅ after two fixes: Android starts, the app opens |
+| A 3D game | ❌ none seen playing, see below |
+
+* **Why the limit did nothing:** Qt's output kept a mode of its own
+  beside ours (the window's first size at the monitor's rate, here
+  `960×640@165000`), and waydroid-nvidia's hwcomposer took its rate from
+  that one. With ours the only mode advertised, Android paces itself by
+  it. The window also holds its frame callbacks to the limit.
+* **Android's layers are subsurfaces** of its window's surface with this
+  hwcomposer; the window's own surface is committed each frame as well.
+* **3D games.** Three different failures, none of them the window's:
+  * Honkai Star Rail (ARM, libndk) aborts inside
+    `libndk_translation` with "Guest call didn't restore sp". Known
+    upstream (Waydroid's issues 2081 and 2091), where libhoudini is the
+    workaround named. Not tried here.
+  * In the driver mode of the maintainer's own tests (00:06 to 00:46)
+    the crashes were surfaceflinger aborting on `DEAD_OBJECT` in
+    `HidlComposer::createLayer`: the hwcomposer service had died under
+    it. Why it died isn't known; it wasn't reproduced.
+  * In `venus` mode (set by the maintainer at 18:00) Clash of Clans
+    (x86_64, ANGLE on Vulkan, "NVIDIA Virtio-GPU Venus") stays alive
+    and commits 60 frames a second, all black, with
+    `eglMakeCurrentImpl … error 3009 (EGL_BAD_MATCH)` in logcat.
+  3DMark working fits the first and third: it is neither translated
+  nor on ANGLE's path the same way. Still to try, each the
+  maintainer's (the mode needs the password): libhoudini for ARM
+  games, and the modes `nvidia-prolapse` and `glibc-shim` with an
+  x86_64 game, watching `logcat` for the hwcomposer.
+

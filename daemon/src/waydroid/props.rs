@@ -1,6 +1,6 @@
 //! Android's properties that zx-player sets for the user (integration doc
-//! §6.20): the screen's density, the phone Android says it is, the
-//! hwcomposer's reconnect on a resize, and Android's navigation bar. They live in `[properties]` of
+//! §6.20): the screen's density, the phone Android says it is, and the
+//! hwcomposer's reconnect on a resize. They live in `[properties]` of
 //! Waydroid's root-owned `waydroid.cfg`, which Waydroid copies into
 //! Android's base properties on `waydroid upgrade -o`, so one change is
 //! one password dialog. Android reads them as it boots.
@@ -19,9 +19,6 @@ pub const DENSITY_PROP: &str = "ro.sf.lcd_density";
 /// waydroid-nvidia's hwcomposer re-plugs its display on a new size only
 /// with this set (integration doc §7, 2026-12-03); upstream's always does.
 pub const RECONNECT_PROP: &str = "ro.vendor.composer.safe_primary_reconnect";
-/// "1" tells Android the device has hardware keys, so it draws no
-/// navigation bar (its window policy reads it at boot).
-pub const NAVBAR_PROP: &str = "qemu.hw.mainkeys";
 const DEVICE_PROPS: [&str; 3] = [
     "ro.product.brand",
     "ro.product.manufacturer",
@@ -147,14 +144,6 @@ pub fn read(cfg: &str) -> (u32, String, bool) {
     (density, device, reconnect)
 }
 
-/// Whether Android draws its navigation bar, as `waydroid.cfg` has it.
-pub fn navbar(cfg: &str) -> bool {
-    ini_section(cfg, "properties")
-        .get(NAVBAR_PROP)
-        .map(String::as_str)
-        != Some("1")
-}
-
 /// `cfg` after `change`, or `None` when it changes nothing.
 pub fn plan(cfg: &str, change: &TuningChange) -> Result<Option<String>> {
     let (density, current_device, reconnect) = read(cfg);
@@ -187,12 +176,6 @@ pub fn plan(cfg: &str, change: &TuningChange) -> Result<Option<String>> {
         remove.push(RECONNECT_PROP);
         if wanted {
             set.push((RECONNECT_PROP, "true".to_owned()));
-        }
-    }
-    if let Some(wanted) = change.navbar.filter(|n| *n != navbar(cfg)) {
-        remove.push(NAVBAR_PROP);
-        if !wanted {
-            set.push((NAVBAR_PROP, "1".to_owned()));
         }
     }
     if remove.is_empty() {
@@ -253,7 +236,6 @@ pub fn state(
             .collect(),
         reconnect,
         reconnect_known,
-        navbar: navbar(cfg.unwrap_or("")),
         busy,
     }
 }
@@ -309,7 +291,6 @@ mod tests {
             density,
             device: device.map(str::to_owned),
             reconnect,
-            navbar: None,
         }
     }
 
@@ -345,25 +326,6 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(back, CFG);
-    }
-
-    #[test]
-    fn the_navigation_bar_goes_and_comes_back() {
-        assert!(navbar(CFG));
-        let hide = TuningChange {
-            navbar: Some(false),
-            ..Default::default()
-        };
-        let hidden = plan(CFG, &hide).unwrap().unwrap();
-        assert!(hidden.contains("qemu.hw.mainkeys = 1\n"), "{hidden}");
-        assert!(!navbar(&hidden));
-        assert_eq!(plan(&hidden, &hide).unwrap(), None);
-        let show = TuningChange {
-            navbar: Some(true),
-            ..Default::default()
-        };
-        assert_eq!(plan(&hidden, &show).unwrap().unwrap(), CFG);
-        assert_eq!(plan(CFG, &show).unwrap(), None);
     }
 
     #[test]
