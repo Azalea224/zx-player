@@ -28,6 +28,10 @@ async fn main() -> anyhow::Result<()> {
     let rx = backend.subscribe();
 
     let conn = zbus::connection::Builder::session()?
+        // A second daemon fails here instead of taking the name over, which
+        // would end the installed unit with it (zbus allows both by default).
+        .allow_name_replacements(false)
+        .replace_existing_names(false)
         .name(BUS_NAME)?
         .serve_at(OBJECT_PATH, Manager::new(backend.clone()))?
         .build()
