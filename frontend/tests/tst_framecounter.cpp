@@ -43,6 +43,31 @@ private slots:
         QCOMPARE(counter.fps(), 0);
     }
 
+    void theLayerDrawnMostOftenIsTheRate()
+    {
+        // Android's layers are surfaces under the window's, which itself
+        // is committed once.
+        QWaylandSurface window, game, overlay;
+        FrameCounter counter;
+        counter.setSurface(&window);
+        counter.setRunning(true);
+        emit window.childAdded(&game);
+        emit window.childAdded(&overlay);
+        emit window.redraw();
+        for (int i = 0; i < 60; ++i)
+            emit game.redraw();
+        for (int i = 0; i < 5; ++i)
+            emit overlay.redraw();
+        counter.tick(1000);
+        QCOMPARE(counter.fps(), 60);
+        // A layer added twice counts once.
+        emit window.childAdded(&game);
+        for (int i = 0; i < 30; ++i)
+            emit game.redraw();
+        counter.tick(1000);
+        QCOMPARE(counter.fps(), 30);
+    }
+
     void anotherSurfaceOrStoppingStartsOver()
     {
         QWaylandSurface first, second;
@@ -80,8 +105,7 @@ private slots:
             emit surface.redraw();
         }
         QVERIFY(!counter.surface());
-        counter.tick(1000);
-        QCOMPARE(counter.fps(), 1);
+        // Its frames went with it.
         counter.tick(1000);
         QCOMPARE(counter.fps(), 0);
     }

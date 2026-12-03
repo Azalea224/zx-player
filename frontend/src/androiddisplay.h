@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QChronoTimer>
 #include <QObject>
 #include <QSize>
 #include <QString>
@@ -150,6 +151,8 @@ private:
     bool setScreenSize(const QSize &size);
     /// The monitor's rate and the cap, read anew (refreshFor).
     void readRefresh();
+    /// Makes `mode` the output's current and only mode.
+    void setMode(const QWaylandOutputMode &mode);
 
     QString m_socketName;
     QSize m_screenSize { 1280, 720 };
@@ -160,6 +163,11 @@ private:
     QWaylandCompositor *m_compositor = nullptr;
     QWaylandSeat *m_seat = nullptr;
     QWaylandOutput *m_output = nullptr;
+    /// With a frame rate limit, Android's "frame shown" answers come from
+    /// this timer instead of the window's own frames: Android draws its
+    /// next frame only once the last was answered, so it draws no faster.
+    QChronoTimer m_pacer;
+    void pace();
     QString m_screenshotDir;
     bool m_setUp = false;
 };

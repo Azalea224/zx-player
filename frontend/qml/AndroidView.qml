@@ -162,7 +162,8 @@ Item {
         id: frames
 
         surface: view.surface
-        running: view.showFps && view.current
+        // Whether or not the window has the keyboard: a game is watched too.
+        running: view.showFps && view.visible
     }
 
     Timer {
@@ -369,23 +370,52 @@ Item {
 
         }
 
-        // What the app draws, not what the desktop shows.
-        Label {
-            objectName: "fps"
+        // What the app draws, not what the desktop shows: the number in
+        // a cell of its own at the rail's foot, with its unit beneath.
+        Rectangle {
+            objectName: "fpsCell"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 10
+            anchors.bottomMargin: 8
             visible: view.showFps
-            text: frames.fps
-            color: Theme.subtext
-            font.pixelSize: Theme.textSmall
-            font.features: {
-                "tnum": 1
-            }
+            width: parent.width - 8
+            height: fpsColumn.implicitHeight + 10
+            radius: Theme.radiusControl
+            color: Theme.control
+            border.width: 1
+            border.color: Theme.outline
+            Accessible.role: Accessible.StaticText
             Accessible.name: qsTr("%1 frames a second").arg(frames.fps)
             ToolTip.text: qsTr("Frames a second from this app")
             ToolTip.visible: fpsHover.hovered
             ToolTip.delay: 500
+
+            Column {
+                id: fpsColumn
+
+                anchors.centerIn: parent
+                spacing: -2
+
+                Label {
+                    objectName: "fps"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: frames.fps
+                    color: Theme.accent
+                    font.pixelSize: Theme.textTitle
+                    font.weight: Font.DemiBold
+                    font.features: {
+                        "tnum": 1
+                    }
+                }
+
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("fps")
+                    color: Theme.subtext
+                    font.pixelSize: Theme.textSmall - 1
+                }
+
+            }
 
             HoverHandler {
                 id: fpsHover

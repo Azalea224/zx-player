@@ -1,5 +1,7 @@
 #include "framecounter.h"
 
+#include <QtWaylandCompositor/private/qwaylandsurface_p.h>
+
 FrameCounter::FrameCounter(QObject *parent)
     : QObject(parent)
 {
@@ -32,8 +34,8 @@ void FrameCounter::setRunning(bool running)
 
 void FrameCounter::connectSurface()
 {
-    disconnect(m_connection);
-    m_frames = 0;
+    delete std::exchange(m_watching, nullptr);
+    m_frames.clear();
     if (m_fps != 0) {
         m_fps = 0;
         emit fpsChanged();
@@ -42,21 +44,40 @@ void FrameCounter::connectSurface()
         m_period.stop();
         return;
     }
-    // Every commit asks for a redraw.
-    m_connection = connect(m_surface, &QWaylandSurface::redraw, this, &FrameCounter::frame);
+    m_watching = new QObject(this);
+    watch(m_surface);
     m_clock.start();
     m_period.start();
 }
 
-void FrameCounter::frame()
+void FrameCounter::watch(QWaylandSurface *surface)
 {
-    ++m_frames;
+    if (!surface || m_frames.contains(surface))
+        return;
+    m_frames.insert(surface, 0);
+    // Every commit asks for a redraw.
+    connect(surface, &QWaylandSurface::redraw, m_watching, [this, surface] { frame(surface); });
+    connect(surface, &QWaylandSurface::childAdded, m_watching,
+            [this](QWaylandSurface *child) { watch(child); });
+    connect(surface, &QObject::destroyed, m_watching,
+            [this, surface] { m_frames.remove(surface); });
+    // The layers that are there already: Qt has no public list of them.
+    for (const QPointer<QWaylandSurface> &child :
+         std::as_const(QWaylandSurfacePrivate::get(surface)->subsurfaceChildren))
+        watch(child);
+}
+
+void FrameCounter::frame(QObject *layer)
+{
+    ++m_frames[layer];
 }
 
 void FrameCounter::tick(qint64 elapsedMs)
 {
-    const int fps = rate(m_frames, elapsedMs);
-    m_frames = 0;
+    int most = 0;
+    for (int &frames : m_frames)
+        most = qMax(most, std::exchange(frames, 0));
+    const int fps = rate(most, elapsedMs);
     if (fps == m_fps)
         return;
     m_fps = fps;

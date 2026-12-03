@@ -10,7 +10,9 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QWaylandOutputMode>
+#include <QWaylandQuickOutput>
 #include <QWindow>
+#include <QtWaylandCompositor/private/qwaylandoutput_p.h>
 
 using namespace Qt::StringLiterals;
 
@@ -85,6 +87,23 @@ void AndroidDisplay::setFpsCap(int cap)
         return;
     m_fpsCap = cap;
     emit fpsCapChanged();
+    pace();
+}
+
+void AndroidDisplay::pace()
+{
+    auto *output = qobject_cast<QWaylandQuickOutput *>(m_output);
+    if (!output)
+        return;
+    const bool limited = m_fpsCap > 0;
+    output->setAutomaticFrameCallback(!limited);
+    if (!limited) {
+        m_pacer.stop();
+        return;
+    }
+    m_pacer.setInterval(std::chrono::nanoseconds(1'000'000'000 / m_fpsCap));
+    if (!m_pacer.isActive())
+        m_pacer.start();
 }
 
 void AndroidDisplay::readRefresh()
@@ -129,11 +148,15 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
         new Viewporter(compositor);
     }
     m_output = output;
+    m_pacer.setTimerType(Qt::PreciseTimer);
+    connect(&m_pacer, &QChronoTimer::timeout, this, [this] {
+        if (m_output)
+            m_output->sendFrameCallbacks();
+    });
+    pace();
     output->setSizeFollowsWindow(false);
     readRefresh();
-    const QWaylandOutputMode mode(m_screenSize, m_refresh);
-    output->addMode(mode, true);
-    output->setCurrentMode(mode);
+    setMode({ m_screenSize, m_refresh });
     m_seat = compositor->defaultSeat();
     emit seatChanged();
 }
@@ -149,6 +172,36 @@ void AndroidDisplay::fixScreenSize(const QSize &size)
     setScreenSize(size);
 }
 
+namespace {
+// Qt's list of an output's modes is a private member with nothing to take
+// a mode out again. An explicit template instantiation may name a private
+// member, which gives the pointer to it without touching Qt's headers.
+struct OutputModes
+{
+    using Member = QList<QWaylandOutputMode> QWaylandOutputPrivate::*;
+    friend Member get(OutputModes);
+};
+template<typename Tag, typename Tag::Member member>
+struct Access
+{
+    friend typename Tag::Member get(Tag) { return member; }
+};
+template struct Access<OutputModes, &QWaylandOutputPrivate::modes>;
+} // namespace
+
+void AndroidDisplay::setMode(const QWaylandOutputMode &mode)
+{
+    // Ours is the only mode Android may hear of. Qt adds one of the
+    // window's first size at the monitor's rate, and the modes of before
+    // would stay listed; Android's hwcomposer took its rate from Qt's, so
+    // no limit held (seen 2026-12-03: 165 Hz in Android for a 60 Hz mode).
+    // The list is Qt's private, so only with the Qt this was built with.
+    if (!qtMismatch())
+        (QWaylandOutputPrivate::get(m_output)->*get(OutputModes())).clear();
+    m_output->addMode(mode, true);
+    m_output->setCurrentMode(mode);
+}
+
 bool AndroidDisplay::resizeScreen(const QSize &size)
 {
     return m_screenFixed && setScreenSize(size);
@@ -161,9 +214,7 @@ bool AndroidDisplay::setScreenSize(const QSize &size)
         return false;
     m_screenSize = even;
     if (m_output) {
-        const QWaylandOutputMode mode(even, m_refresh);
-        m_output->addMode(mode, true);
-        m_output->setCurrentMode(mode);
+        setMode({ even, m_refresh });
     }
     emit screenSizeChanged();
     return true;
