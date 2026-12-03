@@ -29,7 +29,6 @@ QVariantMap properties()
         { u"device_names"_s, QStringList { u"Google Pixel 7 Pro"_s, u"ASUS ROG Phone 7"_s } },
         { u"reconnect"_s, false },
         { u"reconnect_known"_s, true },
-        { u"navbar"_s, false },
         { u"busy"_s, false },
     };
 }
@@ -69,7 +68,6 @@ private slots:
         QCOMPARE(model.deviceNames().size(), 2);
         QVERIFY(!model.reconnect());
         QVERIFY(model.reconnectKnown());
-        QVERIFY(!model.navbar());
         QVERIFY(!model.busy());
         QVERIFY(model.reason().isEmpty() && model.error().isEmpty());
     }
@@ -97,11 +95,9 @@ private slots:
                 { u"density"_s, 320.0 },
                 { u"device"_s, u"pixel-7-pro"_s },
                 { u"reconnect"_s, true },
-                { u"navbar"_s, false },
                 { u"somethingElse"_s, 1 },
         });
-        QCOMPARE(typed.size(), 4);
-        QCOMPARE(typed.value(u"navbar"_s).metaType(), QMetaType::fromType<bool>());
+        QCOMPARE(typed.size(), 3);
         QCOMPARE(typed.value(u"density"_s).metaType(), QMetaType::fromType<uint>());
         QCOMPARE(typed.value(u"density"_s).toUInt(), 320U);
         QCOMPARE(typed.value(u"device"_s).metaType(), QMetaType::fromType<QString>());

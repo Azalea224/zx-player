@@ -82,6 +82,14 @@ ApplicationWindow {
     property var warned: []
     readonly property bool canRemove: DaemonClient.capabilities.indexOf("remove") >= 0
     readonly property bool removesSilently: DaemonClient.capabilities.indexOf("adb") >= 0
+    // Android's own navigation bar, as Settings' Display section has it
+    // (undefined while never set: then Android keeps what it has), and
+    // whether the daemon can be told now. Told whenever either changes:
+    // Android keeps it, and telling it again costs little.
+    // An app from this window's own command line, not opened yet.
+    property string owedLaunch: ""
+    readonly property var navbarWanted: Settings.values.androidNavbar
+    readonly property bool navbarTellable: removesSilently && situation === "ready"
     // The apps, also while Android is down, dimmed.
     readonly property bool showGrid: !blocked && apps.count > 0
     // The bar above the apps: their count, the filter, and installing.
@@ -158,6 +166,23 @@ ApplicationWindow {
         DaemonClient.stop();
     }
 
+    // The app the command line asked for waits until the daemon has said
+    // how Android is: before that nothing can be opened or started.
+    function payOwedLaunch() {
+        if (owedLaunch === "" || ["ready", "stopped", "starting", "booting"].indexOf(situation) < 0)
+            return ;
+
+        const packageName = owedLaunch;
+        owedLaunch = "";
+        askOpenApp(packageName);
+    }
+
+    function tellNavbar() {
+        if (navbarWanted !== undefined && navbarTellable)
+            DaemonClient.setNavigationBar(navbarWanted !== false);
+
+    }
+
     // An app asked for: by a click on its tile, this window's own command
     // line, or another zx-player's (WindowInstance). One the compatibility
     // list has as not supported is asked about first, once per run.
@@ -196,6 +221,9 @@ ApplicationWindow {
     // Android's display ends with this window: stop Android first, after
     // asking while apps are open in it (F7). If the window quits anyway, the
     // daemon stops Android once this process has left the bus.
+    onNavbarWantedChanged: tellNavbar()
+    onSituationChanged: payOwedLaunch()
+    onNavbarTellableChanged: tellNavbar()
     onClosing: (close) => {
         if (quitting || !androidHere)
             return ;
@@ -208,10 +236,8 @@ ApplicationWindow {
     }
     Component.onCompleted: {
         DaemonClient.ownDisplay = AndroidDisplay.socketName;
-        const asked = WindowInstance.takePending();
-        if (asked !== "")
-            askOpenApp(asked);
-
+        owedLaunch = WindowInstance.takePending();
+        payOwedLaunch();
     }
     width: 960
     height: 640
@@ -433,16 +459,23 @@ ApplicationWindow {
             SettingsPage {
                 objectName: "settingsPage"
                 gameModeAvailable: gameMode.available
+                navbarAvailable: window.removesSilently
                 gameModeActive: gameMode.active
             }
 
         }
 
+        // Installs and removals, as a browser shows its status: bottom
+        // left, over whatever is there, and no wider than it needs.
         ChangesPanel {
-            Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Layout.rightMargin: 8
-            Layout.bottomMargin: 8
+            objectName: "changesPanel"
+            silentRemoval: window.removesSilently
+            z: 2
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 12
+            anchors.bottomMargin: 12
+            width: Math.min(460, parent.width - AndroidDisplay.railWidth - 24)
             visible: count > 0
             model: changes
             nameOf: (packageName) => {

@@ -137,24 +137,27 @@ TestCase {
         });
     }
 
-    function test_the_navigation_bar_is_picked_then_applied() {
-        const section = makeSection();
-        const bar = child(section, "navbar");
-        verify(bar.visible);
-        verify(bar.checked);
-        mouseClick(bar);
-        verify(!bar.checked);
-        compare(changeSpy.count, 0);
-        mouseClick(child(section, "displayApply"));
-        compare(changeSpy.count, 1);
-        compare(changeSpy.signalArguments[0][0], {
-            "navbar": false
+    function test_the_navigation_bar_switches_at_once() {
+        const section = makeSection({
+            "navbarAvailable": true
         });
-        // Once it is so, nothing is left to apply.
+        const bar = child(section, "navbar");
+        verify(bar.visible && bar.enabled && bar.checked);
+        settingSpy.target = section;
+        settingSpy.clear();
+        mouseClick(bar);
+        compare(settingSpy.count, 1);
+        compare(settingSpy.signalArguments[0][0], "androidNavbar");
+        compare(settingSpy.signalArguments[0][1], false);
+        // The view shows what the setting says, and nothing waits for "Apply".
+        verify(bar.checked);
         section.navbar = false;
-        section.reset();
         verify(!bar.checked);
         verify(!child(section, "displayApply").enabled);
+        // Without adb it says why it can't.
+        section.navbarAvailable = false;
+        verify(!bar.enabled);
+        verify(child(section, "navbarNote").text.indexOf("adb") >= 0);
     }
 
     function test_a_change_underway_then_done() {

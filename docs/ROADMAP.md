@@ -159,11 +159,12 @@ Rules, not features: the whole cost of other systems until job 3.
   password.
 - [x] **0.4** (0.3.0) The daemon's adb channel: `GetAdb`, `TestAdb`,
   `zxctl adb` (`eb77e9d`; unit tests against a stand-in adb).
-- [ ] **0.5** (0.3.0) The same on hardware: `zxctl adb test` against a
-  running Android.
+- [x] **0.5** (0.3.0) The same on hardware: `zxctl adb test` against a
+  running Android (2026-12-03, integration doc §7).
 - [x] **0.6** (0.3.0) One window, and `zx-player --launch <package>`
   (`c9257bb`; unit tests, four processes headless).
-- [ ] **0.7** (0.3.0) An app opening from `--launch` against Android.
+- [x] **0.7** (0.3.0) An app opening from `--launch` against Android
+  (2026-12-03, after two fixes; frontend.md).
 
 ## Job 1: prove what shipped (0.3.0)
 
@@ -191,14 +192,15 @@ Rules, not features: the whole cost of other systems until job 3.
   their first control. Not run against Android.
 - [x] **2.2** (0.4.0) Render resolution: the window's, a share of it, or
   720p, 1080p, 1440p. Not run against Android.
-- [ ] **2.3** (0.4.0) The monitor's refresh rate instead of a fixed
-  60 Hz, with a cap of 30, 60, 90 or 120. Built; open until hardware
-  shows the cap holds Android to it (frontend.md).
+- [x] **2.3** (0.4.0) The monitor's refresh rate instead of a fixed
+  60 Hz, with a cap of 30, 60, 90 or 120. Seen holding Android to 60 on
+  a 165 Hz monitor (2026-12-03, frontend.md).
 - [ ] **2.4** (0.4.0) DPI presets (run time over adb, or the property).
   The property's way is in Display (2.1); open: `zxctl tuning set` on
   hardware, then the run-time way over adb.
-- [ ] **2.5** (0.4.0) An fps counter in the rail. Built; open until its
-  number is seen to be right with a game (frontend.md).
+- [x] **2.5** (0.4.0) An fps counter in the rail. Seen right against a
+  page that measures itself (2026-12-03, frontend.md); not yet with a
+  game, since none runs here.
 - [ ] **2.6** (0.4.0) Device profile in Settings, after 0.3 showed the
   properties take.
 - [ ] **2.7** (0.4.0) A GPU-name override per game for Mesa, only if 1.2

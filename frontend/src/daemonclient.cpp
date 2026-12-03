@@ -74,6 +74,15 @@ void DaemonClient::stop()
     act(u"Stop"_s);
 }
 
+void DaemonClient::setNavigationBar(bool shown)
+{
+    call(
+            u"SetNavigationBar"_s, { shown }, [](const QDBusMessage &) { },
+            [](const Failure &failure) {
+                qCWarning(lc) << "setting Android's navigation bar:" << failure.message;
+            });
+}
+
 void DaemonClient::refresh()
 {
     if (m_fetching) {

@@ -81,6 +81,10 @@ public:
     /// this connection's: the daemon stops it when the connection closes.
     Q_INVOKABLE void startOn(const QString &display);
     Q_INVOKABLE void stop();
+    /// Show or take away Android's own navigation bar (SetNavigationBar,
+    /// capability `adb`; Android must be up). A failure is only logged:
+    /// the window asks again whenever Android is ready.
+    Q_INVOKABLE void setNavigationBar(bool shown);
     /// Read every property again.
     Q_INVOKABLE void refresh();
 

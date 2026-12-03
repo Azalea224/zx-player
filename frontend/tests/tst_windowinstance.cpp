@@ -11,6 +11,13 @@ class TestWindowInstance : public QObject
     Q_OBJECT
 
 private slots:
+    void theEngineCantMakeOneOfItsOwn()
+    {
+        // A singleton type that can be made without arguments is made by
+        // the QML engine, not by create(): QML would get a second object.
+        QVERIFY(!std::is_default_constructible_v<WindowInstance>);
+    }
+
     void packageNamesAreToldFromOtherText()
     {
         QVERIFY(WindowInstance::isPackageName(u"org.fdroid.fdroid"_s));
@@ -23,7 +30,7 @@ private slots:
 
     void theWindowsOwnRequestIsAskedForOnce()
     {
-        WindowInstance window;
+        WindowInstance window(nullptr);
         window.request(u"not a package"_s);
         QCOMPARE(window.takePending(), QString());
         window.request(u"org.fdroid.fdroid"_s);
@@ -41,9 +48,9 @@ private slots:
         // Nobody has the name yet: nothing to hand over to.
         QVERIFY(!WindowInstance::handOver(second, u"org.fdroid.fdroid"_s));
 
-        WindowInstance window;
+        WindowInstance window(nullptr);
         QVERIFY(window.claim(first));
-        WindowInstance late;
+        WindowInstance late(nullptr);
         QVERIFY(!late.claim(second));
 
         QSignalSpy launched(&window, &WindowInstance::launchRequested);

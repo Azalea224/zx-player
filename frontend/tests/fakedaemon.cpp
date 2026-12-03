@@ -56,7 +56,6 @@ int main(int argc, char *argv[])
                        { u"device_names"_s, QStringList() },
                        { u"reconnect"_s, false },
                        { u"reconnect_known"_s, true },
-                       { u"navbar"_s, true },
                        { u"busy"_s, false } });
     daemon.setApps(apps);
     daemon.setCachedApps(apps);

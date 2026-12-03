@@ -49,6 +49,11 @@ QtObject {
     readonly property int pad: 14
 
     // `color` at `alpha`.
+    // `share` of `other` in `color`, opaque: a tint that reads over anything.
+    function mix(color: color, other: color, share: real) : color {
+        return Qt.rgba(color.r + (other.r - color.r) * share, color.g + (other.g - color.g) * share, color.b + (other.b - color.b) * share, 1);
+    }
+
     function tint(color: color, alpha: real) : color {
         return Qt.rgba(color.r, color.g, color.b, alpha);
     }

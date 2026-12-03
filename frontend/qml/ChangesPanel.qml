@@ -13,6 +13,8 @@ ListView {
     property var nameOf: (packageName) => {
         return packageName;
     }
+    // Removals need no answer in Android (the daemon removes through adb).
+    property bool silentRemoval: false
     // How long a done or cancelled row stays.
     property int autoDismissMs: 5000
 
@@ -52,7 +54,7 @@ ListView {
             case "remove/waiting":
                 return qsTr("Waiting to uninstall %1").arg(label);
             case "remove/running":
-                return qsTr("Uninstalling %1: answer Android's dialog, in the open Android app's window or a new App info window").arg(label);
+                return view.silentRemoval ? qsTr("Uninstalling %1…").arg(label) : qsTr("Uninstalling %1: answer Android's dialog, in the open Android app's window or a new App info window").arg(label);
             case "remove/done":
                 return qsTr("Uninstalled %1").arg(label);
             case "remove/cancelled":
@@ -64,7 +66,7 @@ ListView {
         }
 
         width: view.width
-        padding: 6
+        padding: 4
         leftPadding: 14
 
         Timer {
@@ -88,6 +90,7 @@ ListView {
                 Layout.fillWidth: true
                 text: row.text
                 wrapMode: Text.Wrap
+                font.pixelSize: Theme.textSmall + 1
                 opacity: row.status === "waiting" ? 0.7 : 1
             }
 
@@ -101,7 +104,8 @@ ListView {
         }
 
         background: Rectangle {
-            color: row.status === "failed" ? Theme.tint(Theme.danger, 0.14) : Theme.card
+            // Opaque: it lies over the page or an app.
+            color: row.status === "failed" ? Theme.mix(Theme.card, Theme.danger, 0.14) : Theme.card
             radius: Theme.radiusCard
             border.width: 1
             border.color: row.status === "failed" ? Theme.tint(Theme.danger, 0.4) : Theme.outline

@@ -86,6 +86,8 @@ public:
     void setTuning(const QVariantMap &tuning) { m_tuning = tuning; }
     /// The options SetTuning was called with, in order.
     QList<QVariantMap> tuningChanges() const { return m_tuningChanges; }
+    /// What SetNavigationBar was called with, in order.
+    QList<bool> navigationBarCalls() const { return m_navigationBarCalls; }
     /// What CheckUpdate answers (docs/api.md), unless scripted to fail.
     void setUpdate(const QVariantMap &update) { m_update = update; }
 
@@ -116,6 +118,7 @@ public slots:
     void SetTranslation(const QString &layer);
     QVariantMap GetTuning();
     void SetTuning(const QVariantMap &options);
+    void SetNavigationBar(bool shown);
     QVariantMap CheckUpdate();
 
 signals:
@@ -148,5 +151,6 @@ private:
     QStringList m_translationChanges;
     QVariantMap m_tuning;
     QList<QVariantMap> m_tuningChanges;
+    QList<bool> m_navigationBarCalls;
     QVariantMap m_update;
 };

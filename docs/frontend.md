@@ -1147,16 +1147,22 @@ the maintainer's.
   had a fixed 60 Hz; it now has the rate of the screen the window is on,
   no higher than the setting `fpsCap` (30, 60, 90, 120, or 0 for none;
   `AndroidDisplay.refreshFor`), read when Android's screen is fixed, so
-  from Android's next start. **Not known:** whether Waydroid's
-  hwcomposer paces Android by the mode's rate. The window still sends
-  frame callbacks at the desktop's pace, so the limit may need those
-  held back too; to see on hardware with the counter.
-* **A frame counter** (2.5). `FrameCounter` counts the commits of the
-  current app's surface over a second (`QWaylandSurface::redraw`), and
-  with the setting `showFps` the rail shows the number at its foot. It
-  is what the app hands over, not what the desktop shows. **Not known:**
-  whether the hwcomposer commits the window's surface once per frame or
-  only its layers' subsurfaces, where the number would read low.
+  from Android's next start. The limit did nothing at first: Qt's
+  output kept a mode of its own beside ours, at the monitor's rate, and
+  the hwcomposer took that one. `AndroidDisplay::setMode` now leaves
+  ours the only mode (it clears the output's list, which is Qt's
+  private API, and so only with the Qt it was built against). With a
+  limit the window also sends Android's frame callbacks itself, on a
+  timer at the limit (`pace()`), instead of with each of its own
+  frames. Seen on hardware on 2026-12-03: 60 on a 165 Hz monitor.
+* **A frame counter** (2.5). `FrameCounter` counts commits over a
+  second (`QWaylandSurface::redraw`) for the app's surface and each
+  surface under it, since Android's layers are subsurfaces, and shows
+  the busiest one's count. With the setting `showFps` the rail has it
+  in a cell at its foot (`fpsCell`: the number in the accent, "fps"
+  beneath). It is what the app hands over, not what the desktop shows,
+  and it runs while the tab shows, with or without the keyboard. Seen
+  right on hardware against a page that measures itself (2026-12-03).
 * Checked: `tst_androiddisplay` (the rate, the sizes), `tst_framecounter`
   (counting with a surface of no client), `tst_displaysettings.qml`.
 * **The compatibility list** (2.9; `CompatList`,
@@ -1189,18 +1195,33 @@ the maintainer's.
   by os-release contents; only Arch's line was seen to be true.
 * **Android's navigation bar and uninstalling** (2026-12-03, asked for
   by the maintainer). The Display section has a switch for Android's
-  own navigation bar (`navbar` in `SetTuning`, applied with the density
-  by "Apply": the password, and Android's next start): off, apps get
-  the space and the rail's Back and Android home do its work. There is
-  no Recents on the rail, since every app is a tab. With the daemon's
+  own navigation bar, shown with the capability `adb`. It takes at
+  once, without "Apply" or the password: it is the setting
+  `androidNavbar`, and `Main.qml` tells the daemon
+  (`SetNavigationBar`) when it changes and each time Android comes
+  up. Off, apps get the space and the rail's Back and Android home do
+  its work. There is no Recents on the rail, since every app is a
+  tab. (Its first form, a property set with the password, never took.) With the daemon's
   capability `adb`, "Uninstall" asks in a dialog of the window's
   (`removeDialog` in `Main.qml`) and the daemon removes without
   Android's dialog; without it nothing changed. Checked:
-  `tst_displaysettings.qml`, `tst_tuningmodel`. **Not checked:** the
-  bar gone on this Android image, `removeDialog` (the window's own
+  `tst_displaysettings.qml`; uninstalling by the maintainer and the bar
+  gone through `zxctl` on hardware (2026-12-03). **Not checked:** the
+  switch itself in the installed window, `removeDialog` (the window's own
   file has no headless test), and `tst_e2e`'s uninstall step, which
   still expects Android's dialog and needs the window's first where
   adb is installed.
+* **After the maintainer's tests** (2026-12-03). The changes panel
+  had no place of its own and drew at the window's top left, over the
+  tabs; it is now a small opaque strip at the bottom left, as a
+  browser's status text, and says "Uninstalling …" where the daemon
+  removes without Android's dialog. `--launch` was dropped twice over:
+  QML made a second `WindowInstance` of its own (the type was
+  default-constructible, so `create()` was never asked; it no longer
+  is), and a request at startup came before the daemon had said
+  Android's state (`Main.qml` now keeps it as `owedLaunch` until it
+  has). The four light themes got deeper steps between window, page,
+  card and control, and darker notes.
 * **Themes** (job 5; `ThemeStore` in the style module,
   `AppearanceSettings.qml`, `docs/themes.md` for the file format).
   `Theme.qml` no longer holds colors: it reads them, the corner sizes

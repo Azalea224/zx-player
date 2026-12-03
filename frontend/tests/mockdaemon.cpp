@@ -226,6 +226,12 @@ void MockDaemon::SetTuning(const QVariantMap &options)
     answer(u"SetTuning"_s);
 }
 
+void MockDaemon::SetNavigationBar(bool shown)
+{
+    m_navigationBarCalls << shown;
+    answer(u"SetNavigationBar"_s);
+}
+
 QVariantMap MockDaemon::CheckUpdate()
 {
     answer(u"CheckUpdate"_s, { m_update });

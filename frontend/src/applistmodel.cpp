@@ -151,9 +151,14 @@ void AppListModel::refresh()
 
 void AppListModel::launch(const QString &package)
 {
-    if (!m_client || !m_client->available() || !m_busy.value(package).isEmpty())
+    if (!m_client || !m_client->available() || !m_busy.value(package).isEmpty()) {
+        qCDebug(lc) << "not launching" << package
+                    << "available:" << (m_client && m_client->available())
+                    << "busy:" << m_busy.value(package);
         return;
+    }
     const QString state = m_client->state();
+    qCDebug(lc) << "launching" << package << "with Android" << state;
     if (state == "frozen"_L1 || (state == "running"_L1 && m_client->ready())) {
         launchNow(package);
         return;

@@ -538,6 +538,22 @@ from a mockup: the control rail on the right, Android's screen matching
 the window, zx-player's Home as the home screen, the same design
 tightened, the current tab in a rounded outline.
 
+**The maintainer's tests of `0e6178c`, and what followed** (2026-12-03;
+integration doc §7 has the table). Uninstalling works. Fixed after
+them and seen on hardware with the dev build: the frame limit, the
+counter (now a cell), `--launch`, the navigation bar (now over adb, at
+once). Fixed and seen only in tests: the changes panel at the bottom
+left, the light themes' contrast. **Open: no 3D game plays** on this
+machine, for three different reasons outside the window (libndk's
+abort with Star Rail, the hwcomposer dying in one driver mode, a black
+screen under ANGLE in venus mode); what to try next is in §7 and is
+the maintainer's. Also open: `tst_e2e`'s uninstall step still expects
+Android's dialog; old `zx-player-<pid>` sockets are left in
+`$XDG_RUNTIME_DIR`; fullscreen leaves the window maximized (1.7).
+Machine state left: driver mode venus (the maintainer's change),
+`wd-venus.service` started and not enabled, Android's navigation bar
+hidden with `androidNavbar` false in the settings to match.
+
 Installed on 2026-12-03 from `0e6178c`, at the maintainer's request for
 their tests, with Android off and no window open: the foundations, job
 2's display settings, themes, removal through adb and the navigation

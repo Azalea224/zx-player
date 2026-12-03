@@ -49,7 +49,7 @@ int main(int argc, char *argv[])
 
     // One window at a time (windowinstance.h): a second zx-player hands
     // its request to the first and leaves.
-    WindowInstance instance;
+    WindowInstance instance(nullptr);
     const QDBusConnection bus = QDBusConnection::sessionBus();
     if (!instance.claim(bus) && WindowInstance::handOver(bus, launch))
         return 0;

@@ -39,9 +39,6 @@ class TuningModel : public QObject
     /// and whether this one reads that property at all.
     Q_PROPERTY(bool reconnect READ reconnect NOTIFY changed)
     Q_PROPERTY(bool reconnectKnown READ reconnectKnown NOTIFY changed)
-    /// Android draws its own navigation bar. True too for a daemon that
-    /// doesn't say.
-    Q_PROPERTY(bool navbar READ navbar NOTIFY changed)
     /// A change is underway: Android stopping, the password dialog, the
     /// change; ours, or one another client started.
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -66,7 +63,6 @@ public:
         return m_tuning.value(QStringLiteral("device_names")).toStringList();
     }
     bool reconnect() const { return m_tuning.value(QStringLiteral("reconnect")).toBool(); }
-    bool navbar() const { return m_tuning.value(QStringLiteral("navbar"), true).toBool(); }
     bool reconnectKnown() const
     {
         return m_tuning.value(QStringLiteral("reconnect_known")).toBool();

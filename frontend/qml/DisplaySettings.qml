@@ -52,8 +52,10 @@ ColumnLayout {
     property bool reconnect: false
     // This machine's hwcomposer reads the reconnect property at all.
     property bool reconnectKnown: false
-    // Android draws its own navigation bar under every app.
+    // Android draws its own navigation bar under every app (the setting
+    // `androidNavbar`), and the daemon can change that (capability `adb`).
     property bool navbar: true
+    property bool navbarAvailable: false
     // A change is underway: Android stopping, the password dialog, the
     // change.
     property bool busy: false
@@ -64,7 +66,6 @@ ColumnLayout {
     // What is picked and not applied yet: -1 and null for nothing.
     property int pickedDensity: -1
     property var pickedReconnect: null
-    property var pickedNavbar: null
     // The densities on offer, with the one that is set if it is another.
     readonly property var densities: {
         const known = [0, 160, 200, 240, 280, 320, 400, 480];
@@ -85,16 +86,13 @@ ColumnLayout {
         if (pickedReconnect !== null && pickedReconnect !== reconnect)
             options.reconnect = pickedReconnect;
 
-        if (pickedNavbar !== null && pickedNavbar !== navbar)
-            options.navbar = pickedNavbar;
-
         return options;
     }
     readonly property bool hasPending: Object.keys(pending).length > 0
 
     signal followWindowRequested(bool follow)
     // One of the window's other settings, by its key in the store:
-    // `renderSize`, `fpsCap` or `showFps`.
+    // `renderSize`, `fpsCap`, `showFps` or `androidNavbar`.
     signal settingRequested(string key, var value)
     signal changeRequested(var options)
 
@@ -106,7 +104,6 @@ ColumnLayout {
     function reset() {
         pickedDensity = -1;
         pickedReconnect = null;
-        pickedNavbar = null;
     }
 
     spacing: 8
@@ -378,7 +375,6 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: section.available && section.loaded
                 spacing: 12
 
                 ColumnLayout {
@@ -393,7 +389,8 @@ ColumnLayout {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("The bar with Back, Home and Recents that Android draws under every app. Off, apps get that space, and Back and Android home stay on the rail beside the app.")
+                        objectName: "navbarNote"
+                        text: section.navbarAvailable ? qsTr("The bar with Back, Home and Recents that Android draws under every app. Off, apps get that space, and Back and Android home stay on the rail beside the app.") : qsTr("The bar with Back, Home and Recents that Android draws under every app. Taking it away needs adb (Android's platform tools) on this computer.")
                         color: Theme.subtext
                         wrapMode: Text.Wrap
                     }
@@ -403,13 +400,12 @@ ColumnLayout {
                 Switch {
                     objectName: "navbar"
                     Accessible.name: navbarTitle.text
-                    enabled: section.supported && !section.busy
-                    checked: section.pickedNavbar !== null ? section.pickedNavbar : section.navbar
+                    enabled: section.navbarAvailable
+                    checked: section.navbar
                     onToggled: {
-                        section.result = "";
-                        section.pickedNavbar = checked;
+                        section.settingRequested("androidNavbar", checked);
                         checked = Qt.binding(() => {
-                            return section.pickedNavbar !== null ? section.pickedNavbar : section.navbar;
+                            return section.navbar;
                         });
                     }
                 }

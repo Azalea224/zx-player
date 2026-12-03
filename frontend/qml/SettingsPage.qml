@@ -15,6 +15,8 @@ ImagesSettings {
     // GameMode as the window has it (Main.qml): installed, and on now.
     property bool gameModeAvailable: false
     property bool gameModeActive: false
+    // The daemon can take Android's navigation bar away (capability `adb`).
+    property bool navbarAvailable: false
 
     supported: images.supported
     loaded: images.loaded
@@ -101,7 +103,8 @@ ImagesSettings {
             density: tuning.density
             reconnect: tuning.reconnect
             reconnectKnown: tuning.reconnectKnown
-            navbar: tuning.navbar
+            navbar: Settings.values.androidNavbar !== false
+            navbarAvailable: settings.navbarAvailable
             busy: tuning.busy
             error: tuning.error
             onFollowWindowRequested: (follow) => {

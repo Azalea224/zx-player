@@ -26,7 +26,11 @@ public:
     static constexpr auto Path = "/io/github/Azalea224/ZxPlayer/Window";
     static constexpr auto Interface = "io.github.Azalea224.ZxPlayer.Window1";
 
-    explicit WindowInstance(QObject *parent = nullptr);
+    /// With an argument that must be given: a type that can be made
+    /// without one is made by the QML engine itself, which never asks
+    /// create(), and QML then talks to a second object that no request
+    /// reaches (seen on hardware, 2026-12-03).
+    explicit WindowInstance(QObject *parent);
     ~WindowInstance() override;
 
     /// The one main() made, for QML; a new one where there is none (tests).

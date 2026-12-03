@@ -28,7 +28,7 @@ WindowInstance::~WindowInstance()
 WindowInstance *WindowInstance::create(QQmlEngine *, QJSEngine *)
 {
     if (!s_instance)
-        return new WindowInstance;
+        return new WindowInstance(nullptr);
     // main()'s, which outlives the engine.
     QQmlEngine::setObjectOwnership(s_instance, QQmlEngine::CppOwnership);
     return s_instance;
