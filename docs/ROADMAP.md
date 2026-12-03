@@ -71,6 +71,12 @@ built, changed or held back for a system the maintainer can't test.**
   reporter who can reproduce it and try the fix, and only if the fix
   isn't a branch for one system.
 - **No tier: everything else.** It may work. No reports are taken.
+- **For every tier, building from source** (the README's "Build from
+  source", 2026-12-03): what the system needs, the packages as far as
+  known, and three commands with `packaging/build.sh`, which the Arch
+  package is built with too. It covers whoever has Qt 6.8 or newer with
+  its private headers, today, with nothing more to build or keep. This
+  and the AppImage are all the coverage there will be.
 
 **What is never done for tier 2** (the fence): no .deb, .rpm, Flatpak or
 other package; no code path chosen by distribution, except one table of
@@ -120,6 +126,10 @@ Rules, not features: the whole cost of other systems until job 3.
   works without them.
 - [x] **−1.3** (0.3.0) The foundations of job 0 looked at against those
   rules: nothing to redo.
+- [x] **−1.4** (0.3.0) The README says how to build from source:
+  requirements, packages per base (Arch's known, the others untried),
+  `packaging/build.sh` into `/usr/local`. Checked on Arch into a staging
+  directory.
 
 ## Job 0: foundations (0.3.0)
 
