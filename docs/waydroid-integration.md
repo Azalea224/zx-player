@@ -1544,7 +1544,11 @@ daemon and window, Android on the free monitor.
   * Honkai Star Rail (ARM, libndk) aborts inside
     `libndk_translation` with "Guest call didn't restore sp". Known
     upstream (Waydroid's issues 2081 and 2091), where libhoudini is the
-    workaround named. Not tried here.
+    workaround named. **With libhoudini** (installed from `zxctl
+    translation libhoudini` the same evening, venus mode): no abort,
+    the title scene draws in 3D (25 frames a second on the counter
+    while it downloads its resources), the process stays up. Not seen
+    past the login, which is the maintainer's.
   * In the driver mode of the maintainer's own tests (00:06 to 00:46)
     the crashes were surfaceflinger aborting on `DEAD_OBJECT` in
     `HidlComposer::createLayer`: the hwcomposer service had died under
@@ -1558,4 +1562,9 @@ daemon and window, Android on the free monitor.
   maintainer's (the mode needs the password): libhoudini for ARM
   games, and the modes `nvidia-prolapse` and `glibc-shim` with an
   x86_64 game, watching `logcat` for the hwcomposer.
+* **Android without a network, once.** On the first start after the
+  switch to libhoudini Android took its DHCP lease and then answered
+  neither ARP nor IPv6 on `waydroid0`; the game showed its network
+  error and adb had no route. A stop and start cured it and it didn't
+  come back in two more starts. Cause not known.
 

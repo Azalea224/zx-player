@@ -171,7 +171,9 @@ Rules, not features: the whole cost of other systems until job 3.
 - [ ] **1.1** (0.3.0) Push `main`; the 0.2.0 release notes get the
   changelog's full list of fixed bugs. The maintainer's to run or allow.
 - [ ] **1.2** (0.3.0) Install libndk from Settings and run an ARM game,
-  Honkai Star Rail first. The maintainer's hands.
+  Honkai Star Rail first. The maintainer's hands. libndk aborts in it
+  (a known upstream bug); with libhoudini it starts and draws its title
+  (2026-12-03, integration doc §7). Open until it is played.
 - [ ] **1.3** (0.3.0) The new look and the Google apps picker seen on the
   visible desktop.
 - [x] **1.4** (0.3.0) Following the window after a resize, behind
