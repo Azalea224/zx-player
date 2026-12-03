@@ -1,6 +1,9 @@
 # zx-player
 
-Read docs/STATUS.md first.
+Read docs/STATUS.md first, then docs/ROADMAP.md: the work ahead in order,
+as a checklist with the release each item is for. Take the next unticked
+item unless the maintainer says otherwise, and tick it there once it is
+built and checked.
 
 A BlueStacks-style Android app manager for Linux. **Not an emulator.** It is a
 product layer on top of Waydroid (LXC Android container), with a backend
@@ -19,11 +22,15 @@ abstraction so Redroid can be added later.
 - `docs/api.md`: our D-Bus API (the contract between daemon and frontend).
 - `docs/frontend.md`: the frontend's design, with its build and test
   commands.
+- `docs/ROADMAP.md`: what is to be built, in order, with version targets,
+  and what running on other Linux systems takes (its job −1).
 - `packaging/` and `.github/workflows/`: the Arch packages (`zx-player`,
   `-git`, `-bin`), the release they're published in (`release.yml`) and its
   rebuild when Arch's Qt changes (`rebuild.yml`), see `docs/packaging.md`. Arch only until the
   project is more mature (decided 2026-12-03), so the frontend may use Qt's
-  private API. A version tag that is pushed publishes a release.
+  private API. The goal since later that day: most Linux systems released
+  in 2025 or later, through the roadmap's job −1, whose first item is the
+  maintainer's decision on how. Until that is recorded, Arch only stands. A version tag that is pushed publishes a release.
 - `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
   gitignored**. Read them before designing anything that touches Waydroid.
   Don't guess its interfaces.

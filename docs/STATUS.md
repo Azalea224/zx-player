@@ -456,80 +456,43 @@ verification log), and for the frontend `docs/frontend.md`.
 
 ## The roadmap after 0.2.0
 
-Approved by the maintainer on 2026-12-03, after a plan made from what they
-asked for that day. The goal: someone with a card of an RX 580's or GTX
-1060's power (a measure of power, not a driver target) plays the hardest
-ARM mobile games at 30 fps, with BlueStacks' features and none of its
-adverts, accounts or offers. Nothing is tagged or pushed without the
-maintainer's word.
+**It is `docs/ROADMAP.md`**: every job in order as a checklist, each item
+with the release it is for, approved by the maintainer on 2026-12-03 from
+a plan made of what they asked for that day. The goal: someone with a
+card of an RX 580's or GTX 1060's power plays the hardest ARM mobile
+games at 30 fps, with BlueStacks' features and none of its adverts, on
+most Linux systems released in 2025 or later.
 
-**Stated limits.** PUBG Mobile and Call of Duty Mobile detect emulators
-and ban: listed as not supported, and no integrity or anti-cheat bypass
-is built. Genshin on Mesa is reported fragile (it wants a GPU-name
-override). No multi-instance: Waydroid runs one container. No pin on
-top: Wayland gives a client no way to ask. No published fps numbers
-exist for these games on such cards (one report: Honkai Star Rail,
-about 30 fps on a Steam Deck with libndk, 5 with libhoudini), and this
-machine has an RTX 3090 Ti, so numbers for weaker cards have to come
-from testers, through the fps counter and the compatibility list.
+* **Job −1, other Linux systems,** asked for last and put first: one
+  AppImage with its own Qt 6.12 (the GPU buffers and the private API
+  both need the exact Qt), the Arch packages as they are, a test matrix,
+  and the few things the plan assumed of Arch redone. Its first item is
+  the maintainer's decision on the targets and the way to ship; until
+  then "Arch only" (Decisions, 2026-12-03) stands. Nothing of it is
+  built.
+* **Job 0, the foundations, built on 2026-12-03** and on no hardware yet
+  (frontend.md, "Foundations after 0.2.0"; integration doc §6.20,
+  §6.21): the window's settings store, Android's properties in one root
+  step (`GetTuning`, `SetTuning`), the daemon's adb channel (`GetAdb`,
+  `TestAdb`), one window and `zx-player --launch`. `zxctl tuning` and
+  `zxctl adb` read fine against this machine; `zxctl tuning set` (the
+  password), `zxctl adb test` (Android running, with the new daemon) and
+  `--launch` against Android are the maintainer's to try or to ask for.
+  Not installed.
+* **Job 1, proving what shipped:** the push and the release notes (the
+  permission check refused them twice: the maintainer's to run), libndk
+  and an ARM game, the look on the desktop. Following the window is on
+  `main` behind a setting (item 7), a banner no longer shrinks Android's
+  screen (item 3), fullscreen leaving the window maximized is open.
+* **Then** games and stores (0.4.0), controls and gamepads (0.5.0),
+  themes (0.6.0), everyday comforts (0.7.0), and 1.0.0 once a tester's
+  card of that class shows 30 fps.
 
-**Foundations, built first.**
-1. A settings store in the window (`~/.config/zx-player/settings.json`),
-   and Settings sections for Appearance, Display, Performance,
-   Controllers, Shortcuts and Apps.
-2. Android's properties through one root step in the daemon
-   (`GetTuning`, `SetTuning`, capability `tuning`), lifted from the
-   translation code: density, the device profile,
-   `safe_primary_reconnect`.
-3. An adb channel without root in the daemon (capability `adb`, a key
-   of the daemon's own in Android's `adb_keys`, `android-tools` as an
-   optional dependency), for split APKs, OBB, files, rotation, density
-   at run time, location and notifications.
-4. One instance of the window, and `zx-player --launch <pkg>`.
-
-Built on 2026-12-03, none of it on hardware yet (frontend.md,
-"Foundations after 0.2.0"; integration doc §6.20, §6.21): all four.
-`zxctl tuning` and `zxctl adb` read fine against this machine; `zxctl
-tuning set` (the password), `zxctl adb test` (Android running, with the
-new daemon) and `zx-player --launch` against Android are the
-maintainer's to try or to ask for. Not installed.
-
-**0.2.1, proving what shipped.** The maintainer installs libndk and
-runs an ARM game (Honkai Star Rail first), and looks at the new look on
-the desktop. The resize branch comes back behind a setting (item 7).
-The banner that shrinks Android's screen and fullscreen leaving the
-window maximized get fixed.
-
-**0.3.0, games run and can be got.** Display settings (render
-resolution, the monitor's refresh rate with an fps cap, DPI, an fps
-counter), a device profile, a GPU-name override per game only if a test
-shows the need, GameMode and a background mode, the compatibility list.
-Stores (item 10; F-Droid, Aurora Store and Obtainium first), and XAPK,
-APKS, APKM and OBB installs.
-
-**0.4.0, controls.** Bindings that take keys, the mouse and gamepads;
-an analog stick, aim with the cursor locked, free look, a MOBA skill
-pad, edge scroll, zoom and combo controls; several schemes per game
-with import and export; macros; gamepads through SDL3 with glyphs per
-controller family from PromptFont (DualSense, Xbox, Switch, generic);
-real layouts for the game presets. The cursor lock needs a spike first
-(pointer constraints and relative motion from Qt's private Wayland
-client API).
-
-**0.5.0, themes.** `Theme.qml` fed by a theme store; themes as JSON
-files of our own roles; built in: Catppuccin's four, Rosé Pine's three,
-Gruvbox, Everforest, Nord, Tokyo Night, Dracula, Kanagawa; custom ones
-from `~/.config/zx-player/themes`, reloaded live; a System theme that
-follows Qt's palette (qtengine, qt6ct); a Caelestia theme that follows
-`$XDG_STATE_HOME/caelestia/scheme.json` (Astra Airlock, the greetd
-theme, has no palettes of its own and reads Caelestia's). Nothing of
-Caelestia's or Airlock's is copied in: both are GPL-3.0-only.
-
-**0.6.0, everyday comforts.** Desktop shortcuts per app as a Settings
-toggle, off by default; files to and from Android and the clipboard;
-backup and restore; recording and rotation; a shortcuts page and
-translations; notifications, the microphone and the output device;
-location.
+**Versions moved by one** against the first plan (which had the
+foundations in 0.2.1 and stores in 0.3.0, as item 10 above still says):
+the foundations add D-Bus methods and a command-line option, so by
+semantic versioning they are 0.3.0, and each later job is one minor
+release later.
 
 The review on 2026-12-01, of the installed F1 to F6: the app launcher's
 entry is fine; the window looked like Qt's default instead of the
