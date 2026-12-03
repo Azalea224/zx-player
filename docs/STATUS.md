@@ -559,7 +559,10 @@ Machine state left: driver mode venus (the maintainer's change),
 `wd-venus.service` started and not enabled, Android's navigation bar
 hidden with `androidNavbar` false in the settings to match.
 
-Installed on 2026-12-03 from `8f3b1a2`, at the maintainer's word with
+Installed on 2026-12-03 from `acd8af3`, with Android off and no window
+open: the fullscreen and resize fixes.
+
+Installed before that on 2026-12-03 from `8f3b1a2`, at the maintainer's word with
 their window open and Android running: the D-pad's glide and the two
 games in the compatibility list. Android stayed up through it.
 
