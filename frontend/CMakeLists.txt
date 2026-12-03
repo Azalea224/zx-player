@@ -41,6 +41,7 @@ qt_add_qml_module(zxplayer_core
         src/daemonclient.h src/daemonclient.cpp
         src/dbusvalue.h src/dbusvalue.cpp
         src/framecounter.h src/framecounter.cpp
+        src/gamemode.h src/gamemode.cpp
         src/imagesmodel.h src/imagesmodel.cpp
         src/installhints.h src/installhints.cpp
         src/networkmodel.h src/networkmodel.cpp
@@ -121,6 +122,7 @@ qt_add_qml_module(zx-player
         qml/ImagesSettings.qml
         qml/DisplaySettings.qml
         qml/NetworkSettings.qml
+        qml/PerformanceSettings.qml
         qml/UpdateSettings.qml
         qml/TranslationSettings.qml
         qml/SettingsPage.qml

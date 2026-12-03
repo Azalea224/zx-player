@@ -11,6 +11,10 @@ import ZxPlayer.Core
 ImagesSettings {
     id: settings
 
+    // GameMode as the window has it (Main.qml): installed, and on now.
+    property bool gameModeAvailable: false
+    property bool gameModeActive: false
+
     supported: images.supported
     loaded: images.loaded
     initialized: images.initialized
@@ -86,6 +90,15 @@ ImagesSettings {
             }
             onChangeRequested: (options) => {
                 tuning.set(options);
+            }
+        },
+        PerformanceSettings {
+            Layout.fillWidth: true
+            gameMode: Settings.values.gameMode === true
+            gameModeAvailable: settings.gameModeAvailable
+            gameModeActive: settings.gameModeActive
+            onSettingRequested: (key, value) => {
+                Settings.set(key, value);
             }
         },
         NetworkSettings {

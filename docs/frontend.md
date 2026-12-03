@@ -1186,6 +1186,21 @@ the maintainer's.
   tiers"). The daemon's "it needs adb" names no package any more, since
   the package's name differs by system. Checked: `tst_installhints`,
   by os-release contents; only Arch's line was seen to be true.
+* **GameMode while an app is open** (2.8, its first half; `GameMode`,
+  `PerformanceSettings.qml`). With the setting `gameMode`, off unless
+  asked for since it changes the machine's CPU governor, the window
+  registers itself with Feral's GameMode
+  (`com.feralinteractive.GameMode`, `RegisterGame` with its own pid, on
+  the session bus, no root) while at least one Android window is open,
+  and unregisters when the last closes or the window exits. Android's
+  processes aren't the window's, so only what GameMode does machine-wide
+  helps them. Without GameMode the switch is disabled and says so.
+  Checked: `tst_gamemode` against a stand-in service on the private bus,
+  `tst_performancesettings.qml`. **Not checked:** against the real
+  gamemoded, which is installed here, since that changes this machine's
+  governor: `gamemoded -s` while an app is open shows it. The background
+  mode and resource limits of 2.8 aren't built: both need Android
+  running to design.
 
 ### Checks
 

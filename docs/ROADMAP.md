@@ -205,7 +205,8 @@ Rules, not features: the whole cost of other systems until job 3.
   or a tester shows the need.
 - [ ] **2.8** (0.4.0) GameMode while an app's tab is open; a background
   mode (mute, then freeze). CPU and memory limits only if there is a way
-  without root.
+  without root. GameMode is built (Settings, Performance; off by
+  default) and untried against the real gamemoded; the rest is open.
 - [x] **2.9** (0.4.0) The compatibility list, filled from real runs,
   with PUBG Mobile and Call of Duty Mobile as not supported. The list,
   its mark on tiles and the warning before opening are built; it has

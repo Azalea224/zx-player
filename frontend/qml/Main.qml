@@ -426,6 +426,8 @@ ApplicationWindow {
             // After the apps' pages, as its tab comes after theirs (F9).
             SettingsPage {
                 objectName: "settingsPage"
+                gameModeAvailable: gameMode.available
+                gameModeActive: gameMode.active
             }
 
         }
@@ -528,6 +530,14 @@ ApplicationWindow {
                 tabs.currentIndex = 0;
 
         }
+    }
+
+    // GameMode for as long as an app is open here, where it is asked for
+    // (Settings, Performance).
+    GameMode {
+        id: gameMode
+
+        wanted: Settings.values.gameMode === true && androidWindows.count > 0
     }
 
     AndroidCompositor {
