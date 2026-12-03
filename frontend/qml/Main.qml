@@ -76,6 +76,8 @@ ApplicationWindow {
     // What the daemon can do (Capabilities): anything else stays hidden.
     readonly property bool canLaunchApps: DaemonClient.capabilities.indexOf("launch") >= 0
     readonly property bool canInstall: DaemonClient.capabilities.indexOf("install") >= 0
+    // The apps opened this run after the compatibility list's warning.
+    property var warned: []
     readonly property bool canRemove: DaemonClient.capabilities.indexOf("remove") >= 0
     // The apps, also while Android is down, dimmed.
     readonly property bool showGrid: !blocked && apps.count > 0
@@ -153,8 +155,18 @@ ApplicationWindow {
         DaemonClient.stop();
     }
 
-    // An app asked for from outside: this window's own command line, or
-    // another zx-player's (WindowInstance). As a click on its tile.
+    // An app asked for: by a click on its tile, this window's own command
+    // line, or another zx-player's (WindowInstance). One the compatibility
+    // list has as not supported is asked about first, once per run.
+    function askOpenApp(packageName: string) {
+        const known = CompatList.entry(packageName);
+        if (known.state === "unsupported" && warned.indexOf(packageName) < 0 && androidWindows.rowOf(packageName) < 0) {
+            compatDialog.ask(packageName, known, true);
+            return ;
+        }
+        openApp(packageName);
+    }
+
     function openApp(packageName: string) {
         const row = androidWindows.rowOf(packageName);
         if (row >= 0)
@@ -195,7 +207,7 @@ ApplicationWindow {
         DaemonClient.ownDisplay = AndroidDisplay.socketName;
         const asked = WindowInstance.takePending();
         if (asked !== "")
-            openApp(asked);
+            askOpenApp(asked);
 
     }
     width: 960
@@ -385,7 +397,13 @@ ApplicationWindow {
                         }
                         onLaunchRequested: (packageName) => {
                             // An app with a window already: its tab, as Android brings it back.
-                            window.openApp(packageName);
+                            window.askOpenApp(packageName);
+                        }
+                        compatOf: (packageName) => {
+                            return CompatList.entry(packageName);
+                        }
+                        onCompatRequested: (packageName) => {
+                            compatDialog.ask(packageName, CompatList.entry(packageName), false);
                         }
                     }
 
@@ -535,7 +553,7 @@ ApplicationWindow {
 
     Connections {
         function onLaunchRequested(packageName: string) {
-            window.openApp(packageName);
+            window.askOpenApp(packageName);
         }
 
         function onActivateRequested() {
@@ -600,6 +618,93 @@ ApplicationWindow {
         }
 
         target: DaemonClient
+    }
+
+    // What the compatibility list says of an app: before opening one
+    // that isn't supported, or from its tile's menu.
+    Dialog {
+        id: compatDialog
+
+        property string packageName
+        property var known: ({
+        })
+        // Asked before opening: accepting opens the app.
+        property bool opening: false
+
+        function ask(packageName, known, opening) {
+            compatDialog.packageName = packageName;
+            compatDialog.known = known;
+            compatDialog.opening = opening;
+            open();
+        }
+
+        objectName: "compatDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: {
+            switch (known.state) {
+            case "unsupported":
+                return qsTr("%1 isn't supported").arg(known.name);
+            case "broken":
+                return qsTr("%1 doesn't run here").arg(known.name);
+            case "issues":
+                return qsTr("%1 runs with trouble").arg(known.name);
+            default:
+                return qsTr("%1 runs here").arg(known.name ?? "");
+            }
+        }
+        onAccepted: {
+            if (!opening)
+                return ;
+
+            window.warned = window.warned.concat([packageName]);
+            window.openApp(packageName);
+        }
+
+        ColumnLayout {
+            width: Math.min(460, window.width * 0.8)
+            spacing: 8
+
+            Label {
+                objectName: "compatNote"
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: compatDialog.known.note ?? ""
+                wrapMode: Text.Wrap
+            }
+
+            Label {
+                objectName: "compatSeen"
+                Layout.fillWidth: true
+                visible: text !== ""
+                color: Theme.subtext
+                wrapMode: Text.Wrap
+                text: {
+                    const known = compatDialog.known;
+                    const parts = [known.checked ?? "", known.hardware ?? "", known.layer ?? ""].filter((part) => {
+                        return part !== "";
+                    });
+                    return parts.length > 0 ? qsTr("Seen: %1").arg(parts.join(", ")) : "";
+                }
+            }
+
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                objectName: "compatOpen"
+                visible: compatDialog.opening
+                text: qsTr("Open anyway")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+
+            Button {
+                text: compatDialog.opening ? qsTr("Cancel") : qsTr("Close")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+
+        }
+
     }
 
     Dialog {

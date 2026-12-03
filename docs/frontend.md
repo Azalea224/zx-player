@@ -1158,6 +1158,22 @@ the maintainer's.
   only its layers' subsurfaces, where the number would read low.
 * Checked: `tst_androiddisplay` (the rate, the sizes), `tst_framecounter`
   (counting with a surface of no client), `tst_displaysettings.qml`.
+* **The compatibility list** (2.9; `CompatList`,
+  `frontend/data/compat/compat.json`, inside the binary). One entry per
+  app, or per game under its regional packages: a name, the packages, a
+  state (`works`, `issues`, `broken`, `unsupported`), a note, and what it
+  was seen with (the translation layer, the graphics card, the day). A
+  wrong file is refused whole. **Only what was seen goes in:** a test
+  holds every entry that isn't `unsupported` to a day and a card. As
+  shipped it has two entries, PUBG Mobile and Call of Duty: Mobile, as
+  not supported: both detect that they aren't on a phone and ban
+  accounts, and zx-player builds no way around that. In the window: a
+  mark on the tile of an app with trouble (the note on hover),
+  "Compatibility…" in the tile's menu, and, before an app that isn't
+  supported is opened (by its tile or by `--launch`), a dialog with the
+  note and "Open anyway", once per run of the window. Checked:
+  `tst_compatlist`, `tst_apptile.qml`, `tst_appgrid.qml`; the dialog
+  itself only by the window starting clean, offscreen.
 
 ### Checks
 

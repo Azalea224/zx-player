@@ -28,6 +28,25 @@ TestCase {
         verify(!spinner.running);
     }
 
+    function test_a_mark_for_trouble_the_list_knows_of() {
+        const tile = makeTile();
+        const badge = findChild(tile, "compatBadge");
+        verify(badge);
+        verify(!badge.visible);
+        tile.compat = "works";
+        verify(!badge.visible);
+        tile.compat = "unsupported";
+        tile.compatNote = "It bans accounts.";
+        verify(badge.visible);
+        compare(badge.meaning, "Not supported");
+        compare(badge.hint, "Not supported: It bans accounts.");
+        tile.compat = "issues";
+        tile.compatNote = "";
+        compare(badge.hint, "Runs with trouble");
+        tile.compat = "broken";
+        compare(badge.meaning, "Doesn't run");
+    }
+
     function test_a_menu_only_where_there_is_one() {
         const tile = makeTile();
         menuSpy.target = tile;

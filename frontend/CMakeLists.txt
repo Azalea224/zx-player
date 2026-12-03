@@ -35,6 +35,7 @@ qt_add_qml_module(zxplayer_core
         src/androidwindows.h src/androidwindows.cpp
         src/applistmodel.h src/applistmodel.cpp
         src/changequeue.h src/changequeue.cpp
+        src/compatlist.h src/compatlist.cpp
         src/controlpresets.h src/controlpresets.cpp
         src/controls.h src/controls.cpp
         src/daemonclient.h src/daemonclient.cpp
@@ -55,6 +56,8 @@ target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
                                            Qt6::WaylandCompositor)
 target_link_libraries(zxplayer_core PRIVATE Qt6::WaylandCompositorPrivate)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
+# The compatibility list, inside the binary as :/compat (src/compatlist.h).
+qt_add_resources(zxplayer_core compat PREFIX / BASE data FILES data/compat/compat.json)
 # The controls' presets, inside the binary as :/presets (src/controlpresets.h).
 qt_add_resources(zxplayer_core presets PREFIX /
     FILES

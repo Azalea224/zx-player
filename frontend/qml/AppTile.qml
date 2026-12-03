@@ -19,6 +19,10 @@ AbstractButton {
     property bool flashing: false
     // The tile has a menu: a right click or its "⋮" button opens it.
     property bool hasMenu: false
+    // What the compatibility list knows of the app: its state ("" for
+    // nothing, `works`, `issues`, `broken`, `unsupported`) and its note.
+    property string compat: ""
+    property string compatNote: ""
     readonly property bool hasIcon: image.status === Image.Ready
 
     signal menuRequested(Item at)
@@ -48,6 +52,42 @@ AbstractButton {
         text: "⋮"
         Accessible.name: qsTr("More for %1").arg(tile.name)
         onClicked: tile.menuRequested(this)
+    }
+
+    // Trouble the list knows of: a mark, with the note on hover.
+    Rectangle {
+        id: compatBadge
+
+        // What it stands for, and with the note, for the tooltip.
+        readonly property string meaning: tile.compat === "unsupported" ? qsTr("Not supported") : tile.compat === "broken" ? qsTr("Doesn't run") : qsTr("Runs with trouble")
+        readonly property string hint: tile.compatNote !== "" ? meaning + ": " + tile.compatNote : meaning
+
+        objectName: "compatBadge"
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.margins: 8
+        width: 18
+        height: 18
+        radius: 9
+        visible: ["issues", "broken", "unsupported"].indexOf(tile.compat) >= 0
+        color: tile.compat === "issues" ? Theme.warning : Theme.danger
+        Accessible.name: meaning
+        ToolTip.text: hint
+        ToolTip.visible: badgeHover.hovered
+        ToolTip.delay: 300
+
+        Label {
+            anchors.centerIn: parent
+            text: "!"
+            color: Theme.window
+            font.weight: Font.Bold
+            font.pixelSize: 12
+        }
+
+        HoverHandler {
+            id: badgeHover
+        }
+
     }
 
     contentItem: ColumnLayout {

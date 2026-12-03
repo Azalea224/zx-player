@@ -15,11 +15,22 @@ GridView {
     property string flashPackage: ""
     // Apps can be uninstalled: tiles have a menu.
     property bool canRemove: false
+    // What the compatibility list knows of a package: a function that
+    // gives an object with `state` and `note`, or an empty one. None: no
+    // tile has a mark.
+    property var compatOf: null
 
     signal launchRequested(string packageName)
+    // "Compatibility" in a tile's menu.
+    signal compatRequested(string packageName)
     signal removeRequested(string packageName, string name)
 
     // A tile's menu, under `at` (the tile, or its "⋮" button).
+    function compat(packageName) {
+        return compatOf ? compatOf(packageName) : {
+        };
+    }
+
     function openMenu(at: Item, packageName: string, name: string) {
         if (!canRemove)
             return ;
@@ -76,6 +87,14 @@ GridView {
             onTriggered: grid.removeRequested(tileMenu.packageName, tileMenu.name)
         }
 
+        MenuItem {
+            objectName: "compat"
+            text: qsTr("Compatibility…")
+            visible: (grid.compat(tileMenu.packageName).state ?? "") !== ""
+            height: visible ? implicitHeight : 0
+            onTriggered: grid.compatRequested(tileMenu.packageName)
+        }
+
     }
 
     Timer {
@@ -99,6 +118,8 @@ GridView {
         enabled: view.canLaunch
         current: GridView.isCurrentItem && view.activeFocus && view.keyboardNavigating
         flashing: packageName === view.flashPackage
+        compat: view.compat(packageName).state ?? ""
+        compatNote: view.compat(packageName).note ?? ""
         hasMenu: view.canRemove
         onMenuRequested: (at) => {
             view.openMenu(at, packageName, name);

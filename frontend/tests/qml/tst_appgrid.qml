@@ -73,6 +73,37 @@ TestCase {
         menu.close();
     }
 
+    function test_tiles_and_the_menu_show_what_the_list_knows() {
+        const grid = makeGrid({
+            "canRemove": true,
+            "compatOf": (packageName) => {
+                return packageName === "org.example.b" ? {
+                    "state": "unsupported",
+                    "note": "It bans accounts."
+                } : {
+                };
+            }
+        });
+        verify(!findChild(grid.itemAtIndex(0), "compatBadge").visible);
+        verify(findChild(grid.itemAtIndex(1), "compatBadge").visible);
+        compare(grid.itemAtIndex(1).compatNote, "It bans accounts.");
+        compatSpy.target = grid;
+        compatSpy.clear();
+        const menu = findChild(grid, "tileMenu");
+        const item = findChild(menu, "compat");
+        grid.openMenu(grid.itemAtIndex(0), "org.example.a", "alpha");
+        tryCompare(menu, "opened", true);
+        verify(!item.visible);
+        menu.close();
+        tryCompare(menu, "visible", false);
+        grid.openMenu(grid.itemAtIndex(1), "org.example.b", "bravo");
+        tryCompare(menu, "opened", true);
+        verify(item.visible);
+        item.triggered();
+        compare(compatSpy.count, 1);
+        compare(compatSpy.signalArguments[0][0], "org.example.b");
+    }
+
     function test_the_menu_key_opens_the_current_tiles_menu() {
         const grid = makeGrid({
             "canRemove": true
@@ -139,6 +170,12 @@ TestCase {
             model: apps
         }
 
+    }
+
+    SignalSpy {
+        id: compatSpy
+
+        signalName: "compatRequested"
     }
 
     SignalSpy {

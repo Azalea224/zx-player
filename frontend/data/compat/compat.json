@@ -1,0 +1,28 @@
+{
+    "version": 1,
+    "apps": [
+        {
+            "name": "PUBG Mobile",
+            "packages": [
+                "com.tencent.ig",
+                "com.pubg.imobile",
+                "com.pubg.krmobile",
+                "com.vng.pubgmobile",
+                "com.rekoo.pubgm"
+            ],
+            "state": "unsupported",
+            "note": "The game detects that it isn't running on a phone and bans accounts for it. zx-player builds no way around that, so don't play it here with an account you care about."
+        },
+        {
+            "name": "Call of Duty: Mobile",
+            "packages": [
+                "com.activision.callofduty.shooter",
+                "com.garena.game.codm",
+                "com.vng.codmvn",
+                "com.tencent.tmgp.kr.codm"
+            ],
+            "state": "unsupported",
+            "note": "The game detects that it isn't running on a phone and bans accounts for it. zx-player builds no way around that, so don't play it here with an account you care about."
+        }
+    ]
+}
