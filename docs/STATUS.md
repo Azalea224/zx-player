@@ -557,7 +557,11 @@ Machine state left: driver mode venus (the maintainer's change),
 `wd-venus.service` started and not enabled, Android's navigation bar
 hidden with `androidNavbar` false in the settings to match.
 
-Installed on 2026-12-03 from `9a6ff2d`, with Android off and no window
+Installed on 2026-12-03 from `8f3b1a2`, at the maintainer's word with
+their window open and Android running: the D-pad's glide and the two
+games in the compatibility list. Android stayed up through it.
+
+Installed before that on 2026-12-03 from `9a6ff2d`, with Android off and no window
 open, for the maintainer's next tests. Checked after it: `zxctl status`
 and `zxctl adb` answer (supported). The installed window wasn't opened.
 
