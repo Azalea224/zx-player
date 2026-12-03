@@ -126,6 +126,23 @@ Rules, not features: the whole cost of other systems until job 3.
   works without them.
 - [x] **−1.3** (0.3.0) The foundations of job 0 looked at against those
   rules: nothing to redo.
+- [x] **−1.5** (0.3.0) All of the code looked at against those rules
+  (2026-12-03), and what it found fixed: the icon-only buttons were
+  blank without Adwaita, Papirus or breeze, so the window has its own
+  fourteen icons inside the binary (`a0df519`); Qt SVG was needed and
+  not a dependency (the same commit); two notices named `install.fish`
+  as the way to install (`47d73ae`); a missing curl or pkexec was
+  reported as "No such file or directory" (`5930c4e`). Found fine: every
+  other tool is looked up on `PATH` (and in the `sbin` directories) and
+  reported through a reason; the fixed paths are Waydroid's own
+  (`/var/lib/waydroid`, `waydroid-extra`), systemd's unit directories
+  with Debian's `/lib`, and `/bin/sh`; the daemon reads `XDG_*` with
+  `HOME` as the fallback.
+- [ ] **−1.6** (with 3.2) Left open, on purpose: Rubik isn't in the
+  binary (the window falls back to the system's font, so nothing
+  breaks; putting a font file in the repository is the maintainer's
+  call), and "it needs adb (android-tools)" names Arch's and Fedora's
+  package, not Debian's `adb` (3.5's table).
 - [x] **−1.4** (0.3.0) The README says how to build from source:
   requirements, packages per base (Arch's known, the others untried),
   `packaging/build.sh` into `/usr/local`. Checked on Arch into a staging
@@ -206,7 +223,7 @@ none blocks an Arch release.
 - [ ] **3.2** (0.4.0) Bring back `packaging/appimage` and its workflow
   job (removed in `c867fcf`): built against glibc 2.39, a runtime that
   needs no libfuse2, the daemon inside and started by `AppRun` only
-  where none runs, Rubik and PromptFont as files, an icon theme and
+  where none runs, Rubik and PromptFont as files (−1.6), and
   QtSvg.
 - [ ] **3.3** (0.4.0) The AppImage run on the maintainer's Arch machine
   against Android: tier 1's check, and the one that stands in for

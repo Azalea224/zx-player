@@ -471,7 +471,13 @@ games at 30 fps, with BlueStacks' features and none of its adverts.
   other packages, no code per distribution). That AppImage is job 3
   (0.4.0), blocks no Arch release, and isn't built. **Job −1** is only
   the rules that keep new code from assuming Arch (CLAUDE.md,
-  "Portability"); the foundations already follow them.
+  "Portability"). All of the code was looked at against them on
+  2026-12-03 (ROADMAP −1.5): the window got its own icons for where no
+  icon theme is installed, `qt6-svg` became a dependency, two notices
+  stopped naming `install.fish`, and a missing curl or pkexec is said as
+  such. Tested headless only; the installed window still has the
+  desktop's icons, which come first. The README says how to build from
+  source (into `/usr/local`, checked into a staging directory on Arch).
 * **Job 0, the foundations, built on 2026-12-03** and on no hardware yet
   (frontend.md, "Foundations after 0.2.0"; integration doc §6.20,
   §6.21): the window's settings store, Android's properties in one root
