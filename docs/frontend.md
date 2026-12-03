@@ -778,7 +778,9 @@ with the current tab in a rounded outline. Built the same day:
   change; with opposite keys held it goes back to the center and stays
   down, and it lifts when none is held. (It jumped there at once until
   2026-12-03, which felt clunky in Star Rail and Clash of Clans; the
-  glide is not yet felt on hardware.) A Swipe runs
+  maintainer found the glide fine the same day. Star Rail ignores the
+  pad's finger after a loading screen until a key is pressed again: the
+  game's, minor, and left alone.) A Swipe runs
   from its start to its end once a press, released or not. A Repeat taps
   for 40 ms of every 100. Each point is a touch frame of its own, sent at
   once.

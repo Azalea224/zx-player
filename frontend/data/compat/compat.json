@@ -30,7 +30,7 @@
                 "com.HoYoverse.hkrpgoversea"
             ],
             "state": "works",
-            "note": "60 frames a second, the game's most. It needs libhoudini as the ARM translation: with libndk it closes as it starts.",
+            "note": "60 frames a second, the game's most. It needs libhoudini as the ARM translation: with libndk it closes as it starts. After a loading screen the game may ignore a held D-pad key until it is pressed again.",
             "layer": "libhoudini",
             "hardware": "NVIDIA GeForce RTX 3090 Ti, waydroid-nvidia (glibc-shim)",
             "checked": "2026-12-03"
