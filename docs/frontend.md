@@ -153,7 +153,7 @@ them.
 
 | `State` | `Ready` | Header | Main area | Button |
 |---|---|---|---|---|
-| (no daemon) | | "zx-player service not available" | how to install it (`./install.fish`) | |
+| (no daemon) | | "zx-player service not available" | how to start it (`systemctl --user start zx-playerd`; it is installed with the window by every way of installing, so the notice names no installer, since 2026-12-03) | |
 | `unavailable` | | "Waydroid is not installed" | notice | |
 | `uninitialized` | | "Waydroid is not set up" | notice: `sudo waydroid init` | |
 | `stopped` | | "Android is off" | the apps from their launcher entries (with an older daemon the last list), or a prompt to start. A click starts Android and opens the app | Start |
@@ -1033,7 +1033,7 @@ Asked for on 2026-12-03, with the Arch packages (docs/packaging.md).
   the newest version is installed, or a newer one is out and how to get
   it, which depends on how this zx-player was installed (a pacman
   package: its name and an AUR helper; an AppImage: its release page;
-  otherwise the source tree and `./install.fish`), with a "Release
+  otherwise the source tree, built and installed again), with a "Release
   notes" button that opens the release's page in the browser. Nothing
   is downloaded or installed: an updater is for AppImages, later. The
   window doesn't ask on its own at start.

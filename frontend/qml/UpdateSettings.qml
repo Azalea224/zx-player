@@ -99,7 +99,7 @@ ColumnLayout {
                     case "appimage":
                         return qsTr("zx-player %1 is out. Download the new AppImage from its release page.").arg(section.latest);
                     }
-                    return qsTr("zx-player %1 is out. Update the source tree and run ./install.fish again.").arg(section.latest);
+                    return qsTr("zx-player %1 is out. Update the source tree, then build and install it again.").arg(section.latest);
                 }
             }
 

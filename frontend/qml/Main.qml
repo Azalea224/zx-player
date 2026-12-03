@@ -25,8 +25,8 @@ ApplicationWindow {
     readonly property var contents: ({
         "noDaemon": {
             "title": qsTr("The zx-player service isn't running"),
-            "body": qsTr("zx-player needs its background service, zx-playerd. From the zx-player source tree, install it with:"),
-            "command": "./install.fish"
+            "body": qsTr("zx-player needs its background service, zx-playerd, which is installed with it and didn't start. Start it with:"),
+            "command": "systemctl --user start zx-playerd"
         },
         "unavailable": {
             "title": qsTr("Waydroid isn't installed"),

@@ -65,7 +65,7 @@ TestCase {
                 "install": "source",
                 "packageName": ""
             },
-            "text": "zx-player 0.2.0 is out. Update the source tree and run ./install.fish again."
+            "text": "zx-player 0.2.0 is out. Update the source tree, then build and install it again."
         }, {
             "tag": "failed",
             "props": {
