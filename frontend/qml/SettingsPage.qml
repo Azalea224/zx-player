@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import ZxPlayer.Core
+import ZxPlayer.Style
 
 // The Settings tab (docs/frontend.md, F9): Android's images, through an
 // ImagesModel, which asks the update servers once the tab first shows; and
@@ -65,6 +66,26 @@ ImagesSettings {
 
     }
     sections: [
+        AppearanceSettings {
+            Layout.fillWidth: true
+            themes: ThemeStore.themes
+            current: ThemeStore.current
+            accents: ThemeStore.accents
+            currentAccent: ThemeStore.currentAccent
+            problems: ThemeStore.problems
+            customDirectory: ThemeStore.customDirectory
+            onThemeRequested: (id) => {
+                Settings.set("theme", id);
+            }
+            onAccentRequested: (name) => {
+                Settings.set("accent", name);
+            }
+            onFolderRequested: {
+                if (ThemeStore.makeCustomDirectory())
+                    Qt.openUrlExternally("file://" + ThemeStore.customDirectory);
+
+            }
+        },
         DisplaySettings {
             id: displaySection
 

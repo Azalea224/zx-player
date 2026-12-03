@@ -1,0 +1,55 @@
+{
+    "name": "Kanagawa",
+    "dark": true,
+    "colors": {
+        "window": "#16161d",
+        "page": "#181820",
+        "card": "#1f1f28",
+        "control": "#2a2a37",
+        "controlHover": "#363646",
+        "controlDown": "#54546d",
+        "outline": "#2a2a37",
+        "outlineStrong": "#363646",
+        "text": "#dcd7ba",
+        "subtext": "#c8c093",
+        "faint": "#727169",
+        "accentText": "#16161d",
+        "danger": "#e82424",
+        "warning": "#e6c384",
+        "info": "#7fb4ca"
+    },
+    "accents": [
+        {
+            "name": "Blue",
+            "color": "#7e9cd8"
+        },
+        {
+            "name": "Violet",
+            "color": "#957fb8"
+        },
+        {
+            "name": "Aqua",
+            "color": "#7aa89f"
+        },
+        {
+            "name": "Green",
+            "color": "#98bb6c"
+        },
+        {
+            "name": "Yellow",
+            "color": "#e6c384"
+        },
+        {
+            "name": "Orange",
+            "color": "#ffa066"
+        },
+        {
+            "name": "Pink",
+            "color": "#d27e99"
+        },
+        {
+            "name": "Red",
+            "color": "#ff5d62"
+        }
+    ]
+}

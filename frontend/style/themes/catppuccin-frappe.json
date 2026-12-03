@@ -1,0 +1,59 @@
+{
+    "name": "Catppuccin Frapp\u00e9",
+    "dark": true,
+    "colors": {
+        "window": "#232634",
+        "page": "#292c3c",
+        "card": "#303446",
+        "control": "#414559",
+        "controlHover": "#51576d",
+        "controlDown": "#626880",
+        "outline": "#414559",
+        "outlineStrong": "#51576d",
+        "text": "#c6d0f5",
+        "subtext": "#a5adce",
+        "faint": "#737994",
+        "accentText": "#232634",
+        "danger": "#e78284",
+        "warning": "#e5c890",
+        "info": "#8caaee"
+    },
+    "accents": [
+        {
+            "name": "Green",
+            "color": "#a6d189"
+        },
+        {
+            "name": "Blue",
+            "color": "#8caaee"
+        },
+        {
+            "name": "Mauve",
+            "color": "#ca9ee6"
+        },
+        {
+            "name": "Lavender",
+            "color": "#babbf1"
+        },
+        {
+            "name": "Pink",
+            "color": "#f4b8e4"
+        },
+        {
+            "name": "Peach",
+            "color": "#ef9f76"
+        },
+        {
+            "name": "Teal",
+            "color": "#81c8be"
+        },
+        {
+            "name": "Red",
+            "color": "#e78284"
+        },
+        {
+            "name": "Yellow",
+            "color": "#e5c890"
+        }
+    ]
+}

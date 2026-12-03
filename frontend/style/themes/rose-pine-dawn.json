@@ -1,0 +1,47 @@
+{
+    "name": "Ros\u00e9 Pine Dawn",
+    "dark": false,
+    "colors": {
+        "window": "#f2e9e1",
+        "page": "#faf4ed",
+        "card": "#fffaf3",
+        "control": "#dfdad9",
+        "controlHover": "#cecacd",
+        "controlDown": "#9893a5",
+        "outline": "#dfdad9",
+        "outlineStrong": "#cecacd",
+        "text": "#575279",
+        "subtext": "#797593",
+        "faint": "#9893a5",
+        "accentText": "#faf4ed",
+        "danger": "#b4637a",
+        "warning": "#ea9d34",
+        "info": "#286983"
+    },
+    "accents": [
+        {
+            "name": "Iris",
+            "color": "#907aa9"
+        },
+        {
+            "name": "Foam",
+            "color": "#56949f"
+        },
+        {
+            "name": "Rose",
+            "color": "#d7827e"
+        },
+        {
+            "name": "Gold",
+            "color": "#ea9d34"
+        },
+        {
+            "name": "Love",
+            "color": "#b4637a"
+        },
+        {
+            "name": "Pine",
+            "color": "#286983"
+        }
+    ]
+}

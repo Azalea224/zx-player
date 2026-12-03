@@ -1,0 +1,51 @@
+{
+    "name": "Tokyo Night",
+    "dark": true,
+    "colors": {
+        "window": "#16161e",
+        "page": "#1a1b26",
+        "card": "#1f2335",
+        "control": "#292e42",
+        "controlHover": "#3b4261",
+        "controlDown": "#414868",
+        "outline": "#292e42",
+        "outlineStrong": "#3b4261",
+        "text": "#c0caf5",
+        "subtext": "#a9b1d6",
+        "faint": "#565f89",
+        "accentText": "#16161e",
+        "danger": "#f7768e",
+        "warning": "#e0af68",
+        "info": "#7dcfff"
+    },
+    "accents": [
+        {
+            "name": "Blue",
+            "color": "#7aa2f7"
+        },
+        {
+            "name": "Magenta",
+            "color": "#bb9af7"
+        },
+        {
+            "name": "Cyan",
+            "color": "#7dcfff"
+        },
+        {
+            "name": "Green",
+            "color": "#9ece6a"
+        },
+        {
+            "name": "Orange",
+            "color": "#ff9e64"
+        },
+        {
+            "name": "Yellow",
+            "color": "#e0af68"
+        },
+        {
+            "name": "Red",
+            "color": "#f7768e"
+        }
+    ]
+}

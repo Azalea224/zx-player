@@ -29,7 +29,7 @@ T.ProgressBar {
                 NumberAnimation {
                     from: -bar.width
                     to: control.width
-                    duration: 1300
+                    duration: Theme.durationCycle
                     easing.type: Easing.InOutSine
                 }
 

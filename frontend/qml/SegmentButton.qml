@@ -23,7 +23,7 @@ AbstractButton {
 
         Behavior on color {
             ColorAnimation {
-                duration: 160
+                duration: Theme.durationMedium
             }
 
         }

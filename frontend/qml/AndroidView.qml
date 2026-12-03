@@ -378,7 +378,7 @@ Item {
             visible: view.showFps
             text: frames.fps
             color: Theme.subtext
-            font.pixelSize: 13
+            font.pixelSize: Theme.textSmall
             font.features: {
                 "tnum": 1
             }

@@ -1,0 +1,55 @@
+{
+    "name": "Nord",
+    "dark": true,
+    "colors": {
+        "window": "#242933",
+        "page": "#2e3440",
+        "card": "#3b4252",
+        "control": "#434c5e",
+        "controlHover": "#4c566a",
+        "controlDown": "#5a657b",
+        "outline": "#434c5e",
+        "outlineStrong": "#4c566a",
+        "text": "#eceff4",
+        "subtext": "#d8dee9",
+        "faint": "#7b88a1",
+        "accentText": "#2e3440",
+        "danger": "#bf616a",
+        "warning": "#ebcb8b",
+        "info": "#81a1c1"
+    },
+    "accents": [
+        {
+            "name": "Frost",
+            "color": "#88c0d0"
+        },
+        {
+            "name": "Teal",
+            "color": "#8fbcbb"
+        },
+        {
+            "name": "Blue",
+            "color": "#81a1c1"
+        },
+        {
+            "name": "Green",
+            "color": "#a3be8c"
+        },
+        {
+            "name": "Yellow",
+            "color": "#ebcb8b"
+        },
+        {
+            "name": "Orange",
+            "color": "#d08770"
+        },
+        {
+            "name": "Purple",
+            "color": "#b48ead"
+        },
+        {
+            "name": "Red",
+            "color": "#bf616a"
+        }
+    ]
+}

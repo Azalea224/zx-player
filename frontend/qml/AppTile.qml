@@ -81,7 +81,7 @@ AbstractButton {
             text: "!"
             color: Theme.window
             font.weight: Font.Bold
-            font.pixelSize: 12
+            font.pixelSize: Theme.textSmall
         }
 
         HoverHandler {
@@ -154,7 +154,7 @@ AbstractButton {
 
         Behavior on color {
             ColorAnimation {
-                duration: 120
+                duration: Theme.durationShort
             }
 
         }

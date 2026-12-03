@@ -1,0 +1,51 @@
+{
+    "name": "Everforest Dark",
+    "dark": true,
+    "colors": {
+        "window": "#232a2e",
+        "page": "#2d353b",
+        "card": "#343f44",
+        "control": "#3d484d",
+        "controlHover": "#475258",
+        "controlDown": "#4f585e",
+        "outline": "#3d484d",
+        "outlineStrong": "#475258",
+        "text": "#d3c6aa",
+        "subtext": "#9da9a0",
+        "faint": "#7a8478",
+        "accentText": "#232a2e",
+        "danger": "#e67e80",
+        "warning": "#dbbc7f",
+        "info": "#7fbbb3"
+    },
+    "accents": [
+        {
+            "name": "Green",
+            "color": "#a7c080"
+        },
+        {
+            "name": "Aqua",
+            "color": "#83c092"
+        },
+        {
+            "name": "Blue",
+            "color": "#7fbbb3"
+        },
+        {
+            "name": "Yellow",
+            "color": "#dbbc7f"
+        },
+        {
+            "name": "Orange",
+            "color": "#e69875"
+        },
+        {
+            "name": "Purple",
+            "color": "#d699b6"
+        },
+        {
+            "name": "Red",
+            "color": "#e67e80"
+        }
+    ]
+}

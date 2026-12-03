@@ -1,0 +1,47 @@
+{
+    "name": "Ros\u00e9 Pine",
+    "dark": true,
+    "colors": {
+        "window": "#191724",
+        "page": "#1f1d2e",
+        "card": "#26233a",
+        "control": "#403d52",
+        "controlHover": "#524f67",
+        "controlDown": "#6e6a86",
+        "outline": "#403d52",
+        "outlineStrong": "#524f67",
+        "text": "#e0def4",
+        "subtext": "#908caa",
+        "faint": "#6e6a86",
+        "accentText": "#191724",
+        "danger": "#eb6f92",
+        "warning": "#f6c177",
+        "info": "#9ccfd8"
+    },
+    "accents": [
+        {
+            "name": "Iris",
+            "color": "#c4a7e7"
+        },
+        {
+            "name": "Foam",
+            "color": "#9ccfd8"
+        },
+        {
+            "name": "Rose",
+            "color": "#ebbcba"
+        },
+        {
+            "name": "Gold",
+            "color": "#f6c177"
+        },
+        {
+            "name": "Love",
+            "color": "#eb6f92"
+        },
+        {
+            "name": "Pine",
+            "color": "#31748f"
+        }
+    ]
+}

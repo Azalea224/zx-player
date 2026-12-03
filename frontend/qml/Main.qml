@@ -532,6 +532,27 @@ ApplicationWindow {
         }
     }
 
+    // The theme and accent chosen in Settings, Appearance.
+    Binding {
+        target: ThemeStore
+        property: "theme"
+        value: Settings.values.theme ?? ""
+    }
+
+    Binding {
+        target: ThemeStore
+        property: "accentName"
+        value: Settings.values.accent ?? ""
+    }
+
+    // A theme's own font, where it names one.
+    Binding {
+        target: window
+        property: "font.family"
+        value: ThemeStore.font
+        when: ThemeStore.font !== ""
+    }
+
     // GameMode for as long as an app is open here, where it is asked for
     // (Settings, Performance).
     GameMode {

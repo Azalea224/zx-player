@@ -1,0 +1,51 @@
+{
+    "name": "Dracula",
+    "dark": true,
+    "colors": {
+        "window": "#191a21",
+        "page": "#21222c",
+        "card": "#282a36",
+        "control": "#343746",
+        "controlHover": "#44475a",
+        "controlDown": "#565a72",
+        "outline": "#343746",
+        "outlineStrong": "#44475a",
+        "text": "#f8f8f2",
+        "subtext": "#c5c8d6",
+        "faint": "#6272a4",
+        "accentText": "#191a21",
+        "danger": "#ff5555",
+        "warning": "#f1fa8c",
+        "info": "#8be9fd"
+    },
+    "accents": [
+        {
+            "name": "Purple",
+            "color": "#bd93f9"
+        },
+        {
+            "name": "Pink",
+            "color": "#ff79c6"
+        },
+        {
+            "name": "Cyan",
+            "color": "#8be9fd"
+        },
+        {
+            "name": "Green",
+            "color": "#50fa7b"
+        },
+        {
+            "name": "Orange",
+            "color": "#ffb86c"
+        },
+        {
+            "name": "Yellow",
+            "color": "#f1fa8c"
+        },
+        {
+            "name": "Red",
+            "color": "#ff5555"
+        }
+    ]
+}

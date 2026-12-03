@@ -2,37 +2,47 @@ import QtQuick
 pragma Singleton
 
 // The window's colors, shapes and sizes (docs/frontend.md, "Look"). The
-// colors are Catppuccin Mocha's, used as tonal layers the way Material You
-// stacks surfaces: the window darkest, the page on it, cards on the page,
-// controls on the cards. One accent marks what is selected or the main
-// action, filled, with dark text on it.
+// colors and corners are the theme's (ThemeStore, docs/themes.md),
+// Catppuccin Mocha's unless another is chosen, used as tonal layers the
+// way Material You stacks surfaces: the window at the back, the page on
+// it, cards on the page, controls on the cards. One accent marks what is
+// selected or the main action, filled, with the theme's text for it.
 QtObject {
     // Surfaces, from the back to the front.
-    readonly property color window: "#11111b"
-    readonly property color page: "#181825"
-    readonly property color card: "#1e1e2e"
-    readonly property color control: "#313244"
-    readonly property color controlHover: "#45475a"
-    readonly property color controlDown: "#585b70"
+    readonly property color window: ThemeStore.window
+    readonly property color page: ThemeStore.page
+    readonly property color card: ThemeStore.card
+    readonly property color control: ThemeStore.control
+    readonly property color controlHover: ThemeStore.controlHover
+    readonly property color controlDown: ThemeStore.controlDown
     // Lines around cards and fields.
-    readonly property color outline: "#313244"
-    readonly property color outlineStrong: "#45475a"
+    readonly property color outline: ThemeStore.outline
+    readonly property color outlineStrong: ThemeStore.outlineStrong
     // Text: the main one, the quieter one for notes, and disabled.
-    readonly property color text: "#cdd6f4"
-    readonly property color subtext: "#a6adc8"
-    readonly property color faint: "#6c7086"
+    readonly property color text: ThemeStore.text
+    readonly property color subtext: ThemeStore.subtext
+    readonly property color faint: ThemeStore.faint
     // The accent and the text on it.
-    readonly property color accent: "#a6e3a1"
-    readonly property color accentHover: "#b9ebb5"
-    readonly property color accentText: "#11111b"
+    readonly property color accent: ThemeStore.accent
+    readonly property color accentHover: ThemeStore.accentHover
+    readonly property color accentText: ThemeStore.accentText
     // States.
-    readonly property color danger: "#f38ba8"
-    readonly property color warning: "#f9e2af"
-    readonly property color info: "#89b4fa"
+    readonly property color danger: ThemeStore.danger
+    readonly property color warning: ThemeStore.warning
+    readonly property color info: ThemeStore.info
     // Corners: controls, cards, and the page under them.
-    readonly property int radiusControl: 10
-    readonly property int radiusCard: 14
-    readonly property int radiusPage: 18
+    readonly property int radiusControl: ThemeStore.radiusControl
+    readonly property int radiusCard: ThemeStore.radiusCard
+    readonly property int radiusPage: ThemeStore.radiusPage
+    // Type sizes in pixels beside the font's own: small notes and marks,
+    // and a dialog's title.
+    readonly property int textSmall: 12
+    readonly property int textTitle: 17
+    // How long things take to change, in ms: a hover or a press, a thing
+    // sliding, and one turn of something that waits.
+    readonly property int durationShort: 120
+    readonly property int durationMedium: 180
+    readonly property int durationCycle: 1300
     // A control's height, and the gaps.
     readonly property int controlHeight: 34
     readonly property int gap: 8

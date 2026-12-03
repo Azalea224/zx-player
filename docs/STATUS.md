@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-03 (ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-03 (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
@@ -492,10 +492,32 @@ games at 30 fps, with BlueStacks' features and none of its adverts.
   and an ARM game, the look on the desktop. Following the window is on
   `main` behind a setting (item 7), a banner no longer shrinks Android's
   screen (item 3), fullscreen leaving the window maximized is open.
-* **Then** games and stores (0.4.0), the AppImage (0.4.0), controls and
-  gamepads (0.5.0),
-  themes (0.6.0), everyday comforts (0.7.0), and 1.0.0 once a tester's
-  card of that class shows 30 fps.
+* **Built ahead on 2026-12-03, headless, while the maintainer was away**
+  (told to go on into the later jobs, to skip whatever needs hardware or
+  a weighty choice, and to pick the small choices). None of it is
+  installed or was seen on the desktop or against Android; each has its
+  "Not checked" in frontend.md, "After the foundations".
+  * Job 2: Settings' Display section (density and the reconnect
+    property through `SetTuning`), Android's resolution, a frame rate
+    limit and a frame counter, the compatibility list with PUBG Mobile
+    and CoD Mobile as not supported, the install hint by system, and
+    GameMode while an app is open (off unless asked for). The limit
+    (2.3) and the counter (2.5) stay unticked until seen with Android:
+    the limit may need frame callbacks held back, and the counter counts
+    the surface's commits, which hwcomposer may make on subsurfaces only.
+  * Job 5: themes (`docs/themes.md`): fifteen built in with accents,
+    files of one's own reloaded live, System and Caelestia. 5.5 and 5.6
+    stay unticked until seen following the real desktop; the settings
+    portal's colors and a Caelestia importer aren't built.
+  * Left alone on purpose: the device profile (2.6), the GPU-name
+    override (2.7), stores (2.10, the certificate pins need downloads),
+    split APKs (2.11), the background mode of 2.8, Rubik inside the
+    binary (−1.6, a download), all of job 3 and job 4 (4.1 is a spike on
+    the real compositor, and the rest stands on it), and job 6 (each
+    item needs Android running or the desktop).
+* **Then** stores (0.4.0), the AppImage (0.4.0), controls and
+  gamepads (0.5.0), the rest of everyday comforts (0.7.0), and 1.0.0
+  once a tester's card of that class shows 30 fps.
 
 **Versions moved by one** against the first plan (which had the
 foundations in 0.2.1 and stores in 0.3.0, as item 10 above still says):

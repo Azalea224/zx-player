@@ -20,6 +20,7 @@ abstraction so Redroid can be added later.
   `file:line` refs into `refs/waydroid`. Update it when we start depending on
   something new.
 - `docs/api.md`: our D-Bus API (the contract between daemon and frontend).
+- `docs/themes.md`: the theme file format and the palettes' credits.
 - `docs/frontend.md`: the frontend's design, with its build and test
   commands.
 - `docs/ROADMAP.md`: what is to be built, in order, with version targets,

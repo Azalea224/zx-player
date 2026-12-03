@@ -21,7 +21,7 @@ T.Dialog {
         visible: control.title !== ""
         elide: Label.ElideRight
         font.weight: Font.DemiBold
-        font.pixelSize: 17
+        font.pixelSize: Theme.textTitle
         padding: 18
         bottomPadding: 6
     }

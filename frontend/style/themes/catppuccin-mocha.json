@@ -1,0 +1,59 @@
+{
+    "name": "Catppuccin Mocha",
+    "dark": true,
+    "colors": {
+        "window": "#11111b",
+        "page": "#181825",
+        "card": "#1e1e2e",
+        "control": "#313244",
+        "controlHover": "#45475a",
+        "controlDown": "#585b70",
+        "outline": "#313244",
+        "outlineStrong": "#45475a",
+        "text": "#cdd6f4",
+        "subtext": "#a6adc8",
+        "faint": "#6c7086",
+        "accentText": "#11111b",
+        "danger": "#f38ba8",
+        "warning": "#f9e2af",
+        "info": "#89b4fa"
+    },
+    "accents": [
+        {
+            "name": "Green",
+            "color": "#a6e3a1"
+        },
+        {
+            "name": "Blue",
+            "color": "#89b4fa"
+        },
+        {
+            "name": "Mauve",
+            "color": "#cba6f7"
+        },
+        {
+            "name": "Lavender",
+            "color": "#b4befe"
+        },
+        {
+            "name": "Pink",
+            "color": "#f5c2e7"
+        },
+        {
+            "name": "Peach",
+            "color": "#fab387"
+        },
+        {
+            "name": "Teal",
+            "color": "#94e2d5"
+        },
+        {
+            "name": "Red",
+            "color": "#f38ba8"
+        },
+        {
+            "name": "Yellow",
+            "color": "#f9e2af"
+        }
+    ]
+}

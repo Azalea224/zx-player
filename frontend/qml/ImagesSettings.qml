@@ -405,7 +405,7 @@ Pane {
 
                                     Behavior on x {
                                         NumberAnimation {
-                                            duration: 180
+                                            duration: Theme.durationMedium
                                             easing.type: Easing.OutCubic
                                         }
 
@@ -413,7 +413,7 @@ Pane {
 
                                     Behavior on width {
                                         NumberAnimation {
-                                            duration: 180
+                                            duration: Theme.durationMedium
                                             easing.type: Easing.OutCubic
                                         }
 

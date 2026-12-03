@@ -120,6 +120,7 @@ qt_add_qml_module(zx-player
         qml/AppTile.qml
         qml/ChangesPanel.qml
         qml/ImagesSettings.qml
+        qml/AppearanceSettings.qml
         qml/DisplaySettings.qml
         qml/NetworkSettings.qml
         qml/PerformanceSettings.qml

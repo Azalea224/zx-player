@@ -33,7 +33,7 @@ T.Switch {
                 enabled: !control.down
 
                 NumberAnimation {
-                    duration: 110
+                    duration: Theme.durationShort
                     easing.type: Easing.OutCubic
                 }
 

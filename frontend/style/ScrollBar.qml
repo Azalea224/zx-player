@@ -20,7 +20,7 @@ T.ScrollBar {
 
         Behavior on opacity {
             NumberAnimation {
-                duration: 180
+                duration: Theme.durationMedium
             }
 
         }

@@ -280,21 +280,25 @@ none blocks an Arch release.
 
 ## Job 5: themes (0.6.0)
 
-- [ ] **5.1** (0.6.0) `Theme.qml` fed by a theme store; no literal
+- [x] **5.1** (0.6.0) `Theme.qml` fed by a theme store; no literal
   durations or type sizes left in the style.
-- [ ] **5.2** (0.6.0) Themes as JSON files of our own roles, checked on
+- [x] **5.2** (0.6.0) Themes as JSON files of our own roles, checked on
   load.
-- [ ] **5.3** (0.6.0) Built in: Catppuccin's four, Rosé Pine's three,
+- [x] **5.3** (0.6.0) Built in: Catppuccin's four, Rosé Pine's three,
   Gruvbox, Everforest, Nord, Tokyo Night, Dracula, Kanagawa, each with a
   choice of accent; an Appearance section.
-- [ ] **5.4** (0.6.0) Custom themes from `~/.config/zx-player/themes`,
+- [x] **5.4** (0.6.0) Custom themes from `~/.config/zx-player/themes`,
   reloaded live.
 - [ ] **5.5** (0.6.0) A System theme: Qt's palette on Arch's packages
   (qtengine, qt6ct), and the settings portal's colours where the
-  desktop's Qt plugins can't load (the AppImage).
+  desktop's Qt plugins can't load (the AppImage). *Qt's palette is
+  built and tested headless; open until it is seen following qtengine or
+  qt6ct on the desktop, and the portal's way comes with job 3.*
 - [ ] **5.6** (0.6.0) A Caelestia theme that follows
   `$XDG_STATE_HOME/caelestia/scheme.json`, and an importer for its
   scheme files. Nothing of Caelestia's or Astra Airlock's is copied in.
+  *The theme is built and tested against a file of that shape; open
+  until it is seen following Caelestia on the desktop. No importer yet.*
 - [ ] **5.7** (0.6.0) Tag 0.6.0.
 
 ## Job 6: everyday comforts (0.7.0)

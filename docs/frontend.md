@@ -964,7 +964,8 @@ The desktop's style was hard to look at for long sessions, so the window
 has its own, after Material You, Catppuccin and Luciole
 (github.com/noctalia-dev/luciole), as asked.
 
-* **Colors** are Catppuccin Mocha's, in `style/Theme.qml`, used the way
+* **Colors** are Catppuccin Mocha's by default (themes: see below and
+  `docs/themes.md`), read through `style/Theme.qml`, used the way
   Material You stacks surfaces: the window (crust), a rounded page on it
   (mantle), cards on the page (base) with a 1 px outline, controls on the
   cards (surface0, lighter while hovered and pressed). Text is Mocha's
@@ -988,7 +989,7 @@ has its own, after Material You, Catppuccin and Luciole
 * **Checked:** the view tests pass in this style and in `org.kde.desktop`;
   the window was rendered offscreen against the real daemon, Home,
   Settings, an app's tab, the controls editor and its presets.
-  **Not checked:** on the visible desktop; a light variant doesn't exist.
+  **Not checked:** on the visible desktop.
 * `qmlformat` (Qt 6.12) prints nothing for a file with
   `pragma ComponentBehavior: Bound`, so the style's files do without it
   (`ComboBox.qml`'s delegate reads the box through its list).
@@ -1186,6 +1187,32 @@ the maintainer's.
   tiers"). The daemon's "it needs adb" names no package any more, since
   the package's name differs by system. Checked: `tst_installhints`,
   by os-release contents; only Arch's line was seen to be true.
+* **Themes** (job 5; `ThemeStore` in the style module,
+  `AppearanceSettings.qml`, `docs/themes.md` for the file format).
+  `Theme.qml` no longer holds colors: it reads them, the corner sizes
+  and the font from `ThemeStore`, a C++ singleton of `ZxPlayer.Style`,
+  so every view repaints when the theme changes. The durations and type
+  sizes that were literals in the style and the views are `Theme`'s too
+  (`textSmall`, `textTitle`, `durationShort`, `durationMedium`,
+  `durationCycle`). A theme is a JSON file of our own roles, checked
+  strictly on load (unknown keys and anything but `#rrggbb` refuse the
+  file, with the reason shown in Appearance); nothing executable is ever
+  read from a theme. Fifteen are built in (`style/themes`, in the binary
+  at `:/themes`), each with a choice of accent; files in
+  `~/.config/zx-player/themes` are listed and reloaded as they change;
+  "System" follows Qt's palette (`ApplicationPaletteChange`);
+  "Caelestia" follows `$XDG_STATE_HOME/caelestia/scheme.json` while it
+  exists. The text on an accent is chosen per accent to keep a contrast
+  of 3 or more, since light themes' accents differ a lot. The settings
+  are `theme` and `accent`. Checked: `tst_themestore` (every built-in
+  file loads and its text contrasts, the format's refusals, a custom
+  directory changing under the store, a palette, a Caelestia file),
+  `tst_appearancesettings.qml`, and the section rendered offscreen in
+  dark and light themes. **Not checked:** on the visible desktop; System
+  against qtengine or qt6ct changing live; Caelestia against the file
+  Caelestia really writes (the shape was taken from its documentation,
+  nothing of its code); the settings portal's colors for a build
+  without the desktop's Qt plugins are not built.
 * **GameMode while an app is open** (2.8, its first half; `GameMode`,
   `PerformanceSettings.qml`). With the setting `gameMode`, off unless
   asked for since it changes the machine's CPU governor, the window
