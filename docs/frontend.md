@@ -1095,6 +1095,10 @@ them stand on.
   (`AndroidCompositor.toplevels`). Off, as shipped: the size is fixed
   when Android's first window comes, and the picture is scaled after a
   resize.
+* **Banners over an app.** The banners used to sit between the top bar
+  and the pages, so one that came up while an app showed took its
+  height from Android's screen. They now lie over an app's tab, opaque
+  (`Banner.floating`), and push only Home and Settings down.
 * **Checked** with unit tests (`tst_settings`, `tst_windowinstance`: two
   connections on the private bus as the two processes), and headless
   with the built binary on a private bus: a second, a third with junk

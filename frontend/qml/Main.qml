@@ -205,50 +205,66 @@ ApplicationWindow {
     visible: true
     title: qsTr("zx-player")
 
-    ColumnLayout {
+    Item {
         anchors.fill: parent
-        spacing: 0
 
-        // The daemon's reason for its last failed transition.
-        Banner {
-            Layout.fillWidth: true
-            text: DaemonClient.available ? DaemonClient.lastError : ""
-        }
+        // The banners push Home and Settings down, and lie over an app's
+        // tab: Android's screen keeps its size while one shows.
+        ColumnLayout {
+            id: banners
 
-        // A call asked for here failing: Start, Stop, opening an app.
-        Banner {
-            id: failure
+            z: 1
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            spacing: 0
 
-            objectName: "failure"
-            tone: Theme.danger
-            Layout.fillWidth: true
-            timeout: 10000
-        }
+            // The daemon's reason for its last failed transition.
+            Banner {
+                Layout.fillWidth: true
+                floating: window.appTabCurrent
+                text: DaemonClient.available ? DaemonClient.lastError : ""
+            }
 
-        // Where a screenshot went (F7).
-        Banner {
-            id: notice
+            // A call asked for here failing: Start, Stop, opening an app.
+            Banner {
+                id: failure
 
-            objectName: "notice"
-            Layout.fillWidth: true
-            timeout: 6000
-        }
+                objectName: "failure"
+                tone: Theme.danger
+                Layout.fillWidth: true
+                floating: window.appTabCurrent
+                timeout: 10000
+            }
 
-        // Android started outside this window draws on the desktop (F7).
-        Banner {
-            objectName: "elsewhere"
-            tone: Theme.warning
-            Layout.fillWidth: true
-            text: window.androidElsewhere && !window.restarting ? qsTr("Android is running outside this window, so its apps open on the desktop.") : ""
-            action: qsTr("Restart it here")
-            onActionRequested: window.restartHere()
+            // Where a screenshot went (F7).
+            Banner {
+                id: notice
+
+                objectName: "notice"
+                Layout.fillWidth: true
+                floating: window.appTabCurrent
+                timeout: 6000
+            }
+
+            // Android started outside this window draws on the desktop (F7).
+            Banner {
+                objectName: "elsewhere"
+                tone: Theme.warning
+                Layout.fillWidth: true
+                floating: window.appTabCurrent
+                text: window.androidElsewhere && !window.restarting ? qsTr("Android is running outside this window, so its apps open on the desktop.") : ""
+                action: qsTr("Restart it here")
+                onActionRequested: window.restartHere()
+            }
+
         }
 
         StackLayout {
             id: pages
 
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            anchors.fill: parent
+            anchors.topMargin: window.appTabCurrent ? 0 : banners.height
             currentIndex: tabs.currentIndex
             // Fullscreen is for an app's tab: as the app goes, Home comes
             // back in the window, with the top bar, and so does Settings.

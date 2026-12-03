@@ -16,6 +16,9 @@ Pane {
     property string action
     // What it is about: the theme's info, warning or danger color.
     property color tone: Theme.info
+    // It lies over something else (Android's screen) rather than between
+    // things: opaque then, so the text reads whatever is beneath.
+    property bool floating: false
 
     signal actionRequested()
 
@@ -84,7 +87,7 @@ Pane {
 
     background: Rectangle {
         radius: Theme.radiusCard
-        color: Theme.tint(banner.tone, 0.12)
+        color: banner.floating ? Qt.tint(Theme.card, Theme.tint(banner.tone, 0.12)) : Theme.tint(banner.tone, 0.12)
         border.width: 1
         border.color: Theme.tint(banner.tone, 0.35)
     }

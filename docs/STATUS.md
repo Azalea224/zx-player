@@ -232,9 +232,12 @@ verification log), and for the frontend `docs/frontend.md`.
    offscreen on hardware and, on 2026-12-02, on the desktop, driven with
    ydotool while the maintainer was away (integration doc §7, "The
    installed window on the desktop"). Two small things seen on the
-   desktop are still open: a banner shrinks Android's screen while it
-   shows, and leaving fullscreen from the rail leaves the window
-   maximized in Hyprland. How F7 came about: proposed after the first
+   desktop: a banner shrank Android's screen while it showed, **fixed
+   on 2026-12-03** (the banners lie over an app's tab, opaque, and
+   still push Home and Settings down; seen headless on Home only, not
+   over a running app), and leaving fullscreen from the rail leaves the
+   window maximized in Hyprland, **still open**: it wants a look on the
+   visible desktop before a fix. How F7 came about: proposed after the first
    review, its questions answered,
    Qt Wayland Compositor chosen after `docs/compositor.md`, and the spike
    F7a (compositor.md, F7a results; integration doc §6.16, §7).
