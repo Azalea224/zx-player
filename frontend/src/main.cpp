@@ -1,8 +1,11 @@
 #include "androiddisplay.h"
 #include "desktopstyle.h"
+#include "windowinstance.h"
 
 #include <QApplication>
+#include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QDBusConnection>
 #include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
@@ -27,6 +30,31 @@ int main(int argc, char *argv[])
     // one is for the others, and for runs from the build directory.
     QGuiApplication::setWindowIcon(
             QIcon(QStringLiteral(":/icons/io.github.Azalea224.ZxPlayer.svg")));
+    QCoreApplication::setApplicationVersion(QStringLiteral(ZX_PLAYER_VERSION));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Android apps in a window, on Waydroid."));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    const QCommandLineOption launchOption(
+            QStringLiteral("launch"),
+            QStringLiteral("Open the Android app <package>, in the window that is already "
+                           "open if there is one."),
+            QStringLiteral("package"));
+    parser.addOption(launchOption);
+    parser.process(app);
+    const QString launch = parser.value(launchOption);
+    if (parser.isSet(launchOption) && !WindowInstance::isPackageName(launch))
+        qWarning("zx-player: %s isn't a package name", qPrintable(launch));
+
+    // One window at a time (windowinstance.h): a second zx-player hands
+    // its request to the first and leaves.
+    WindowInstance instance;
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!instance.claim(bus) && WindowInstance::handOver(bus, launch))
+        return 0;
+    instance.request(launch);
+
     QFont font = QGuiApplication::font();
     font.setFamilies(desktopstyle::fontFamilies(font.family()));
     QGuiApplication::setFont(font);

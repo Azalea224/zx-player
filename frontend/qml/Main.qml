@@ -153,6 +153,16 @@ ApplicationWindow {
         DaemonClient.stop();
     }
 
+    // An app asked for from outside: this window's own command line, or
+    // another zx-player's (WindowInstance). As a click on its tile.
+    function openApp(packageName: string) {
+        const row = androidWindows.rowOf(packageName);
+        if (row >= 0)
+            tabs.currentIndex = row + 1;
+
+        apps.launch(packageName);
+    }
+
     // The theme's colors, for everything that reads the palette.
     palette.window: Theme.window
     palette.windowText: Theme.text
@@ -181,7 +191,13 @@ ApplicationWindow {
         else
             stopAndQuit();
     }
-    Component.onCompleted: DaemonClient.ownDisplay = AndroidDisplay.socketName
+    Component.onCompleted: {
+        DaemonClient.ownDisplay = AndroidDisplay.socketName;
+        const asked = WindowInstance.takePending();
+        if (asked !== "")
+            openApp(asked);
+
+    }
     width: 960
     height: 640
     minimumWidth: 480
@@ -353,11 +369,7 @@ ApplicationWindow {
                         }
                         onLaunchRequested: (packageName) => {
                             // An app with a window already: its tab, as Android brings it back.
-                            const row = androidWindows.rowOf(packageName);
-                            if (row >= 0)
-                                tabs.currentIndex = row + 1;
-
-                            apps.launch(packageName);
+                            window.openApp(packageName);
                         }
                     }
 
@@ -498,6 +510,21 @@ ApplicationWindow {
         }
 
         target: AndroidDisplay
+    }
+
+    Connections {
+        function onLaunchRequested(packageName: string) {
+            window.openApp(packageName);
+        }
+
+        function onActivateRequested() {
+            // As far as the desktop lets a window come forward by itself.
+            window.show();
+            window.raise();
+            window.requestActivate();
+        }
+
+        target: WindowInstance
     }
 
     AppListModel {

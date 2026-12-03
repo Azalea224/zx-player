@@ -46,6 +46,7 @@ qt_add_qml_module(zxplayer_core
         src/updatemodel.h src/updatemodel.cpp
         src/translationmodel.h src/translationmodel.cpp
         src/viewporter.h src/viewporter.cpp
+        src/windowinstance.h src/windowinstance.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
 target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
@@ -117,10 +118,11 @@ qt_add_qml_module(zx-player
         qml/TranslationSettings.qml
         qml/SettingsPage.qml
 )
-target_link_libraries(zx-player PRIVATE Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
+target_link_libraries(zx-player PRIVATE Qt6::DBus Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets
                                         Qt6::WaylandCompositor zxplayer_coreplugin
                                         zxplayer_styleplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(zx-player PRIVATE ZX_PLAYER_VERSION="${PROJECT_VERSION}")
 # The icon, also inside the binary as the window's icon (src/main.cpp).
 qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)
 

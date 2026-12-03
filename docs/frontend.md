@@ -220,7 +220,8 @@ the header then says "booting" until `Ready`.
   running, and the next start shows them as they are.
 * Opening the window doesn't start Android. A setting for it may come
   later.
-* One instance only (a second launch raises the first): later.
+* One instance only (a second launch raises the first): built on
+  2026-12-03, see "Foundations after 0.2.0".
 
 ## Layout
 
@@ -1046,6 +1047,48 @@ Asked for on 2026-12-03, with the Arch packages (docs/packaging.md).
   window against the real daemon, and the mismatch path can't run
   without another Qt.
 
+
+### Foundations after 0.2.0 (2026-12-03)
+
+The first pieces of the roadmap in STATUS.md, which the features after
+them stand on.
+
+* **The window's own settings** (`src/settings.*`, the QML singleton
+  `Settings`): one JSON object in `~/.config/zx-player/settings.json`,
+  beside the control profiles. A view binds to `Settings.values.<key> ??
+  <default>` and changes one with `Settings.set(key, value)`, which
+  saves at once through a rename; `set(key, undefined)` takes the key
+  out, so the default applies again. A file that can't be read counts as
+  empty, and one that can't be written is reported in `Settings.error`
+  while the value holds for the run. Nothing reads it yet: the themes,
+  the display settings and the shortcuts will.
+* **One window** (`src/windowinstance.*`, the QML singleton
+  `WindowInstance`). Two windows would be two displays for one Android,
+  each stopping the other's session, so the first zx-player takes the
+  name `io.github.Azalea224.ZxPlayer.Window` on the session bus (not
+  queued, not replaceable), and a later one calls `Launch(s package)` or
+  `Activate()` on it (interface `…Window1`, object
+  `/io/github/Azalea224/ZxPlayer/Window`) and exits 0. Without a session
+  bus, or when the first doesn't answer within 5 s, the second opens as
+  before.
+* **`zx-player --launch <package>`** opens an app as a click on its tile
+  does (Android started first if it is off, the app's tab shown if it
+  has one), in the window that is open or in a new one. Anything that
+  isn't a package name is refused with a warning and only shows the
+  window. `--help` and `--version` come with it. It is what an app's
+  desktop shortcut will run.
+* **Coming forward:** the first window calls `show()`, `raise()` and
+  `requestActivate()`. On Wayland a window can't take the focus by
+  itself, so the desktop may only mark it as wanting attention; passing
+  the second process's activation token along is left for the desktop
+  shortcuts.
+* **Checked** with unit tests (`tst_settings`, `tst_windowinstance`: two
+  connections on the private bus as the two processes), and headless
+  with the built binary on a private bus: a second, a third with junk
+  for a package and a fourth zx-player each exited 0 while the first
+  kept running, and `busctl` reached `Activate`. **Not checked:** the
+  app actually opening from `--launch` against Android, and what the
+  desktop does on `requestActivate()`.
 
 ### Checks
 

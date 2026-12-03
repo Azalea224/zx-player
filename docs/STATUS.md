@@ -479,6 +479,13 @@ from testers, through the fps counter and the compatibility list.
    at run time, location and notifications.
 4. One instance of the window, and `zx-player --launch <pkg>`.
 
+Built on 2026-12-03, none of it on hardware yet (frontend.md,
+"Foundations after 0.2.0"; integration doc §6.20, §6.21): all four.
+`zxctl tuning` and `zxctl adb` read fine against this machine; `zxctl
+tuning set` (the password), `zxctl adb test` (Android running, with the
+new daemon) and `zx-player --launch` against Android are the
+maintainer's to try or to ask for. Not installed.
+
 **0.2.1, proving what shipped.** The maintainer installs libndk and
 runs an ARM game (Honkai Star Rail first), and looks at the new look on
 the desktop. The resize branch comes back behind a setting (item 7).
