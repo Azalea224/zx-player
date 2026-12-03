@@ -463,13 +463,16 @@ card of an RX 580's or GTX 1060's power plays the hardest ARM mobile
 games at 30 fps, with BlueStacks' features and none of its adverts, on
 most Linux systems released in 2025 or later.
 
-* **Job −1, other Linux systems,** asked for last and put first: one
-  AppImage with its own Qt 6.12 (the GPU buffers and the private API
-  both need the exact Qt), the Arch packages as they are, a test matrix,
-  and the few things the plan assumed of Arch redone. Its first item is
-  the maintainer's decision on the targets and the way to ship; until
-  then "Arch only" (Decisions, 2026-12-03) stands. Nothing of it is
-  built.
+* **Job −1, other Linux systems,** asked for last and put first. The
+  targets are the maintainer's (2026-12-03): by Steam's survey, by base
+  distribution, and only where Waydroid is supported, which gives the
+  Arch, Debian/Ubuntu and Fedora bases, about 59 % of Steam's Linux
+  users; SteamOS (21.66 %) is out while its stable kernel has no binder,
+  and openSUSE, NixOS and Gentoo are out. Proposed and not yet
+  confirmed: one AppImage with its own Qt 6.12 (the GPU buffers and the
+  private API both need the exact Qt; the other bases carry 6.4 to
+  6.11), the Arch packages as they are, a test matrix, and the few
+  things the plan assumed of Arch redone. Nothing of it is built.
 * **Job 0, the foundations, built on 2026-12-03** and on no hardware yet
   (frontend.md, "Foundations after 0.2.0"; integration doc §6.20,
   §6.21): the window's settings store, Android's properties in one root

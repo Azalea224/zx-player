@@ -10,8 +10,8 @@ STATUS or the integration doc's §7.
 **The goal.** Someone with a graphics card of an RX 580's or GTX 1060's
 power (a measure of power, not a driver target) plays the hardest ARM
 mobile games at 30 fps, with BlueStacks' features and none of its adverts,
-accounts or offers, on any mainstream Linux system released in 2025 or
-later.
+accounts or offers, on the Linux systems Steam's players use: the base
+distributions in "Targets" below, in releases from 2025 on.
 
 **Versions.** Semantic versioning, before 1.0: a release that adds a
 feature, a D-Bus method or a platform is a minor one (0.x.0); one with
@@ -29,24 +29,71 @@ for these games on such cards, and the maintainer's machine has an RTX
 3090 Ti, so numbers for weaker cards come from testers, through the fps
 counter and the compatibility list.
 
-## Job −1: run on most modern Linux systems (0.3.0)
+## Targets
+
+Chosen the maintainer's way (2026-12-03): by Steam's Hardware & Software
+Survey, by base distribution rather than by name, and only where Waydroid
+is supported, since anything else would mean a rewrite. The survey of
+November 2026 (Linux is 4.18 % of Steam; shares below are of its Linux
+users):
+
+| Base | Counted rows | Share | Waydroid | Target |
+|---|---|---|---|---|
+| Arch | CachyOS 16.00, Arch 7.47, EndeavourOS 1.43, Omarchy 1.29 | 26.19 % | in `extra` | **yes** |
+| Debian and Ubuntu | Mint 22.3 8.18, Ubuntu 26.04 4.15, Ubuntu Core 24 (the Steam snap) 2.06, Debian 13 2.04, Ubuntu 24.04 1.32, Pop!_OS 24.04 1.27 | 19.02 % | Debian 13 backports and 14, Ubuntu 26.10 on; before those the waydro.id repository | **yes** |
+| Fedora | Bazzite 7.66, Fedora 44 KDE 2.67, Nobara 44 1.72, Fedora 44 Workstation 1.33 | 13.38 % | Fedora's own package; in Bazzite's image | **yes** |
+| SteamOS (Arch) | SteamOS 21.66 | 21.66 % | no: the stable kernel (3.8) has no binder and the root is read-only; a community installer per kernel is what people use | **no**, until a stable SteamOS has binder (3.9's beta brings it back) |
+| openSUSE | none listed (each row under about 1.3 %) | | no package of its own, a binder module through DKMS | no |
+| NixOS, Gentoo | none listed | | a module, an overlay | no: an AppImage doesn't run on NixOS as it is, and too few to pay for more |
+| Unknown | Flatpak's and Steam's runtimes 4.60, "Other" 15.16 | 19.76 % | | whatever of it is one of the three |
+
+So **three bases, about 59 % of Steam's Linux users**, and 80 % the day
+SteamOS's stable kernel has binder: nothing is built for SteamOS, but the
+Arch-base build should run there then.
+
+What the bases carry, for the build (the survey's rows; from each
+project's package pages, 2026-12-03):
+
+| Release | Qt 6 | glibc |
+|---|---|---|
+| Ubuntu 24.04, Mint 22.x, Pop!_OS 24.04 | 6.4.2 | 2.39 |
+| Debian 13 | 6.8.2 | 2.41 |
+| Ubuntu 26.04 | 6.10.2 | 2.43 |
+| Fedora 43, 44 | 6.10.3, 6.11.2 | 2.42, 2.43 |
+| Arch | 6.12.1 | 2.44 |
+
+**One exception to "nothing before 2025", proposed:** Mint 22.3 is the
+largest row of the Debian base and came out in 2026, but stands on
+Ubuntu 24.04. With a build that carries its own Qt, having it costs only
+building against glibc 2.39 instead of 2.41, so the build does that.
+
+**Known risks on the targets.** Arch's stock kernel has only the Rust
+binder driver since 6.18, with Waydroid regressions reported (audio; a
+lockup said to be fixed in 6.19): this machine runs it, so job 1 shows
+it. Mint's default desktop (Cinnamon) is an X11 session, where Waydroid
+alone doesn't run; zx-player's window is itself the Wayland compositor
+Android draws on, so it may run there: −1.8 tries it. Bazzite's Nvidia
+images use waydroid-nvidia, as this machine does.
+
+## Job −1: run on the target bases (0.3.0)
 
 Before more is built on an Arch-only base. The breakdown of what it takes
 is in "Technical requirements" at the end; these are its jobs.
 
-- [ ] **−1.1** (0.3.0) The maintainer's decision, recorded in STATUS and
-  CLAUDE.md: the target list and the way to ship. Proposed: Debian 13,
-  Ubuntu 25.04, 25.10 and 26.04, Fedora 42 and 43, openSUSE Leap 16 and
-  Tumbleweed, Arch; one AppImage with its own Qt for all of them, and the
-  Arch packages as they are. It replaces "Arch only" of 2026-12-03.
+- [x] **−1.1** (0.3.0) The targets: Arch, Debian and Ubuntu, and Fedora
+  bases, above (the maintainer, 2026-12-03). It replaces "Arch only" of
+  the same day.
+- [ ] **−1.1b** (0.3.0) The maintainer's word on the way to ship.
+  Proposed: one AppImage with its own Qt for all three bases, and the
+  Arch packages as they are.
 - [ ] **−1.2** (0.3.0) Prove the AppImage can be built with Qt's private
   API: Qt 6.12 from Qt's own builds, with Qt Wayland Compositor's private
   headers, `viewporter.cpp` compiled against it. If it can't, the
   viewporter becomes a build option and the AppImage ships Qt's own (and
   the second-app fault with waydroid-nvidia comes back there: say so).
 - [ ] **−1.3** (0.3.0) Bring back `packaging/appimage` and its workflow
-  job (removed in `c867fcf`), built on the oldest target's glibc (Debian
-  13), with: the Qt above (so GPU buffers work everywhere), an AppImage
+  job (removed in `c867fcf`), built on the oldest target's glibc (2.39,
+  Ubuntu 24.04), with: the Qt above (so GPU buffers work everywhere), an AppImage
   runtime that needs no libfuse2, the daemon inside and started by
   `AppRun` only where none runs, Rubik and PromptFont as files, an icon
   theme and QtSvg, and later SDL3.
@@ -56,23 +103,27 @@ is in "Technical requirements" at the end; these are its jobs.
   `nft` live in `/usr/sbin`, adb is `adb` or `android-tools`), and say
   which package to install, by the system's `/etc/os-release`, when one
   is missing.
-- [ ] **−1.5** (0.3.0) Waydroid on each target: what version each system
-  offers and from where, the oldest one our D-Bus use works with
-  (integration doc §2), and a first-run notice that says how to install
-  and initialize it on this system when it is missing. No installing it
-  for the user.
+- [ ] **−1.5** (0.3.0) Waydroid on each base: the oldest version our
+  D-Bus use works with (integration doc §2; the bases carry 1.6.2 or
+  1.6.3), and a first-run notice that says how to install and initialize
+  it here when it is missing, by `/etc/os-release`'s `ID` and `ID_LIKE`:
+  `pacman`, the waydro.id repository or the system's archive, `dnf`,
+  `rpm-ostree`, or Bazzite's `ujust configure-waydroid`. No installing
+  it for the user.
 - [ ] **−1.6** (0.3.0) `install.sh` beside `install.fish` (the same
   steps in POSIX sh), and a source build on each target that has Qt 6.8
   or newer with its private headers, with the viewporter off where the
   headers are missing.
 - [ ] **−1.7** (0.3.0) A test matrix in the release workflow: one
-  container per target that runs the daemon's tests, starts the AppImage
+  container per base and release in "Targets" (Ubuntu 24.04 and 26.04,
+  Debian 13, Fedora 43 and 44, Arch) that runs the daemon's tests, starts the AppImage
   offscreen against `zx-fake-daemon`, and fails the release when one
   doesn't come up.
-- [ ] **−1.8** (0.3.0) One real run per family on hardware or a VM with
-  a GPU (Debian or Ubuntu, Fedora, openSUSE): Android starts in the
-  window, an app opens, a password step works with that system's polkit
-  agent. Testers' hands; recorded in §7.
+- [ ] **−1.8** (0.3.0) One real run per base on hardware or a VM with a
+  GPU: CachyOS, Mint (its X11 session too) or Ubuntu, and Bazzite or
+  Fedora. Android starts in the window, an app opens, a password step
+  works with that system's polkit agent. Testers' hands; recorded in
+  §7.
 - [ ] **−1.9** (0.3.0) Redo what the plan assumed of Arch (list under
   "What has to be redone"): the System theme without the desktop's Qt
   plugins, the DualSense udev rule outside a package, desktop shortcuts
@@ -199,7 +250,7 @@ is in "Technical requirements" at the end; these are its jobs.
 
 - [ ] **6.1** (1.0.0) A tester's run on an RX 580 or GTX 1060 class
   card: an ARM game from the compatibility list at 30 fps on the counter.
-- [ ] **6.2** (1.0.0) Every target of −1.1 passing −1.7 and −1.8 on the
+- [ ] **6.2** (1.0.0) Every base in "Targets" passing −1.7 and −1.8 on the
   release candidate.
 - [ ] **6.3** (1.0.0) The D-Bus API reviewed and frozen (`Manager1`).
 - [ ] **6.4** (1.0.0) Tag 1.0.0.
@@ -207,16 +258,15 @@ is in "Technical requirements" at the end; these are its jobs.
 ## Technical requirements for other Linux systems
 
 What zx-player needs from a system, what the code assumes of Arch today,
-and what follows. Version numbers of other systems below are from memory
-and are −1.1's and −1.5's to confirm.
+and what follows, for the bases in "Targets".
 
 **1. Qt, and why an AppImage.** Three facts decide the way to ship:
 
 - The window needs Qt Wayland Compositor **6.12** for Android's GPU
-  buffers (frontend.md, "GPU buffers"). The 2025 systems carry 6.8 to
-  6.10 (Debian 13 and Ubuntu 25.04 about 6.8, Fedora 42 and openSUSE
-  Leap 16 about 6.9). With their Qt, Android would draw through shared
-  memory.
+  buffers (frontend.md, "GPU buffers"). Of the targets only Arch has it:
+  the others carry 6.4 to 6.11 ("Targets"). With their Qt, Android would
+  draw through shared memory, and Mint's 6.4 is below the 6.8 the code
+  needs at all.
 - `viewporter.cpp` reads Qt's **private** surface state, so a binary is
   right only with the exact Qt it was built with. On a system package
   that means a rebuild at every Qt update (what `rebuild.yml` does for
@@ -226,13 +276,15 @@ and are −1.1's and −1.5's to confirm.
 
 A build that carries its own Qt answers all three at once: it is always
 the Qt it was built with, and it is 6.12. So: **one AppImage for every
-target, and system packages only where the system's Qt is new enough
-(Arch).** Flatpak fits badly: the daemon runs `waydroid`, `pkexec` and a
+base, and system packages only where the system's Qt is new enough
+(Arch).** It also suits the image-based systems among the targets
+(Bazzite), where installing a package means layering it. Flatpak fits badly: the daemon runs `waydroid`, `pkexec` and a
 systemd user unit on the host. Debian and RPM packages would have neither
 GPU buffers nor a matching private API, so they stay dropped.
 
 **2. The C library.** An AppImage runs on systems with a glibc at least
-as new as its build system's: build on Debian 13. The daemon is plain
+as new as its build system's: build on Ubuntu 24.04 (2.39, for Mint
+22.x). The daemon is plain
 Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
 `curl`), so it can also be built for musl and run anywhere.
 `rust-version` is 1.80, older than every target's.
@@ -242,7 +294,7 @@ Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
 | Need | For | Notes |
 |---|---|---|
 | Waydroid, initialized, and a kernel with binder | everything | not ours to install: −1.5 |
-| systemd user session, session D-Bus | the daemon, the session unit | no systemd, no zx-player (Void, Alpine, Artix): out of scope |
+| systemd user session, session D-Bus | the daemon, the session unit | every target has it |
 | polkit with an agent (`pkexec`) | images, QUIC, ARM layer, tuning | every desktop has one; minimal window managers may not |
 | `curl`, `sha256sum`, `sh` | downloads, checks | everywhere |
 | `bsdtar` | ARM layer, later XAPK | package names differ |

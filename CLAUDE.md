@@ -28,9 +28,11 @@ abstraction so Redroid can be added later.
   `-git`, `-bin`), the release they're published in (`release.yml`) and its
   rebuild when Arch's Qt changes (`rebuild.yml`), see `docs/packaging.md`. Arch only until the
   project is more mature (decided 2026-12-03), so the frontend may use Qt's
-  private API. The goal since later that day: most Linux systems released
-  in 2025 or later, through the roadmap's job −1, whose first item is the
-  maintainer's decision on how. Until that is recorded, Arch only stands. A version tag that is pushed publishes a release.
+  private API. The goal since later that day: the Arch, Debian/Ubuntu
+  and Fedora bases (chosen by Steam's survey, and only where Waydroid is
+  supported), through the roadmap's job −1. How to ship there is still
+  the maintainer's to confirm (−1.1b); until then only Arch packages are
+  built. A version tag that is pushed publishes a release.
 - `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
   gitignored**. Read them before designing anything that touches Waydroid.
   Don't guess its interfaces.
