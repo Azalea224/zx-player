@@ -38,7 +38,7 @@ What the system needs:
 |---|---|
 | To run | Waydroid, initialized, on a kernel with binder; a Wayland desktop; systemd's user session; polkit (`pkexec`); curl |
 | To build | Rust 1.80 or newer with cargo; CMake 3.21 or newer and a C++ compiler; ninja if you have it |
-| Qt | 6.8 or newer: Base, Declarative and Wayland Compositor, **with their private headers**. Tested with 6.12 only, and how Android draws with the GPU was built on 6.12 |
+| Qt | 6.8 or newer: Base, Declarative and Wayland Compositor, **with their private headers**, and Qt SVG to run. Tested with 6.12 only, and how Android draws with the GPU was built on 6.12 |
 | Optional | `adb` (android-tools), nftables, the Rubik font |
 
 Qt decides where this works. Debian 13, Ubuntu 26.04 and Fedora 43 and
@@ -47,9 +47,9 @@ don't. The packages, as far as we know them:
 
 | System | Packages |
 |---|---|
-| Arch | `cargo cmake ninja qt6-base qt6-declarative qt6-wayland` |
-| Debian, Ubuntu (not tried) | `cargo cmake ninja-build g++ qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-wayland-dev qt6-wayland-private-dev` |
-| Fedora (not tried) | `cargo cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel` |
+| Arch | `cargo cmake ninja qt6-base qt6-declarative qt6-wayland qt6-svg` |
+| Debian, Ubuntu (not tried) | `cargo cmake ninja-build g++ qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-wayland-dev qt6-wayland-private-dev qt6-svg-plugins` |
+| Fedora (not tried) | `cargo cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel qt6-qtsvg` |
 
 Then, from the source tree (a release's tarball or a clone):
 

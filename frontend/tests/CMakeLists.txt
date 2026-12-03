@@ -28,6 +28,16 @@ zx_add_test(tst_windowinstance tst_windowinstance.cpp)
 zx_add_test(tst_desktopstyle tst_desktopstyle.cpp ${PROJECT_SOURCE_DIR}/src/desktopstyle.h
                              ${PROJECT_SOURCE_DIR}/src/desktopstyle.cpp)
 
+# The window's own icon theme, as the binary carries it.
+zx_add_test(tst_icontheme tst_icontheme.cpp ${PROJECT_SOURCE_DIR}/src/desktopstyle.h
+                          ${PROJECT_SOURCE_DIR}/src/desktopstyle.cpp)
+list(TRANSFORM ZX_ICON_THEME_FILES PREPEND ${PROJECT_SOURCE_DIR}/ OUTPUT_VARIABLE zx_icon_theme_files)
+qt_add_resources(tst_icontheme icontheme PREFIX /icons BASE ${PROJECT_SOURCE_DIR}/data/icons
+                 FILES ${zx_icon_theme_files})
+target_include_directories(tst_icontheme PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(tst_icontheme PRIVATE ZX_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_tests_properties(tst_icontheme PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # A stand-in daemon for looking at the frontend without Waydroid, on a private
 # bus (docs/frontend.md). Not installed.
 qt_add_executable(zx-fake-daemon fakedaemon.cpp mockdaemon.h mockdaemon.cpp)

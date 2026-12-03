@@ -39,4 +39,9 @@ QString iconTheme(const QString &icon, const QStringList &candidates,
     return { };
 }
 
+QString ownIconTheme()
+{
+    return u"zx-player"_s;
+}
+
 } // namespace desktopstyle

@@ -30,4 +30,10 @@ QStringList iconThemeCandidates();
 QString iconTheme(const QString &icon, const QStringList &candidates,
                   const QStringList &searchPaths);
 
+/// The window's own icon theme, inside the binary (`:/icons/zx-player`,
+/// frontend/data/icons): Qt's fallback theme, so an icon comes from it
+/// only where the desktop's theme and `iconTheme`'s have none, as on a
+/// system with no icon theme installed.
+QString ownIconTheme();
+
 } // namespace desktopstyle

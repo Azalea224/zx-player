@@ -68,6 +68,9 @@ int main(int argc, char *argv[])
         if (!theme.isEmpty())
             QIcon::setThemeName(theme);
     }
+    // And where none is installed, the window's own (after the search
+    // above, which a fallback would otherwise satisfy).
+    QIcon::setFallbackThemeName(desktopstyle::ownIconTheme());
 
     // Android's GPU buffers (dmabufs) reach the window only through Qt's
     // linux-dmabuf integration, chosen before the compositor starts

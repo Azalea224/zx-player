@@ -85,7 +85,9 @@ AppImages, once there are any again.
 Android's GPU buffers (docs/frontend.md, GPU buffers) need Qt 6.12 or
 newer, which Arch has.
 
-What it needs at run time, besides Qt: Waydroid, curl (Settings, update
+What it needs at run time, besides Qt (with Qt SVG, `qt6-svg`, for every
+icon; no icon theme, since the window carries its own for where none is
+installed): Waydroid, curl (Settings, update
 checks), polkit's pkexec (the password dialogs) and systemd's user
 session; nftables for "Download apps over TCP" (integration doc §6.18).
 Waydroid comes from the AUR (or waydroid-nvidia-bin, which provides it).

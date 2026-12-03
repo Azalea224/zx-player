@@ -125,6 +125,27 @@ target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(zx-player PRIVATE ZX_PLAYER_VERSION="${PROJECT_VERSION}")
 # The icon, also inside the binary as the window's icon (src/main.cpp).
 qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)
+# The window's own icon theme, for where the desktop's has none of its
+# icons (desktopstyle.h, `ownIconTheme`). At :/icons, where Qt looks for
+# themes by itself.
+set(ZX_ICON_THEME_FILES
+    data/icons/zx-player/index.theme
+    data/icons/zx-player/symbolic/audio-volume-high-symbolic.svg
+    data/icons/zx-player/symbolic/audio-volume-low-symbolic.svg
+    data/icons/zx-player/symbolic/camera-photo-symbolic.svg
+    data/icons/zx-player/symbolic/edit-delete-symbolic.svg
+    data/icons/zx-player/symbolic/go-home-symbolic.svg
+    data/icons/zx-player/symbolic/go-previous-symbolic.svg
+    data/icons/zx-player/symbolic/input-gaming-symbolic.svg
+    data/icons/zx-player/symbolic/list-add-symbolic.svg
+    data/icons/zx-player/symbolic/preferences-system-symbolic.svg
+    data/icons/zx-player/symbolic/system-shutdown-symbolic.svg
+    data/icons/zx-player/symbolic/view-fullscreen-symbolic.svg
+    data/icons/zx-player/symbolic/view-grid-symbolic.svg
+    data/icons/zx-player/symbolic/view-restore-symbolic.svg
+    data/icons/zx-player/symbolic/window-close-symbolic.svg
+)
+qt_add_resources(zx-player icontheme PREFIX /icons BASE data/icons FILES ${ZX_ICON_THEME_FILES})
 
 # Where any packaging installs it (`cmake --install`). The desktop file is
 # named after the Wayland app id (src/main.cpp). Its Exec has the binary's

@@ -20,8 +20,8 @@ arch=('x86_64')
 url='https://github.com/Azalea224/zx-player'
 license=('GPL-3.0-or-later')
 # Waydroid comes from the AUR (or waydroid-nvidia-bin, which provides it).
-depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'curl' 'polkit'
-         'systemd' 'gcc-libs' 'glibc')
+depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'curl'
+         'polkit' 'systemd' 'gcc-libs' 'glibc')
 optdepends=('nftables: download apps over TCP, from Settings'
             'android-tools: adb, for what Waydroid has no interface for'
             'ttf-rubik-vf: the font the window is designed in'
