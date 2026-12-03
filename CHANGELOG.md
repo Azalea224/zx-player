@@ -26,13 +26,37 @@ Each version's section is its GitHub release's notes
   another Qt.
 * **Packages:** Arch only for now, as `zx-player`, `zx-player-git` and
   `zx-player-bin`; the release is rebuilt when Arch's Qt changes.
-* **Fixed:**
-  * opening a second app ended Android's display with waydroid-nvidia;
-  * the window crashed as it closed;
-  * an app clicked while Android was off, or right after its boot,
-    sometimes got no window;
-  * a click on an app in the moment after Stop waited for nothing;
-  * the Google app's overlay window got a tab of its own.
+
+### Bugs fixed
+
+In 0.1.0:
+
+* **A second app ended Android's display** with waydroid-nvidia: for a
+  moment its compositor asks for a viewport larger than its buffer, and
+  Qt ended the connection for it. The window now has a viewporter of its
+  own that lets that pass.
+* **An app sometimes got no window** when it was clicked while Android
+  was off, or right after Android's boot: a launch in the first moments
+  after the boot was lost (3 of 7 boots in testing). Android now gets
+  2.5 s after its boot before the app is started.
+* **A click on an app right after Stop waited for nothing:** in the
+  moment the state said stopped but Stop hadn't answered yet, Android
+  wasn't started and the app stayed "starting" for three minutes.
+* **The Google app's overlay window got a tab of its own**, named
+  `GoogleDiscoverWindow#…`, on images with Google apps. Android's
+  windows that are no app's get no tab now.
+* **With and Without Google apps were two buttons that touched** in
+  Settings, with nothing showing which one was picked. They are one
+  sliding picker now.
+
+Found and fixed between the releases, so never in one:
+
+* The window crashed every time it closed, after the second app's fix:
+  it deleted a viewporter that Qt deletes itself.
+* The list of translation layers cut its text off.
+* Clash of Clans' control preset was a quick try of the mapper, not a
+  layout made for the game; it starts from the pan template like the
+  others.
 
 ## 0.1.0 (2026-12-02)
 
