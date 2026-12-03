@@ -2,7 +2,8 @@
 
 The work ahead, in the order it is meant to be done, each item with the
 release it is for. Approved by the maintainer on 2026-12-03; the goal for
-other Linux systems (job −1) was added the same day. `docs/STATUS.md`
+other Linux systems (the tiers, job −1's rules and job 3) was added the
+same day. `docs/STATUS.md`
 says what is true now; this says what comes next. Tick an item when it is
 built **and** checked the way its line says, and record the check in
 STATUS or the integration doc's §7.
@@ -10,8 +11,10 @@ STATUS or the integration doc's §7.
 **The goal.** Someone with a graphics card of an RX 580's or GTX 1060's
 power (a measure of power, not a driver target) plays the hardest ARM
 mobile games at 30 fps, with BlueStacks' features and none of its adverts,
-accounts or offers, on the Linux systems Steam's players use: the base
-distributions in "Targets" below, in releases from 2025 on.
+accounts or offers. **Arch first:** it is the one base the maintainer
+can test, so it is the one that is supported. Other bases get one build
+that should run there and is said to be untested ("Targets" and
+"Support tiers" below).
 
 **Versions.** Semantic versioning, before 1.0: a release that adds a
 feature, a D-Bus method or a platform is a minor one (0.x.0); one with
@@ -37,19 +40,48 @@ is supported, since anything else would mean a rewrite. The survey of
 November 2026 (Linux is 4.18 % of Steam; shares below are of its Linux
 users):
 
-| Base | Counted rows | Share | Waydroid | Target |
+| Base | Counted rows | Share | Waydroid | Tier |
 |---|---|---|---|---|
-| Arch | CachyOS 16.00, Arch 7.47, EndeavourOS 1.43, Omarchy 1.29 | 26.19 % | in `extra` | **yes** |
-| Debian and Ubuntu | Mint 22.3 8.18, Ubuntu 26.04 4.15, Ubuntu Core 24 (the Steam snap) 2.06, Debian 13 2.04, Ubuntu 24.04 1.32, Pop!_OS 24.04 1.27 | 19.02 % | Debian 13 backports and 14, Ubuntu 26.10 on; before those the waydro.id repository | **yes** |
-| Fedora | Bazzite 7.66, Fedora 44 KDE 2.67, Nobara 44 1.72, Fedora 44 Workstation 1.33 | 13.38 % | Fedora's own package; in Bazzite's image | **yes** |
-| SteamOS (Arch) | SteamOS 21.66 | 21.66 % | no: the stable kernel (3.8) has no binder and the root is read-only; a community installer per kernel is what people use | **no**, until a stable SteamOS has binder (3.9's beta brings it back) |
-| openSUSE | none listed (each row under about 1.3 %) | | no package of its own, a binder module through DKMS | no |
-| NixOS, Gentoo | none listed | | a module, an overlay | no: an AppImage doesn't run on NixOS as it is, and too few to pay for more |
-| Unknown | Flatpak's and Steam's runtimes 4.60, "Other" 15.16 | 19.76 % | | whatever of it is one of the three |
+| Arch | CachyOS 16.00, Arch 7.47, EndeavourOS 1.43, Omarchy 1.29 | 26.19 % | in `extra` | **1** |
+| Debian and Ubuntu | Mint 22.3 8.18, Ubuntu 26.04 4.15, Ubuntu Core 24 (the Steam snap) 2.06, Debian 13 2.04, Ubuntu 24.04 1.32, Pop!_OS 24.04 1.27 | 19.02 % | Debian 13 backports and 14, Ubuntu 26.10 on; before those the waydro.id repository | 2 |
+| Fedora | Bazzite 7.66, Fedora 44 KDE 2.67, Nobara 44 1.72, Fedora 44 Workstation 1.33 | 13.38 % | Fedora's own package; in Bazzite's image | 2 |
+| SteamOS (Arch) | SteamOS 21.66 | 21.66 % | no: the stable kernel (3.8) has no binder and the root is read-only; a community installer per kernel is what people use | none now; **1** once a stable SteamOS has binder (3.9's beta brings it back) |
+| openSUSE | none listed (each row under about 1.3 %) | | no package of its own, a binder module through DKMS | none |
+| NixOS, Gentoo | none listed | | a module, an overlay | none |
+| Unknown | Flatpak's and Steam's runtimes 4.60, "Other" 15.16 | 19.76 % | | whatever of it is one of the above |
 
-So **three bases, about 59 % of Steam's Linux users**, and 80 % the day
-SteamOS's stable kernel has binder: nothing is built for SteamOS, but the
-Arch-base build should run there then.
+So **Arch alone is 26 % of Steam's Linux users, and 48 % the day a
+stable SteamOS has binder**; with the two tier-2 bases, 80 %.
+
+## Support tiers
+
+The rule that keeps other systems from growing the work: **nothing is
+built, changed or held back for a system the maintainer can't test.**
+
+- **Tier 1, supported: the Arch base.** Tested by the maintainer on
+  hardware. Shipped as the Arch packages and as the AppImage (job 3),
+  which the maintainer can test on Arch too. Bugs here are ours.
+  SteamOS joins this tier when its stable kernel has binder: its root is
+  read-only, so the AppImage is how it gets zx-player, and that is the
+  only reason the AppImage is worth building at all.
+- **Tier 2, on paper: the Debian/Ubuntu and Fedora bases.** The same
+  AppImage, nothing else. An automated run starts it in a container of
+  each base, so "it starts" is known; that Android runs in it is not,
+  and the README says so. A bug from there is looked at only with a
+  reporter who can reproduce it and try the fix, and only if the fix
+  isn't a branch for one system.
+- **No tier: everything else.** It may work. No reports are taken.
+
+**What is never done for tier 2** (the fence): no .deb, .rpm, Flatpak or
+other package; no code path chosen by distribution, except one table of
+"how to install Waydroid here" texts; no release held for a tier-2
+failure other than the automated start; no work for X11 sessions,
+SELinux or AppArmor beyond writing down what a reporter found; no
+installing or fixing Waydroid for anyone.
+
+**What is done once, because it is cheap and keeps the door open** (job
+−1): a few rules for new code, so that Arch-only assumptions don't pile
+up unnoticed.
 
 What the bases carry, for the build (the survey's rows; from each
 project's package pages, 2026-12-03):
@@ -62,72 +94,32 @@ project's package pages, 2026-12-03):
 | Fedora 43, 44 | 6.10.3, 6.11.2 | 2.42, 2.43 |
 | Arch | 6.12.1 | 2.44 |
 
-**One exception to "nothing before 2025", proposed:** Mint 22.3 is the
-largest row of the Debian base and came out in 2026, but stands on
-Ubuntu 24.04. With a build that carries its own Qt, having it costs only
-building against glibc 2.39 instead of 2.41, so the build does that.
+Mint 22.3, the largest row of the Debian base, came out in 2026 but
+stands on Ubuntu 24.04. The AppImage is built against that glibc (2.39)
+because it costs nothing; that is all Mint gets.
 
 **Known risks on the targets.** Arch's stock kernel has only the Rust
 binder driver since 6.18, with Waydroid regressions reported (audio; a
 lockup said to be fixed in 6.19): this machine runs it, so job 1 shows
 it. Mint's default desktop (Cinnamon) is an X11 session, where Waydroid
 alone doesn't run; zx-player's window is itself the Wayland compositor
-Android draws on, so it may run there: −1.8 tries it. Bazzite's Nvidia
+Android draws on, so it may run there: unknown, and tier 2. Bazzite's Nvidia
 images use waydroid-nvidia, as this machine does.
 
-## Job −1: run on the target bases (0.3.0)
+## Job −1: keep the door open (0.3.0)
 
-Before more is built on an Arch-only base. The breakdown of what it takes
-is in "Technical requirements" at the end; these are its jobs.
+Rules, not features: the whole cost of other systems until job 3.
 
-- [x] **−1.1** (0.3.0) The targets: Arch, Debian and Ubuntu, and Fedora
-  bases, above (the maintainer, 2026-12-03). It replaces "Arch only" of
-  the same day.
-- [ ] **−1.1b** (0.3.0) The maintainer's word on the way to ship.
-  Proposed: one AppImage with its own Qt for all three bases, and the
-  Arch packages as they are.
-- [ ] **−1.2** (0.3.0) Prove the AppImage can be built with Qt's private
-  API: Qt 6.12 from Qt's own builds, with Qt Wayland Compositor's private
-  headers, `viewporter.cpp` compiled against it. If it can't, the
-  viewporter becomes a build option and the AppImage ships Qt's own (and
-  the second-app fault with waydroid-nvidia comes back there: say so).
-- [ ] **−1.3** (0.3.0) Bring back `packaging/appimage` and its workflow
-  job (removed in `c867fcf`), built on the oldest target's glibc (2.39,
-  Ubuntu 24.04), with: the Qt above (so GPU buffers work everywhere), an AppImage
-  runtime that needs no libfuse2, the daemon inside and started by
-  `AppRun` only where none runs, Rubik and PromptFont as files, an icon
-  theme and QtSvg, and later SDL3.
-- [ ] **−1.4** (0.3.0) The daemon without Arch in it: `update.rs` knows
-  `pacman`, `appimage` and `source`; make the tools it runs found on
-  every target (`bsdtar` is `libarchive-tools` on Debian, `debugfs` and
-  `nft` live in `/usr/sbin`, adb is `adb` or `android-tools`), and say
-  which package to install, by the system's `/etc/os-release`, when one
-  is missing.
-- [ ] **−1.5** (0.3.0) Waydroid on each base: the oldest version our
-  D-Bus use works with (integration doc §2; the bases carry 1.6.2 or
-  1.6.3), and a first-run notice that says how to install and initialize
-  it here when it is missing, by `/etc/os-release`'s `ID` and `ID_LIKE`:
-  `pacman`, the waydro.id repository or the system's archive, `dnf`,
-  `rpm-ostree`, or Bazzite's `ujust configure-waydroid`. No installing
-  it for the user.
-- [ ] **−1.6** (0.3.0) `install.sh` beside `install.fish` (the same
-  steps in POSIX sh), and a source build on each target that has Qt 6.8
-  or newer with its private headers, with the viewporter off where the
-  headers are missing.
-- [ ] **−1.7** (0.3.0) A test matrix in the release workflow: one
-  container per base and release in "Targets" (Ubuntu 24.04 and 26.04,
-  Debian 13, Fedora 43 and 44, Arch) that runs the daemon's tests, starts the AppImage
-  offscreen against `zx-fake-daemon`, and fails the release when one
-  doesn't come up.
-- [ ] **−1.8** (0.3.0) One real run per base on hardware or a VM with a
-  GPU: CachyOS, Mint (its X11 session too) or Ubuntu, and Bazzite or
-  Fedora. Android starts in the window, an app opens, a password step
-  works with that system's polkit agent. Testers' hands; recorded in
-  §7.
-- [ ] **−1.9** (0.3.0) Redo what the plan assumed of Arch (list under
-  "What has to be redone"): the System theme without the desktop's Qt
-  plugins, the DualSense udev rule outside a package, desktop shortcuts
-  that survive the AppImage moving, the README and packaging.md.
+- [x] **−1.1** (0.3.0) The targets and tiers above (the maintainer,
+  2026-12-03): Arch first, the rest on paper.
+- [x] **−1.2** (0.3.0) The rules for new code, in CLAUDE.md
+  ("Portability"): tools found on `PATH` and missing ones reported
+  through a capability or a reason, never assumed; fonts and other
+  assets inside the binary; no path under `/usr` taken for granted;
+  nothing that needs the desktop's own Qt plugins without a way that
+  works without them.
+- [x] **−1.3** (0.3.0) The foundations of job 0 looked at against those
+  rules: nothing to redo.
 
 ## Job 0: foundations (0.3.0)
 
@@ -162,7 +154,7 @@ is in "Technical requirements" at the end; these are its jobs.
   (`ee16fa7`; seen headless on Home).
 - [ ] **1.7** (0.3.0) Leaving fullscreen leaves the window maximized in
   Hyprland: look on the desktop, then fix.
-- [ ] **1.8** (0.3.0) Tag 0.3.0 once −1, 0 and 1 are ticked.
+- [ ] **1.8** (0.3.0) Tag 0.3.0 once jobs 0 and 1 are ticked.
 
 ## Job 2: games run, and can be got (0.4.0)
 
@@ -189,76 +181,116 @@ is in "Technical requirements" at the end; these are its jobs.
 - [ ] **2.11** (0.4.0) XAPK, APKS, APKM and OBB installs over adb.
 - [ ] **2.12** (0.4.0) Tag 0.4.0.
 
-## Job 3: controls (0.5.0)
+## Job 3: the build that travels (0.4.0)
 
-- [ ] **3.1** (0.5.0) Spike: the cursor locked and relative motion from
+After the games run on Arch, and before SteamOS's stable kernel makes it
+urgent. Time-boxed: each item says what happens if it doesn't work, and
+none blocks an Arch release.
+
+- [ ] **3.1** (0.4.0) Prove the AppImage builds with Qt's private API:
+  Qt 6.12 from Qt's own builds with Qt Wayland Compositor's private
+  headers, `viewporter.cpp` against it. If not within the box: the
+  viewporter becomes a build option, the AppImage ships Qt's own, and
+  its notes say a second app can end Android's display with
+  waydroid-nvidia.
+- [ ] **3.2** (0.4.0) Bring back `packaging/appimage` and its workflow
+  job (removed in `c867fcf`): built against glibc 2.39, a runtime that
+  needs no libfuse2, the daemon inside and started by `AppRun` only
+  where none runs, Rubik and PromptFont as files, an icon theme and
+  QtSvg.
+- [ ] **3.3** (0.4.0) The AppImage run on the maintainer's Arch machine
+  against Android: tier 1's check, and the one that stands in for
+  SteamOS.
+- [ ] **3.4** (0.4.0) The automated start: the release workflow runs the
+  AppImage offscreen against `zx-fake-daemon`, and the daemon's tests,
+  in a container each of Ubuntu 24.04, Debian 13, Fedora 44 and Arch. A
+  failure there holds the AppImage back, not the Arch packages.
+- [ ] **3.5** (0.4.0) "Waydroid isn't installed": the notice names the
+  command for this system from one table keyed by `/etc/os-release`
+  (`pacman`, the waydro.id repository, `dnf`, `rpm-ostree`, Bazzite's
+  `ujust configure-waydroid`), and a missing tool names its package the
+  same way. Text only.
+- [ ] **3.6** (0.4.0) The README and packaging.md say the tiers as they
+  are; the update section and "Qt version mismatch" get the AppImage's
+  case.
+- [ ] **3.7** (when it happens) A stable SteamOS with binder: run the
+  AppImage on a Steam Deck, by a tester or the maintainer, and move
+  SteamOS to tier 1 in "Targets".
+
+## Job 4: controls (0.5.0)
+
+- [ ] **4.1** (0.5.0) Spike: the cursor locked and relative motion from
   the desktop (pointer constraints, relative pointer) on GNOME, KDE and
   Hyprland.
-- [ ] **3.2** (0.5.0) Bindings v2: keys, mouse, pad buttons, axes and
+- [ ] **4.2** (0.5.0) Bindings v2: keys, mouse, pad buttons, axes and
   sticks; v1 files still load.
-- [ ] **3.3** (0.5.0) Analog stick, aim with the cursor locked, free
+- [ ] **4.3** (0.5.0) Analog stick, aim with the cursor locked, free
   look.
-- [ ] **3.4** (0.5.0) MOBA skill pad with smart cast, edge scroll, zoom
+- [ ] **4.4** (0.5.0) MOBA skill pad with smart cast, edge scroll, zoom
   keys.
-- [ ] **3.5** (0.5.0) Combo controls and the macro recorder.
-- [ ] **3.6** (0.5.0) Several schemes per game, a hotkey to switch,
+- [ ] **4.5** (0.5.0) Combo controls and the macro recorder.
+- [ ] **4.6** (0.5.0) Several schemes per game, a hotkey to switch,
   import and export, reset, key-hint opacity.
-- [ ] **3.7** (0.5.0) Gamepads through SDL3: hotplug, the controller's
-  family, the editor capturing pad input.
-- [ ] **3.8** (0.5.0) Glyphs per family from PromptFont (DualSense, Xbox,
+- [ ] **4.7** (0.5.0) Gamepads through SDL3: hotplug, the controller's
+  family, the editor capturing pad input. The DualSense udev rule ships
+  in the Arch packages; without it buttons and sticks still work.
+- [ ] **4.8** (0.5.0) Glyphs per family from PromptFont (DualSense, Xbox,
   Switch, generic), and a Controllers section.
-- [ ] **3.9** (0.5.0) Real layouts for the game presets, keyboard and
+- [ ] **4.9** (0.5.0) Real layouts for the game presets, keyboard and
   pad, each made in its game.
-- [ ] **3.10** (0.5.0) Tag 0.5.0.
+- [ ] **4.10** (0.5.0) Tag 0.5.0.
 
-## Job 4: themes (0.6.0)
+## Job 5: themes (0.6.0)
 
-- [ ] **4.1** (0.6.0) `Theme.qml` fed by a theme store; no literal
+- [ ] **5.1** (0.6.0) `Theme.qml` fed by a theme store; no literal
   durations or type sizes left in the style.
-- [ ] **4.2** (0.6.0) Themes as JSON files of our own roles, checked on
+- [ ] **5.2** (0.6.0) Themes as JSON files of our own roles, checked on
   load.
-- [ ] **4.3** (0.6.0) Built in: Catppuccin's four, Rosé Pine's three,
+- [ ] **5.3** (0.6.0) Built in: Catppuccin's four, Rosé Pine's three,
   Gruvbox, Everforest, Nord, Tokyo Night, Dracula, Kanagawa, each with a
   choice of accent; an Appearance section.
-- [ ] **4.4** (0.6.0) Custom themes from `~/.config/zx-player/themes`,
+- [ ] **5.4** (0.6.0) Custom themes from `~/.config/zx-player/themes`,
   reloaded live.
-- [ ] **4.5** (0.6.0) A System theme (see "What has to be redone").
-- [ ] **4.6** (0.6.0) A Caelestia theme that follows
+- [ ] **5.5** (0.6.0) A System theme: Qt's palette on Arch's packages
+  (qtengine, qt6ct), and the settings portal's colours where the
+  desktop's Qt plugins can't load (the AppImage).
+- [ ] **5.6** (0.6.0) A Caelestia theme that follows
   `$XDG_STATE_HOME/caelestia/scheme.json`, and an importer for its
   scheme files. Nothing of Caelestia's or Astra Airlock's is copied in.
-- [ ] **4.7** (0.6.0) Tag 0.6.0.
+- [ ] **5.7** (0.6.0) Tag 0.6.0.
 
-## Job 5: everyday comforts (0.7.0)
+## Job 6: everyday comforts (0.7.0)
 
-- [ ] **5.1** (0.7.0) Desktop shortcuts per app, a Settings toggle, off
-  by default.
-- [ ] **5.2** (0.7.0) Files to and from Android; "Open media folder".
-- [ ] **5.3** (0.7.0) The clipboard between desktop and Android.
-- [ ] **5.4** (0.7.0) Backup and restore.
-- [ ] **5.5** (0.7.0) Recording an app's tab with sound.
-- [ ] **5.6** (0.7.0) Rotation.
-- [ ] **5.7** (0.7.0) A Shortcuts page with remapping.
-- [ ] **5.8** (0.7.0) Translations: the plumbing and a first language.
-- [ ] **5.9** (0.7.0) Android's notifications on the desktop.
-- [ ] **5.10** (0.7.0) The microphone switch and the output device.
-- [ ] **5.11** (0.7.0) Location for apps.
-- [ ] **5.12** (0.7.0) "ADB for your own tools" in Settings.
-- [ ] **5.13** (0.7.0) An updater for the AppImage.
-- [ ] **5.14** (0.7.0) Tag 0.7.0.
+- [ ] **6.1** (0.7.0) Desktop shortcuts per app, a Settings toggle, off
+  by default; `Exec` names the AppImage where that is what runs.
+- [ ] **6.2** (0.7.0) Files to and from Android; "Open media folder".
+- [ ] **6.3** (0.7.0) The clipboard between desktop and Android.
+- [ ] **6.4** (0.7.0) Backup and restore.
+- [ ] **6.5** (0.7.0) Recording an app's tab with sound.
+- [ ] **6.6** (0.7.0) Rotation.
+- [ ] **6.7** (0.7.0) A Shortcuts page with remapping.
+- [ ] **6.8** (0.7.0) Translations: the plumbing and a first language.
+- [ ] **6.9** (0.7.0) Android's notifications on the desktop.
+- [ ] **6.10** (0.7.0) The microphone switch and the output device.
+- [ ] **6.11** (0.7.0) Location for apps.
+- [ ] **6.12** (0.7.0) "ADB for your own tools" in Settings.
+- [ ] **6.13** (0.7.0) An updater for the AppImage (after job 3).
+- [ ] **6.14** (0.7.0) Tag 0.7.0.
 
-## Job 6: the goal met (1.0.0)
+## Job 7: the goal met (1.0.0)
 
-- [ ] **6.1** (1.0.0) A tester's run on an RX 580 or GTX 1060 class
+- [ ] **7.1** (1.0.0) A tester's run on an RX 580 or GTX 1060 class
   card: an ARM game from the compatibility list at 30 fps on the counter.
-- [ ] **6.2** (1.0.0) Every base in "Targets" passing −1.7 and −1.8 on the
-  release candidate.
-- [ ] **6.3** (1.0.0) The D-Bus API reviewed and frozen (`Manager1`).
-- [ ] **6.4** (1.0.0) Tag 1.0.0.
+- [ ] **7.2** (1.0.0) Tier 1 checked on hardware on the release
+  candidate, and the automated start (3.4) green for tier 2.
+- [ ] **7.3** (1.0.0) The D-Bus API reviewed and frozen (`Manager1`).
+- [ ] **7.4** (1.0.0) Tag 1.0.0.
 
 ## Technical requirements for other Linux systems
 
-What zx-player needs from a system, what the code assumes of Arch today,
-and what follows, for the bases in "Targets".
+The reasoning behind the tiers and job 3: what zx-player needs from a
+system, what the code assumes of Arch today, and what follows. Reference,
+not a list of work: the work is job 3 and nothing more.
 
 **1. Qt, and why an AppImage.** Three facts decide the way to ship:
 
@@ -271,7 +303,7 @@ and what follows, for the bases in "Targets".
   right only with the exact Qt it was built with. On a system package
   that means a rebuild at every Qt update (what `rebuild.yml` does for
   Arch).
-- The planned cursor lock (3.1) wants Qt's private Wayland client API
+- The planned cursor lock (4.1) wants Qt's private Wayland client API
   too.
 
 A build that carries its own Qt answers all three at once: it is always
@@ -293,7 +325,7 @@ Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
 
 | Need | For | Notes |
 |---|---|---|
-| Waydroid, initialized, and a kernel with binder | everything | not ours to install: −1.5 |
+| Waydroid, initialized, and a kernel with binder | everything | not ours to install: 3.5 names the command |
 | systemd user session, session D-Bus | the daemon, the session unit | every target has it |
 | polkit with an agent (`pkexec`) | images, QUIC, ARM layer, tuning | every desktop has one; minimal window managers may not |
 | `curl`, `sha256sum`, `sh` | downloads, checks | everywhere |
@@ -301,7 +333,7 @@ Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
 | `debugfs` | Android's version | in `/usr/sbin` on Debian (already searched) |
 | `nft` | downloads over TCP | optional |
 | `adb` | split APKs, files, rotation… | optional |
-| Wayland or X11 desktop | the window | the window is its own Wayland compositor for Android, so an X11 desktop may do: to try in −1.8 |
+| Wayland or X11 desktop | the window | the window is its own Wayland compositor for Android, so an X11 desktop may do: untried |
 
 **4. Assumptions in the code today.**
 
@@ -312,7 +344,7 @@ Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
   nothing can be done without root where it isn't: stated, not fixed.
 - Fedora's SELinux and Ubuntu's AppArmor: Waydroid ships its own
   policy; our root steps write only under `/var/lib/waydroid` and
-  `/etc/systemd`. Unknown until −1.8.
+  `/etc/systemd`. Unknown, and tier 2's to report.
 - `install.fish` needs fish. The daemon's unit hardcodes
   `%h/.cargo/bin/zx-playerd`.
 - Rubik comes from an Arch package; other systems name it differently or
@@ -320,26 +352,27 @@ Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
 - The icon-only buttons need a symbolic icon theme (`desktopstyle.cpp`
   looks for Adwaita, Papirus, breeze).
 
-**5. What has to be redone, of what was built or planned.**
+**5. What the AppImage changes, of what was built or planned.** Each is
+folded into its own item above; none is separate work.
 
-- **The System theme (4.5).** Planned as "follow Qt's palette, so
+- **The System theme (5.5).** Planned as "follow Qt's palette, so
   qtengine and qt6ct work". Their plugins are built for the system's Qt
   and can't load into an AppImage's own. So the System theme reads the
   desktop itself: the settings portal's colour scheme and accent
   (`org.freedesktop.appearance`), then qt6ct's and KDE's colour files
   where they exist. Following Qt's palette stays as the path for system
   packages (Arch).
-- **The DualSense udev rule (3.7).** Planned "in the package"; an
+- **The DualSense udev rule (4.7).** Planned "in the package"; an
   AppImage installs nothing. Rely on the rules systemd and Steam ship,
   work without hidraw (buttons and sticks do), and offer the rule as a
   file with one `pkexec` step.
-- **Desktop shortcuts (5.1).** `Exec` must name where the AppImage is
+- **Desktop shortcuts (6.1).** `Exec` must name where the AppImage is
   now (`$APPIMAGE`), and be rewritten when it moves.
 - **Fonts.** Rubik and PromptFont travel as files in the binary's
   resources, not as packages.
 - **`packaging/appimage`, the AppImage's `AppRun` and its workflow
-  job**, removed in `c867fcf` on 2026-12-03, come back (−1.3), now with
-  the private API (−1.2).
+  job**, removed in `c867fcf` on 2026-12-03, come back (3.2), now with
+  the private API (3.1).
 - **Wording.** "Qt version mismatch", the update section and the README
   speak of pacman and the AUR; each needs the AppImage's case.
 - **Nothing of the foundations (job 0) needs redoing.** Settings, the

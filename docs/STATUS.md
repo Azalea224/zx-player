@@ -460,19 +460,18 @@ verification log), and for the frontend `docs/frontend.md`.
 with the release it is for, approved by the maintainer on 2026-12-03 from
 a plan made of what they asked for that day. The goal: someone with a
 card of an RX 580's or GTX 1060's power plays the hardest ARM mobile
-games at 30 fps, with BlueStacks' features and none of its adverts, on
-most Linux systems released in 2025 or later.
+games at 30 fps, with BlueStacks' features and none of its adverts.
 
-* **Job −1, other Linux systems,** asked for last and put first. The
-  targets are the maintainer's (2026-12-03): by Steam's survey, by base
-  distribution, and only where Waydroid is supported, which gives the
-  Arch, Debian/Ubuntu and Fedora bases, about 59 % of Steam's Linux
-  users; SteamOS (21.66 %) is out while its stable kernel has no binder,
-  and openSUSE, NixOS and Gentoo are out. Proposed and not yet
-  confirmed: one AppImage with its own Qt 6.12 (the GPU buffers and the
-  private API both need the exact Qt; the other bases carry 6.4 to
-  6.11), the Arch packages as they are, a test matrix, and the few
-  things the plan assumed of Arch redone. Nothing of it is built.
+* **Arch first** (the maintainer, 2026-12-03): the one base the
+  maintainer can test is the one supported (tier 1; 26 % of Steam's
+  Linux users, 48 % once a stable SteamOS has binder, which joins it
+  then). The Debian/Ubuntu and Fedora bases are tier 2, "on paper": one
+  AppImage with its own Qt 6.12, started in a container of each by the
+  release workflow and otherwise untested, and nothing else, ever (no
+  other packages, no code per distribution). That AppImage is job 3
+  (0.4.0), blocks no Arch release, and isn't built. **Job −1** is only
+  the rules that keep new code from assuming Arch (CLAUDE.md,
+  "Portability"); the foundations already follow them.
 * **Job 0, the foundations, built on 2026-12-03** and on no hardware yet
   (frontend.md, "Foundations after 0.2.0"; integration doc §6.20,
   §6.21): the window's settings store, Android's properties in one root
@@ -487,7 +486,8 @@ most Linux systems released in 2025 or later.
   and an ARM game, the look on the desktop. Following the window is on
   `main` behind a setting (item 7), a banner no longer shrinks Android's
   screen (item 3), fullscreen leaving the window maximized is open.
-* **Then** games and stores (0.4.0), controls and gamepads (0.5.0),
+* **Then** games and stores (0.4.0), the AppImage (0.4.0), controls and
+  gamepads (0.5.0),
   themes (0.6.0), everyday comforts (0.7.0), and 1.0.0 once a tester's
   card of that class shows 30 fps.
 

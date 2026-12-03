@@ -23,19 +23,33 @@ abstraction so Redroid can be added later.
 - `docs/frontend.md`: the frontend's design, with its build and test
   commands.
 - `docs/ROADMAP.md`: what is to be built, in order, with version targets,
-  and what running on other Linux systems takes (its job −1).
+  and which Linux systems are supported how far (its "Support tiers").
 - `packaging/` and `.github/workflows/`: the Arch packages (`zx-player`,
   `-git`, `-bin`), the release they're published in (`release.yml`) and its
   rebuild when Arch's Qt changes (`rebuild.yml`), see `docs/packaging.md`. Arch only until the
   project is more mature (decided 2026-12-03), so the frontend may use Qt's
-  private API. The goal since later that day: the Arch, Debian/Ubuntu
-  and Fedora bases (chosen by Steam's survey, and only where Waydroid is
-  supported), through the roadmap's job −1. How to ship there is still
-  the maintainer's to confirm (−1.1b); until then only Arch packages are
-  built. A version tag that is pushed publishes a release.
+  private API. Other systems get one AppImage, later (the roadmap's
+  job 3), and nothing else: see "Portability" below. A version tag that
+  is pushed publishes a release.
 - `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
   gitignored**. Read them before designing anything that touches Waydroid.
   Don't guess its interfaces.
+
+## Portability
+
+**Arch first** (the maintainer, 2026-12-03): it is the only base the
+maintainer can test, so it is the only one supported. The tiers are in
+`docs/ROADMAP.md`. SteamOS joins Arch once its stable kernel has binder.
+
+- Nothing is built, changed or held back for a system the maintainer
+  can't test. No .deb, .rpm or Flatpak, no code path chosen by
+  distribution (one table of "how to install Waydroid here" texts
+  excepted), no work for a report nobody can reproduce.
+- New code keeps the door open at no cost: tools are found on `PATH`,
+  and a missing one is reported through a capability or a reason, never
+  assumed; fonts and other assets go inside the binary; no path under
+  `/usr` is taken for granted; nothing may need the desktop's own Qt
+  plugins without a way that works without them.
 
 ## Identifiers and privacy
 
