@@ -1171,8 +1171,9 @@ the maintainer's.
   state (`works`, `issues`, `broken`, `unsupported`), a note, and what it
   was seen with (the translation layer, the graphics card, the day). A
   wrong file is refused whole. **Only what was seen goes in:** a test
-  holds every entry that isn't `unsupported` to a day and a card. As
-  shipped it has two entries, PUBG Mobile and Call of Duty: Mobile, as
+  holds every entry that isn't `unsupported` to a day and a card. It
+  has Honkai: Star Rail and Clash of Clans as working (the maintainer's
+  runs, 2026-12-03), and PUBG Mobile and Call of Duty: Mobile as
   not supported: both detect that they aren't on a phone and ban
   accounts, and zx-player builds no way around that. In the window: a
   mark on the tile of an app with trouble (the note on hover),

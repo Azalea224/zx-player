@@ -1562,6 +1562,12 @@ daemon and window, Android on the free monitor.
   maintainer's (the mode needs the password): libhoudini for ARM
   games, and the modes `nvidia-prolapse` and `glibc-shim` with an
   x86_64 game, watching `logcat` for the hwcomposer.
+* **Both games play in glibc-shim mode** (the maintainer, the same
+  evening, the installed window): Honkai Star Rail with libhoudini at
+  60 frames a second, the game's most, with mapped controls; Clash of
+  Clans at 60, the mouse as a finger. So the black screen belongs to
+  venus mode and the abort to libndk; the night's hwcomposer deaths
+  didn't come back. The D-pad felt "a little clunky" in both.
 * **Android without a network, once.** On the first start after the
   switch to libhoudini Android took its DHCP lease and then answered
   neither ARP nor IPv6 on `waydroid0`; the game showed its network

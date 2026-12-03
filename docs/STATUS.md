@@ -543,8 +543,10 @@ integration doc §7 has the table). Uninstalling works. Fixed after
 them and seen on hardware with the dev build: the frame limit, the
 counter (now a cell), `--launch`, the navigation bar (now over adb, at
 once). Fixed and seen only in tests: the changes panel at the bottom
-left, the light themes' contrast. **Open: no 3D game plays** on this
-machine, for three different reasons outside the window (libndk's
+left, the light themes' contrast. **Since then both games play** at 60 frames a second in glibc-shim
+mode, Star Rail with libhoudini (the maintainer, the same evening);
+the D-pad feels a little clunky, not yet looked into. Before that no
+3D game played, for three different reasons outside the window (libndk's
 abort with Star Rail, the hwcomposer dying in one driver mode, a black
 screen under ANGLE in venus mode); what to try next is in §7 and is
 the maintainer's. Also open: `tst_e2e`'s uninstall step still expects

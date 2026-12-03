@@ -23,6 +23,28 @@
             ],
             "state": "unsupported",
             "note": "The game detects that it isn't running on a phone and bans accounts for it. zx-player builds no way around that, so don't play it here with an account you care about."
+        },
+        {
+            "name": "Honkai: Star Rail",
+            "packages": [
+                "com.HoYoverse.hkrpgoversea"
+            ],
+            "state": "works",
+            "note": "60 frames a second, the game's most. It needs libhoudini as the ARM translation: with libndk it closes as it starts.",
+            "layer": "libhoudini",
+            "hardware": "NVIDIA GeForce RTX 3090 Ti, waydroid-nvidia (glibc-shim)",
+            "checked": "2026-12-03"
+        },
+        {
+            "name": "Clash of Clans",
+            "packages": [
+                "com.supercell.clashofclans"
+            ],
+            "state": "works",
+            "note": "60 frames a second. With waydroid-nvidia's venus mode its screen stayed black; glibc-shim is fine.",
+            "layer": "",
+            "hardware": "NVIDIA GeForce RTX 3090 Ti, waydroid-nvidia (glibc-shim)",
+            "checked": "2026-12-03"
         }
     ]
 }
