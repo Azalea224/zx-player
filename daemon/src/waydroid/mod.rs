@@ -15,6 +15,7 @@ mod images;
 pub use images::{Curl, Fetch};
 mod network;
 mod procs;
+mod props;
 mod proxies;
 mod readiness;
 mod translation;
@@ -40,7 +41,7 @@ use zbus::Connection;
 
 use crate::backend::{
     AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network, Result, State,
-    Status, Translation, DISPLAY_DETAIL,
+    Status, Translation, Tuning, TuningChange, DISPLAY_DETAIL,
 };
 use proxies::*;
 use readiness::{
@@ -169,6 +170,8 @@ struct Inner {
     /// The ARM translation's change in progress (SetTranslation): its step
     /// and the download's bytes, one change at a time.
     translation_job: std::sync::Mutex<(String, u64, u64)>,
+    /// Android's properties are changing (SetTuning).
+    tuning_busy: AtomicBool,
 }
 
 /// Clears its flag when dropped.
@@ -239,6 +242,7 @@ impl WaydroidBackend {
             images_tx: broadcast::channel(64).0,
             network_busy: AtomicBool::new(false),
             translation_job: std::sync::Mutex::new((String::new(), 0, 0)),
+            tuning_busy: AtomicBool::new(false),
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
@@ -295,6 +299,7 @@ impl Backend for WaydroidBackend {
             "images".into(),
             "network".into(),
             "translation".into(),
+            "tuning".into(),
         ]
     }
 
@@ -469,6 +474,10 @@ impl Backend for WaydroidBackend {
             if !job.0.is_empty() {
                 return Err(Error::Busy("ARM translation is already changing".into()));
             }
+            // Both rewrite waydroid.cfg.
+            if self.inner.tuning_busy.load(Ordering::SeqCst) {
+                return Err(Error::Busy("Android's properties are changing".into()));
+            }
             *job = ("stopping".into(), 0, 0);
         }
         info!(layer = layer.map(|l| l.id), "changing ARM translation");
@@ -479,6 +488,63 @@ impl Backend for WaydroidBackend {
             match &end {
                 Ok(()) => info!("ARM translation changed"),
                 Err(e) => info!("ARM translation not changed: {e}"),
+            }
+            inner.refresh_now().await;
+            end
+        });
+        task.await
+            .map_err(|e| Error::Failed(format!("the change stopped: {e}")))?
+    }
+
+    async fn tuning(&self) -> Result<Tuning> {
+        let cfg = std::fs::read_to_string(WAYDROID_CFG).ok();
+        Ok(props::state(
+            &props::tools(),
+            cfg.as_deref(),
+            images::find_on_path(images::NVIDIA_SETUP).is_some(),
+            self.inner.tuning_busy.load(Ordering::SeqCst),
+        ))
+    }
+
+    /// One change at a time, and not beside ARM translation's, which
+    /// rewrites the same file. Android stops first: it reads properties
+    /// as it boots, and `waydroid upgrade -o` would restart a running
+    /// session by itself (integration doc §6.20). The task goes on if the
+    /// caller hangs up.
+    async fn set_tuning(&self, change: TuningChange) -> Result<()> {
+        let tools = props::tools().map_err(|why| {
+            Error::Unavailable(format!("Android's properties can't be changed here: {why}"))
+        })?;
+        let cfg = std::fs::read_to_string(WAYDROID_CFG).map_err(|_| not_initialized())?;
+        let Some(new) = props::plan(&cfg, &change)? else {
+            return Ok(());
+        };
+        if !self.inner.translation_job.lock().unwrap().0.is_empty() {
+            return Err(Error::Busy("ARM translation is changing".into()));
+        }
+        if self.inner.tuning_busy.swap(true, Ordering::SeqCst) {
+            return Err(Error::Busy(
+                "Android's properties are already changing".into(),
+            ));
+        }
+        info!(?change, "changing Android's properties");
+        let inner = self.inner.clone();
+        let task = tokio::spawn(async move {
+            // Not busy any more however this ends.
+            let _busy = Cleared(&inner.tuning_busy);
+            let waydroid = inner.waydroid()?.to_owned();
+            inner.stop_android().await?;
+            let end = props::write(
+                &tools,
+                Path::new(WAYDROID_CFG),
+                &new,
+                &waydroid,
+                props::ROOT_LIMIT,
+            )
+            .await;
+            match &end {
+                Ok(()) => info!("Android's properties changed"),
+                Err(e) => info!("Android's properties not changed: {e}"),
             }
             inner.refresh_now().await;
             end

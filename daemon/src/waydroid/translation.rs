@@ -190,56 +190,16 @@ pub fn recommended(cpuinfo: &str) -> &'static str {
 }
 
 /// `waydroid.cfg` with every bridge's properties taken out of
-/// `[properties]` and `set`'s put in; every other line stays as it is.
-/// configparser writes `key = value`, and reads keys in any case.
+/// `[properties]` and `set`'s put in (props.rs).
 pub fn edit_properties(cfg: &str, set: &[(&str, &str)]) -> String {
     let ours = |key: &str| {
-        let key = key.trim().to_ascii_lowercase();
         key == BRIDGE_PROP
             || COMMON_PROPS.iter().any(|(k, _)| *k == key)
             || LAYERS
                 .iter()
                 .any(|l| l.props.iter().any(|(k, _)| *k == key))
     };
-    let added: Vec<String> = set.iter().map(|(k, v)| format!("{k} = {v}")).collect();
-    let mut out: Vec<String> = Vec::new();
-    let (mut inside, mut found) = (false, false);
-    // Before the blank lines that end the section, as configparser has it.
-    let close = |out: &mut Vec<String>| {
-        let at = out
-            .iter()
-            .rposition(|l| !l.trim().is_empty())
-            .map_or(0, |i| i + 1);
-        out.splice(at..at, added.iter().cloned());
-    };
-    for line in cfg.lines() {
-        let trimmed = line.trim();
-        if let Some(name) = trimmed.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            if inside {
-                close(&mut out);
-            }
-            inside = name.trim() == "properties";
-            found |= inside;
-        } else if inside {
-            let key = trimmed.split(['=', ':']).next().unwrap_or("");
-            if ours(key) {
-                continue;
-            }
-        }
-        out.push(line.to_owned());
-    }
-    if inside {
-        close(&mut out);
-    } else if !found && !added.is_empty() {
-        if out.last().is_some_and(|l| !l.trim().is_empty()) {
-            out.push(String::new());
-        }
-        out.push("[properties]".to_owned());
-        out.extend(added);
-    }
-    let mut text = out.join("\n");
-    text.push('\n');
-    text
+    super::props::edit_properties(cfg, ours, set)
 }
 
 /// What installing a bridge runs, as found on this machine.

@@ -187,6 +187,43 @@ pub struct Network {
     pub busy: bool,
 }
 
+/// A phone Android can say it is (`GetTuning`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TuningDevice {
+    /// What `SetTuning` takes, such as `pixel-7-pro`.
+    pub id: String,
+    pub name: String,
+}
+
+/// Android's properties that zx-player sets (`GetTuning`, docs/api.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tuning {
+    /// They can be changed on this machine.
+    pub supported: bool,
+    /// Why not, in a few words, when not.
+    pub reason: String,
+    /// The screen's density in dpi, 0 for the image's own.
+    pub density: u32,
+    /// The device profile's id, empty for the image's own, `custom` for
+    /// values set by hand.
+    pub device: String,
+    pub devices: Vec<TuningDevice>,
+    /// The hwcomposer re-plugs its display when the window's size changes.
+    pub reconnect: bool,
+    /// This Waydroid's hwcomposer reads that property at all.
+    pub reconnect_known: bool,
+    /// A change is underway: the password dialog, then the change.
+    pub busy: bool,
+}
+
+/// What `SetTuning` changes: only what is `Some`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TuningChange {
+    pub density: Option<u32>,
+    pub device: Option<String>,
+    pub reconnect: Option<bool>,
+}
+
 /// A native bridge that runs ARM apps on x86 (`GetTranslation`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TranslationLayer {
@@ -356,6 +393,17 @@ pub trait Backend: Send + Sync {
     /// first. It downloads the layer and needs root, so the user is asked
     /// for their password; returns once done.
     async fn set_translation(&self, _layer: &str) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+
+    /// Android's properties that zx-player sets (capability `tuning`).
+    async fn tuning(&self) -> Result<Tuning> {
+        Err(Error::NotSupported)
+    }
+    /// Changes them. Android is stopped first, and reads them at its next
+    /// start. It needs root, so the user is asked for their password;
+    /// returns once done. A change that changes nothing does neither.
+    async fn set_tuning(&self, _change: TuningChange) -> Result<()> {
         Err(Error::NotSupported)
     }
 }

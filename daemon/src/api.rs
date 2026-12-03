@@ -42,6 +42,9 @@ pub trait Manager {
     fn get_translation(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     /// Returns once done: a download, then the user's password dialog.
     fn set_translation(&self, layer: &str) -> zbus::Result<()>;
+    fn get_tuning(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    /// Returns once done: Android stops, then the user's password dialog.
+    fn set_tuning(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
     /// Asks GitHub for the newest release.
     fn check_update(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
 

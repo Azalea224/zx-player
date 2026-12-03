@@ -21,6 +21,8 @@
 //!     zxctl network block|unblock   # QUIC for Android, as root: asks for your password
 //!     zxctl translation             # ARM translation for Android (GetTranslation)
 //!     zxctl translation libndk|libhoudini|remove
+//!     zxctl tuning                  # Android's properties we set (GetTuning)
+//!     zxctl tuning set [--density <dpi>] [--device <id>] [--reconnect on|off]
 //!                                   # stops Android, downloads the layer, asks for your password
 //!     zxctl update                  # whether a newer zx-player is out (CheckUpdate)
 
@@ -44,7 +46,9 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      | images change [--type <type>] [--system-channel <url>] \
                      [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
                      | network [block | unblock] | update\n       \
-                     zxctl translation [libndk | libhoudini | remove]";
+                     zxctl translation [libndk | libhoudini | remove]\n\
+       zxctl tuning [set [--density <dpi, 0 for the image's>] [--device <id, or none>]\n\
+                         [--reconnect on|off]]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
@@ -60,6 +64,36 @@ struct Args {
     display: Option<String>,
     /// `images change`'s options.
     change: ImageOpts,
+    /// `tuning set`'s options.
+    tune: TuneOpts,
+}
+
+/// `tuning set`'s options, as SetTuning takes them.
+#[derive(Debug, Default, PartialEq)]
+struct TuneOpts {
+    density: Option<u32>,
+    device: Option<String>,
+    reconnect: Option<bool>,
+}
+
+impl TuneOpts {
+    fn is_empty(&self) -> bool {
+        *self == TuneOpts::default()
+    }
+
+    fn to_options(&self) -> HashMap<&str, Value<'_>> {
+        let mut out = HashMap::new();
+        if let Some(density) = self.density {
+            out.insert("density", Value::from(density));
+        }
+        if let Some(device) = &self.device {
+            out.insert("device", Value::from(device.as_str()));
+        }
+        if let Some(on) = self.reconnect {
+            out.insert("reconnect", Value::from(on));
+        }
+        out
+    }
 }
 
 /// `images change`'s options, as ChangeImages takes them.
@@ -108,6 +142,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut timeout = DEFAULT_START_TIMEOUT;
     let mut display = None;
     let mut change = ImageOpts::default();
+    let mut tune = TuneOpts::default();
     let mut it = raw.iter();
     while let Some(a) = it.next() {
         let mut value = |what: &str| {
@@ -128,6 +163,24 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 })
             }
             "--update" => change.update = true,
+            "--density" => {
+                let v = value("a density in dpi, or 0")?;
+                tune.density = Some(
+                    v.parse()
+                        .map_err(|_| format!("--density: a number, not {v}"))?,
+                )
+            }
+            "--device" => {
+                let v = value("a device profile's id, or none")?;
+                tune.device = Some(if v == "none" { String::new() } else { v })
+            }
+            "--reconnect" => {
+                tune.reconnect = Some(match value("on or off")?.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    other => return Err(format!("--reconnect: on or off, not {other}")),
+                })
+            }
             "--json" => json = true,
             "--cached" => cached = true,
             "--timeout" => {
@@ -169,7 +222,35 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 .into(),
         );
     }
+    let tuning = cmd == "tuning" && operand.as_deref() == Some("set");
+    if !tuning && !tune.is_empty() {
+        return Err("--density, --device and --reconnect go with tuning set only".into());
+    }
+    if tuning && tune.is_empty() {
+        return Err("tuning set needs something to set: --density, --device or --reconnect".into());
+    }
     match (cmd.as_str(), &operand) {
+        ("tuning", None) => Ok(Args {
+            cmd,
+            operand,
+            json,
+            cached,
+            timeout,
+            display,
+            change,
+            tune,
+        }),
+        ("tuning", Some(sub)) if sub == "set" => Ok(Args {
+            cmd,
+            operand,
+            json,
+            cached,
+            timeout,
+            display,
+            change,
+            tune,
+        }),
+        ("tuning", Some(sub)) => Err(format!("unknown tuning command {sub}")),
         (
             "status" | "start" | "stop" | "apps" | "watch" | "images" | "network" | "update"
             | "translation",
@@ -183,6 +264,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             timeout,
             display,
             change,
+            tune,
         }),
         ("images", Some(sub)) if ["check", "change", "cancel"].contains(&sub.as_str()) => {
             Ok(Args {
@@ -193,6 +275,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 timeout,
                 display,
                 change,
+                tune,
             })
         }
         ("images", Some(sub)) => Err(format!("unknown images command {sub}")),
@@ -204,6 +287,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             timeout,
             display,
             change,
+            tune,
         }),
         ("network", Some(sub)) => Err(format!("unknown network command {sub}")),
         ("translation", Some(sub))
@@ -217,6 +301,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 timeout,
                 display,
                 change,
+                tune,
             })
         }
         ("translation", Some(sub)) => Err(format!("unknown translation layer {sub}")),
@@ -641,6 +726,20 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 );
             }
         },
+        "tuning" => match args.operand.as_deref() {
+            None => {
+                let state: BTreeMap<_, _> = proxy.get_tuning().await?.into_iter().collect();
+                let width = state.keys().map(String::len).max().unwrap_or(0);
+                for (k, v) in &state {
+                    println!("{k:<width$}  {}", display(v));
+                }
+            }
+            Some(_) => {
+                eprintln!("zxctl: Android stops, then answer the password dialog");
+                proxy.set_tuning(args.tune.to_options()).await?;
+                println!("set: Android reads it at its next start");
+            }
+        },
         "update" => {
             let update: BTreeMap<_, _> = proxy.check_update().await?.into_iter().collect();
             let width = update.keys().map(String::len).max().unwrap_or(0);
@@ -734,6 +833,30 @@ mod tests {
     fn parses_update() {
         assert_eq!(args(&["update"]).unwrap().cmd, "update");
         assert!(args(&["update", "now"]).is_err());
+    }
+
+    #[test]
+    fn parses_tuning_commands() {
+        assert_eq!(args(&["tuning"]).unwrap().operand, None);
+        let set = args(&[
+            "tuning",
+            "set",
+            "--density",
+            "240",
+            "--device",
+            "none",
+            "--reconnect",
+            "on",
+        ])
+        .unwrap();
+        assert_eq!(set.tune.density, Some(240));
+        assert_eq!(set.tune.device.as_deref(), Some(""));
+        assert_eq!(set.tune.reconnect, Some(true));
+        assert!(args(&["tuning", "set"]).is_err());
+        assert!(args(&["tuning", "--density", "240"]).is_err());
+        assert!(args(&["tuning", "get"]).is_err());
+        assert!(args(&["tuning", "set", "--density", "high"]).is_err());
+        assert!(args(&["status", "--reconnect", "on"]).is_err());
     }
 
     #[test]

@@ -921,6 +921,53 @@ different `XDG_DATA_HOME`.
       whether ARM apps run with waydroid-nvidia's glibc-shim, and whether
       Play offers them without its data cleared.
 
+20. **Android's properties from Settings** (`daemon/src/waydroid/props.rs`;
+    api.md, `GetTuning` and `SetTuning`; the roadmap's second foundation,
+    approved 2026-12-03). Three things a user wants to set are Android
+    properties that are fixed once it boots, so they can't be set with
+    `waydroid prop set`: the screen's density, the phone Android says it
+    is, and waydroid-nvidia's reconnect on a resize.
+    * **Where they go.** `[properties]` in `waydroid.cfg`, which
+      overrides everything else when Waydroid writes
+      `waydroid_base.prop` (`tools/helpers/lxc.py:362-369`), on
+      `waydroid upgrade -o` (`tools/actions/upgrader.py:34-70`). Both
+      are root's, so a change is one `pkexec sh -c` that writes the
+      file through a rename and runs the upgrade, as ARM translation's
+      does (§6.19), whose editing of the section this shares: only the
+      keys being changed are touched, and every other line stays.
+    * **Android is stopped first**, by the daemon. The upgrade would
+      stop a running container and start it again with the session it
+      had (`upgrader.py:37-45`, `:63-70`), behind the back of the unit
+      the session runs in.
+    * **Density:** `ro.sf.lcd_density`, 72 to 640, or removed for the
+      image's own. The session passes the host's value on only when it
+      isn't `0` (`tools/helpers/images.py:153-155`), and the hwcomposer
+      otherwise takes 180 times the output's scale (§6.16), so a value
+      here decides.
+    * **Device profile:** `ro.product.brand`, `ro.product.manufacturer`
+      and `ro.product.model` of one of a few recent phones
+      (`props.rs`, `DEVICES`), because games offer their higher
+      graphics and frame rate options by the model's name. The code
+      name (`ro.product.device`, `ro.product.name`) and the
+      fingerprint stay the image's: Google's registration of an
+      uncertified device goes by them. Values someone set by hand read
+      as `custom`, and a profile replaces them.
+    * **Reconnect:** `ro.vendor.composer.safe_primary_reconnect`, which
+      waydroid-nvidia's hwcomposer wants before it re-plugs its
+      display at a new size (§7, 2026-12-03). Offered where
+      `waydroid-nvidia-setup` is installed (`reconnect_known`).
+    * **One change at a time,** and not beside ARM translation's, which
+      rewrites the same file: either refuses with `Busy` while the
+      other runs.
+    * **Checked** with unit tests, the root step among them with the
+      real `sh` and a stand-in `pkexec` and `waydroid` in a temp
+      directory. **Not checked yet, all three on hardware** (each needs
+      the maintainer's password): that Android takes the density, that
+      `[properties]` wins over the image's own `ro.product.*` (Android
+      derives `ro.product.model` from its partitions' values only when
+      it isn't set, but nobody tried it here), and what the reconnect
+      property does to this image.
+
 ---
 
 ## 7. Verified on hardware

@@ -18,7 +18,7 @@ use zbus::{interface, Connection};
 use crate::api::OBJECT_PATH;
 use crate::backend::{
     self, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
-    State, Status, Translation, DISPLAY_DETAIL, GPU_DETAIL,
+    State, Status, Translation, Tuning, TuningChange, DISPLAY_DETAIL, GPU_DETAIL,
 };
 use crate::update::{self, Update};
 use crate::waydroid::Curl;
@@ -236,6 +236,56 @@ fn network_dict(n: Network) -> HashMap<String, OwnedValue> {
     ])
 }
 
+/// `GetTuning`'s reply (docs/api.md): the devices' ids and names are two
+/// lists in the same order.
+fn tuning_dict(t: Tuning) -> HashMap<String, OwnedValue> {
+    let list = |pick: fn(&crate::backend::TuningDevice) -> String| -> OwnedValue {
+        Value::from(t.devices.iter().map(pick).collect::<Vec<_>>())
+            .try_into()
+            .expect("strings")
+    };
+    HashMap::from([
+        ("devices".to_owned(), list(|d| d.id.clone())),
+        ("device_names".to_owned(), list(|d| d.name.clone())),
+        ("supported".to_owned(), ov(t.supported)),
+        ("reason".to_owned(), ov(t.reason)),
+        ("density".to_owned(), ov(t.density)),
+        ("device".to_owned(), ov(t.device)),
+        ("reconnect".to_owned(), ov(t.reconnect)),
+        ("reconnect_known".to_owned(), ov(t.reconnect_known)),
+        ("busy".to_owned(), ov(t.busy)),
+    ])
+}
+
+/// `SetTuning`'s options: `density` (u), `device` (s), `reconnect` (b).
+fn tuning_of(options: HashMap<String, OwnedValue>) -> Result<TuningChange, ApiError> {
+    let mut change = TuningChange::default();
+    for (key, v) in &options {
+        match key.as_str() {
+            "density" => {
+                change.density = Some(v.downcast_ref::<u32>().map_err(|_| {
+                    ApiError::InvalidArgument("density must be an unsigned number (u)".into())
+                })?)
+            }
+            "device" => {
+                change.device = Some(
+                    v.downcast_ref::<&str>()
+                        .map(str::to_owned)
+                        .map_err(|_| ApiError::InvalidArgument("device must be a string".into()))?,
+                )
+            }
+            "reconnect" => {
+                change.reconnect =
+                    Some(v.downcast_ref::<bool>().map_err(|_| {
+                        ApiError::InvalidArgument("reconnect must be a boolean".into())
+                    })?)
+            }
+            other => return Err(ApiError::InvalidArgument(format!("unknown option {other}"))),
+        }
+    }
+    Ok(change)
+}
+
 /// `GetTranslation`'s reply (docs/api.md): the layers' ids, names, sources
 /// and sizes are four lists in the same order.
 fn translation_dict(t: Translation) -> HashMap<String, OwnedValue> {
@@ -432,6 +482,17 @@ impl Manager {
     /// user's password dialog. An empty `layer` removes the installed one.
     async fn set_translation(&self, layer: &str) -> Result<(), ApiError> {
         Ok(self.backend.set_translation(layer).await?)
+    }
+
+    async fn get_tuning(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(tuning_dict(self.backend.tuning().await?))
+    }
+
+    /// Returns once done: after Android stopped and the user's password
+    /// dialog. Only the options given change.
+    async fn set_tuning(&self, options: HashMap<String, OwnedValue>) -> Result<(), ApiError> {
+        let change = tuning_of(options)?;
+        Ok(self.backend.set_tuning(change).await?)
     }
 
     /// Whether a newer zx-player is out: the daemon's own, whatever the
@@ -672,6 +733,51 @@ mod tests {
         }
         assert_eq!(t["layers"].value_signature(), "as");
         assert_eq!(t["sizes"].value_signature(), "at");
+    }
+
+    #[test]
+    fn tuning_replies_have_every_key() {
+        let t = tuning_dict(Tuning {
+            devices: vec![crate::backend::TuningDevice {
+                id: "pixel-7-pro".into(),
+                name: "Google Pixel 7 Pro".into(),
+            }],
+            ..Default::default()
+        });
+        for key in [
+            "supported",
+            "reason",
+            "density",
+            "device",
+            "devices",
+            "device_names",
+            "reconnect",
+            "reconnect_known",
+            "busy",
+        ] {
+            assert!(t.contains_key(key), "GetTuning lacks {key}");
+        }
+        assert_eq!(t["devices"].value_signature(), "as");
+        assert_eq!(t["density"].value_signature(), "u");
+    }
+
+    #[test]
+    fn tuning_options_are_checked() {
+        let options = |pairs: Vec<(&str, OwnedValue)>| -> HashMap<String, OwnedValue> {
+            pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+        };
+        let change = tuning_of(options(vec![
+            ("density", ov(240u32)),
+            ("device", ov("")),
+            ("reconnect", ov(true)),
+        ]))
+        .unwrap();
+        assert_eq!(change.density, Some(240));
+        assert_eq!(change.device.as_deref(), Some(""));
+        assert_eq!(change.reconnect, Some(true));
+        assert_eq!(tuning_of(HashMap::new()).unwrap(), TuningChange::default());
+        assert!(tuning_of(options(vec![("density", ov("240"))])).is_err());
+        assert!(tuning_of(options(vec![("dpi", ov(240u32))])).is_err());
     }
 
     #[test]
