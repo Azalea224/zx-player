@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import QtWayland.Compositor
 import ZxPlayer.Core
@@ -21,6 +22,8 @@ Item {
     required property string packageName
     // The app's controls are being edited: Android gets no input meanwhile.
     property bool editing: false
+    // The rail shows how many frames a second the app draws.
+    property bool showFps: false
     // Showing: the keyboard then goes to Android.
     property bool current: visible
     readonly property var surface: shellSurface ? shellSurface.surface : null
@@ -153,6 +156,13 @@ Item {
             view.touch(["down", "move", "up"][phase], finger, point);
         }
         onFrame: view.frame()
+    }
+
+    FrameCounter {
+        id: frames
+
+        surface: view.surface
+        running: view.showFps && view.current
     }
 
     Timer {
@@ -355,6 +365,30 @@ Item {
                 text: view.fullScreen ? qsTr("Leave fullscreen") : qsTr("Fullscreen")
                 icon.name: view.fullScreen ? "view-restore-symbolic" : "view-fullscreen-symbolic"
                 onClicked: view.toggleFullScreen()
+            }
+
+        }
+
+        // What the app draws, not what the desktop shows.
+        Label {
+            objectName: "fps"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 10
+            visible: view.showFps
+            text: frames.fps
+            color: Theme.subtext
+            font.pixelSize: 13
+            font.features: {
+                "tnum": 1
+            }
+            Accessible.name: qsTr("%1 frames a second").arg(frames.fps)
+            ToolTip.text: qsTr("Frames a second from this app")
+            ToolTip.visible: fpsHover.hovered
+            ToolTip.delay: 500
+
+            HoverHandler {
+                id: fpsHover
             }
 
         }

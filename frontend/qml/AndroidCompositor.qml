@@ -23,6 +23,14 @@ WaylandCompositor {
     // without a property of its own, and taps then miss (integration doc
     // §7, 2026-12-03).
     property bool followsWindow: false
+    // How many of the stage's pixels Android's screen gets
+    // (AndroidDisplay.renderSize), and the most frames a second it is told
+    // of, 0 for the monitor's rate. Both hold from Android's next start;
+    // the size also from the next resize that is followed.
+    property string renderMode: ""
+    property int fpsCap: 0
+    // Android's screen for the stage as it is.
+    readonly property size screenTarget: AndroidDisplay.renderSize(stageSize, renderMode)
     // Every window of Android's that is open, overlays too, which get no
     // tab (AndroidWindows) but the same screen.
     property var toplevels: []
@@ -32,7 +40,7 @@ WaylandCompositor {
     // (integration doc §6.16, Size). Only the window's own size starts it:
     // a banner that takes room from the stage for a moment doesn't.
     function followWindow() {
-        if (!followsWindow || !AndroidDisplay.resizeScreen(stageSize))
+        if (!followsWindow || !AndroidDisplay.resizeScreen(screenTarget))
             return ;
 
         for (const toplevel of toplevels) (toplevel as XdgToplevel).sendMaximized(AndroidDisplay.screenSize)
@@ -40,7 +48,11 @@ WaylandCompositor {
     }
 
     socketName: AndroidDisplay.socketName
-    Component.onCompleted: AndroidDisplay.setUp(waylandCompositor, output)
+    onFpsCapChanged: AndroidDisplay.fpsCap = fpsCap
+    Component.onCompleted: {
+        AndroidDisplay.fpsCap = fpsCap;
+        AndroidDisplay.setUp(waylandCompositor, output);
+    }
 
     Connections {
         function onWidthChanged() {
@@ -73,7 +85,7 @@ WaylandCompositor {
         // as Android's first window comes.
         onToplevelCreated: (toplevel, xdgSurface) => {
             if (!AndroidDisplay.screenFixed)
-                AndroidDisplay.fixScreenSize(waylandCompositor.stageSize);
+                AndroidDisplay.fixScreenSize(waylandCompositor.screenTarget);
 
             toplevel.sendMaximized(AndroidDisplay.screenSize);
             waylandCompositor.toplevels.push(toplevel);

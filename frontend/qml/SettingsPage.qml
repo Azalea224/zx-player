@@ -66,6 +66,9 @@ ImagesSettings {
 
             Layout.fillWidth: true
             followWindow: Settings.values.followWindow === true
+            renderMode: Settings.values.renderSize ?? ""
+            fpsCap: Settings.values.fpsCap ?? 0
+            showFps: Settings.values.showFps === true
             available: tuning.available
             loaded: tuning.loaded
             supported: tuning.supported
@@ -77,6 +80,9 @@ ImagesSettings {
             error: tuning.error
             onFollowWindowRequested: (follow) => {
                 Settings.set("followWindow", follow);
+            }
+            onSettingRequested: (key, value) => {
+                Settings.set(key, value);
             }
             onChangeRequested: (options) => {
                 tuning.set(options);

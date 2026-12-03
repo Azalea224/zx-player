@@ -7,8 +7,10 @@
 #include <QDir>
 #include <QImage>
 #include <QLoggingCategory>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QWaylandOutputMode>
+#include <QWindow>
 
 using namespace Qt::StringLiterals;
 
@@ -53,6 +55,45 @@ bool AndroidDisplay::qtMatches(const QString &builtWith, const QString &running)
     return builtWith == running;
 }
 
+int AndroidDisplay::refreshFor(qreal screenHz, int cap)
+{
+    qreal hz = screenHz >= 1 ? screenHz : 60;
+    if (cap > 0)
+        hz = qMin(hz, qreal(cap));
+    return qRound(hz * 1000);
+}
+
+QSize AndroidDisplay::renderSize(const QSize &stage, const QString &mode)
+{
+    if (stage.isEmpty())
+        return stage;
+    if (mode == "75"_L1 || mode == "50"_L1) {
+        const int percent = mode.toInt();
+        return { stage.width() * percent / 100, stage.height() * percent / 100 };
+    }
+    if (mode == "720"_L1 || mode == "1080"_L1 || mode == "1440"_L1) {
+        const int height = mode.toInt();
+        return { qRound(qreal(height) * stage.width() / stage.height()), height };
+    }
+    return stage;
+}
+
+void AndroidDisplay::setFpsCap(int cap)
+{
+    cap = qMax(0, cap);
+    if (m_fpsCap == cap)
+        return;
+    m_fpsCap = cap;
+    emit fpsCapChanged();
+}
+
+void AndroidDisplay::readRefresh()
+{
+    const QWindow *window = m_output ? m_output->window() : nullptr;
+    const QScreen *screen = window ? window->screen() : nullptr;
+    m_refresh = refreshFor(screen ? screen->refreshRate() : 0, m_fpsCap);
+}
+
 QString AndroidDisplay::qtBuiltWith() const
 {
     return QStringLiteral(QT_VERSION_STR);
@@ -89,7 +130,8 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
     }
     m_output = output;
     output->setSizeFollowsWindow(false);
-    const QWaylandOutputMode mode(m_screenSize, 60'000);
+    readRefresh();
+    const QWaylandOutputMode mode(m_screenSize, m_refresh);
     output->addMode(mode, true);
     output->setCurrentMode(mode);
     m_seat = compositor->defaultSeat();
@@ -102,6 +144,8 @@ void AndroidDisplay::fixScreenSize(const QSize &size)
         return;
     m_screenFixed = true;
     m_screenSize = { };
+    // Android reads the rate with the size, as it starts.
+    readRefresh();
     setScreenSize(size);
 }
 
@@ -117,7 +161,7 @@ bool AndroidDisplay::setScreenSize(const QSize &size)
         return false;
     m_screenSize = even;
     if (m_output) {
-        const QWaylandOutputMode mode(even, 60'000);
+        const QWaylandOutputMode mode(even, m_refresh);
         m_output->addMode(mode, true);
         m_output->setCurrentMode(mode);
     }

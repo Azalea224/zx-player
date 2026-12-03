@@ -3,8 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ZxPlayer.Style
 
-// The Settings tab's Display section (docs/frontend.md): whether
-// Android's screen follows the window, a setting of the window's own, and
+// The Settings tab's Display section (docs/frontend.md): the window's own
+// settings (whether Android's screen follows the window, how many pixels
+// it gets, the most frames a second, and the frame counter), and
 // Android's screen density and its display's reconnect, which are
 // Android's properties (GetTuning, docs/api.md). Those two are picked
 // first and applied together, since applying stops Android and asks for
@@ -13,8 +14,32 @@ import ZxPlayer.Style
 ColumnLayout {
     id: section
 
-    // The window's setting.
+    // The window's settings: `renderMode` as AndroidDisplay.renderSize
+    // takes it, `fpsCap` in frames a second with 0 for the monitor's rate.
     property bool followWindow: false
+    property string renderMode: ""
+    property int fpsCap: 0
+    property bool showFps: false
+    readonly property var renderModes: [{
+        "mode": "",
+        "name": qsTr("The window's size")
+    }, {
+        "mode": "75",
+        "name": qsTr("75 % of the window")
+    }, {
+        "mode": "50",
+        "name": qsTr("50 % of the window")
+    }, {
+        "mode": "1440",
+        "name": qsTr("1440p")
+    }, {
+        "mode": "1080",
+        "name": qsTr("1080p")
+    }, {
+        "mode": "720",
+        "name": qsTr("720p")
+    }]
+    readonly property var fpsCaps: [0, 120, 90, 60, 30]
     // The daemon has Android's properties (capability `tuning`), and has
     // told them.
     property bool available: false
@@ -62,6 +87,9 @@ ColumnLayout {
     readonly property bool hasPending: Object.keys(pending).length > 0
 
     signal followWindowRequested(bool follow)
+    // One of the window's other settings, by its key in the store:
+    // `renderSize`, `fpsCap` or `showFps`.
+    signal settingRequested(string key, var value)
     signal changeRequested(var options)
 
     function densityName(dpi: int) : string {
@@ -138,6 +166,129 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: renderTitle
+
+                        text: qsTr("Android's resolution")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Fewer pixels are less work for the graphics card, so games run faster; the picture is scaled to the window. From Android's next start.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                ComboBox {
+                    objectName: "renderMode"
+                    Accessible.name: renderTitle.text
+                    Layout.preferredWidth: 210
+                    model: section.renderModes.map((entry) => {
+                        return entry.name;
+                    })
+                    currentIndex: Math.max(0, section.renderModes.findIndex((entry) => {
+                        return entry.mode === section.renderMode;
+                    }))
+                    onActivated: (index) => {
+                        section.settingRequested("renderSize", section.renderModes[index].mode);
+                        currentIndex = Qt.binding(() => {
+                            return Math.max(0, section.renderModes.findIndex((entry) => {
+                                return entry.mode === section.renderMode;
+                            }));
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: capTitle
+
+                        text: qsTr("Frame rate limit")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("The most frames a second Android is told its screen shows. A lower limit keeps the machine cooler and quieter. From Android's next start.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                ComboBox {
+                    objectName: "fpsCap"
+                    Accessible.name: capTitle.text
+                    Layout.preferredWidth: 210
+                    model: section.fpsCaps.map((cap) => {
+                        return cap === 0 ? qsTr("The monitor's") : qsTr("%1 fps").arg(cap);
+                    })
+                    currentIndex: Math.max(0, section.fpsCaps.indexOf(section.fpsCap))
+                    onActivated: (index) => {
+                        section.settingRequested("fpsCap", section.fpsCaps[index]);
+                        currentIndex = Qt.binding(() => {
+                            return Math.max(0, section.fpsCaps.indexOf(section.fpsCap));
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: fpsTitle
+
+                        text: qsTr("Show frames per second")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("A number at the foot of the bar beside an app: how many frames a second the app draws.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                Switch {
+                    objectName: "showFps"
+                    Accessible.name: fpsTitle.text
+                    checked: section.showFps
+                    onToggled: {
+                        section.settingRequested("showFps", checked);
+                        checked = Qt.binding(() => {
+                            return section.showFps;
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
                 visible: section.available && section.loaded
                 spacing: 12
 
@@ -163,7 +314,7 @@ ColumnLayout {
                 ComboBox {
                     objectName: "density"
                     Accessible.name: densityTitle.text
-                    Layout.preferredWidth: 170
+                    Layout.preferredWidth: 210
                     enabled: section.supported && !section.busy
                     model: section.densities.map(section.densityName)
                     currentIndex: section.densities.indexOf(section.pickedDensity >= 0 ? section.pickedDensity : section.density)

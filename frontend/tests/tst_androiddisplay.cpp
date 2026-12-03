@@ -34,6 +34,55 @@ class TestAndroidDisplay : public QObject
     Q_OBJECT
 
 private slots:
+    void theRefreshRateIsTheMonitorsUpToTheCap()
+    {
+        // In mHz, as a Wayland output mode has it.
+        QCOMPARE(AndroidDisplay::refreshFor(60, 0), 60'000);
+        QCOMPARE(AndroidDisplay::refreshFor(143.98, 0), 143'980);
+        QCOMPARE(AndroidDisplay::refreshFor(144, 90), 90'000);
+        QCOMPARE(AndroidDisplay::refreshFor(144, 30), 30'000);
+        // A cap above the monitor's rate changes nothing.
+        QCOMPARE(AndroidDisplay::refreshFor(60, 120), 60'000);
+        // A monitor that tells no rate.
+        QCOMPARE(AndroidDisplay::refreshFor(0, 0), 60'000);
+        QCOMPARE(AndroidDisplay::refreshFor(-1, 30), 30'000);
+
+        AndroidDisplay display;
+        QCOMPARE(display.fpsCap(), 0);
+        QCOMPARE(display.refreshRate(), 60.0);
+        QSignalSpy changed(&display, &AndroidDisplay::fpsCapChanged);
+        display.setFpsCap(30);
+        display.setFpsCap(30);
+        display.setFpsCap(-5);
+        QCOMPARE(changed.size(), 2);
+        QCOMPARE(display.fpsCap(), 0);
+        // With no output, as here, the next boot's rate is the cap's or 60.
+        display.setFpsCap(30);
+        display.fixScreenSize(QSize(1280, 720));
+        QCOMPARE(display.refreshRate(), 30.0);
+    }
+
+    void theRenderSizeIsTheStagesOrSmaller()
+    {
+        const QSize stage(1872, 1040);
+        QCOMPARE(AndroidDisplay::renderSize(stage, QString()), stage);
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"window"_s), stage);
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"junk"_s), stage);
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"75"_s), QSize(1404, 780));
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"50"_s), QSize(936, 520));
+        // A fixed height keeps the stage's shape.
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"720"_s), QSize(1296, 720));
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"1080"_s), QSize(1944, 1080));
+        QCOMPARE(AndroidDisplay::renderSize(QSize(1000, 2000), u"1440"_s), QSize(720, 1440));
+        QCOMPARE(AndroidDisplay::renderSize(QSize(), u"720"_s), QSize());
+        QCOMPARE(AndroidDisplay::renderSize(QSize(0, 500), u"50"_s), QSize(0, 500));
+
+        // Fixing the screen still evens it and keeps it at least 640×360.
+        AndroidDisplay display;
+        display.fixScreenSize(AndroidDisplay::renderSize(QSize(1000, 500), u"50"_s));
+        QCOMPARE(display.screenSize(), QSize(640, 360));
+    }
+
     void theScreenIsFixedOncePerBoot()
     {
         AndroidDisplay display;

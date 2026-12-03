@@ -1135,6 +1135,29 @@ the maintainer's.
   Checked: `tst_tuningmodel` against `MockDaemon`,
   `tst_displaysettings.qml`, and a look at the section rendered
   offscreen.
+* **Android's resolution** (2.2). The setting `renderSize` (the window's
+  size, 75 % or 50 % of it, or 1440p, 1080p, 720p with the stage's
+  shape; `AndroidDisplay.renderSize`) decides the size Android's screen
+  is fixed at as Android starts, and resized to where the window is
+  followed. The view already scales Android's screen to the stage and
+  maps touches through the surface, so nothing else changes. Still even,
+  and at least 640×360.
+* **The monitor's refresh rate, with a limit** (2.3). The output's mode
+  had a fixed 60 Hz; it now has the rate of the screen the window is on,
+  no higher than the setting `fpsCap` (30, 60, 90, 120, or 0 for none;
+  `AndroidDisplay.refreshFor`), read when Android's screen is fixed, so
+  from Android's next start. **Not known:** whether Waydroid's
+  hwcomposer paces Android by the mode's rate. The window still sends
+  frame callbacks at the desktop's pace, so the limit may need those
+  held back too; to see on hardware with the counter.
+* **A frame counter** (2.5). `FrameCounter` counts the commits of the
+  current app's surface over a second (`QWaylandSurface::redraw`), and
+  with the setting `showFps` the rail shows the number at its foot. It
+  is what the app hands over, not what the desktop shows. **Not known:**
+  whether the hwcomposer commits the window's surface once per frame or
+  only its layers' subsurfaces, where the number would read low.
+* Checked: `tst_androiddisplay` (the rate, the sizes), `tst_framecounter`
+  (counting with a surface of no client), `tst_displaysettings.qml`.
 
 ### Checks
 

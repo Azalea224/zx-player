@@ -398,6 +398,7 @@ ApplicationWindow {
 
                 AndroidView {
                     current: StackLayout.isCurrentItem && Window.active
+                    showFps: Settings.values.showFps === true
                 }
 
             }
@@ -512,9 +513,10 @@ ApplicationWindow {
     AndroidCompositor {
         outputWindow: window
         windows: androidWindows
-        // Asked for in the settings' file until Settings has a switch
-        // for it (docs/frontend.md, "Following the window").
+        // From Settings' Display section.
         followsWindow: Settings.values.followWindow === true
+        renderMode: Settings.values.renderSize ?? ""
+        fpsCap: Settings.values.fpsCap ?? 0
         // Android's screen when Android starts: the stage beside the rail.
         stageSize: Qt.size(Math.round((pages.width - AndroidDisplay.railWidth) * window.pixelRatio), Math.round(pages.height * window.pixelRatio))
     }

@@ -39,6 +39,7 @@ qt_add_qml_module(zxplayer_core
         src/controls.h src/controls.cpp
         src/daemonclient.h src/daemonclient.cpp
         src/dbusvalue.h src/dbusvalue.cpp
+        src/framecounter.h src/framecounter.cpp
         src/imagesmodel.h src/imagesmodel.cpp
         src/networkmodel.h src/networkmodel.cpp
         src/settings.h src/settings.cpp

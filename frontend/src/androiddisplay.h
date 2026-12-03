@@ -28,6 +28,11 @@ class AndroidDisplay : public QObject
     Q_PROPERTY(QSize screenSize READ screenSize NOTIFY screenSizeChanged)
     /// Android runs with a screen size from the window.
     Q_PROPERTY(bool screenFixed READ screenFixed NOTIFY screenSizeChanged)
+    /// The most frames a second Android is told its screen shows, or 0 for
+    /// the monitor's own rate (refreshFor). Android reads it as it starts.
+    Q_PROPERTY(int fpsCap READ fpsCap WRITE setFpsCap NOTIFY fpsCapChanged)
+    /// The rate Android's screen was last given, in frames a second.
+    Q_PROPERTY(qreal refreshRate READ refreshRate NOTIFY screenSizeChanged)
     /// The compositor's seat, which Android's input goes through, once set up.
     Q_PROPERTY(QWaylandSeat *seat READ seat NOTIFY seatChanged)
     /// The control rail beside Android's screen, in the window's units: the
@@ -71,7 +76,21 @@ public:
     /// between any two.
     static bool qtMatches(const QString &builtWith, const QString &running);
 
+    /// The refresh rate for Android's screen in mHz, as a Wayland output
+    /// mode has it: the monitor's (`screenHz`), no more than `cap` frames a
+    /// second where `cap` is over 0, and 60 where the monitor tells none.
+    static int refreshFor(qreal screenHz, int cap);
+    /// Android's screen for a stage of `stage` pixels and the setting
+    /// `mode`: the stage itself ("" or anything unknown), a share of it
+    /// ("75", "50": percent of each side), or a fixed height with the
+    /// stage's shape ("720", "1080", "1440"). Fewer pixels are less work
+    /// for the graphics card; the window scales the picture to fit.
+    Q_INVOKABLE static QSize renderSize(const QSize &stage, const QString &mode);
+
     QString socketName() const { return m_socketName; }
+    int fpsCap() const { return m_fpsCap; }
+    void setFpsCap(int cap);
+    qreal refreshRate() const { return m_refresh / 1000.0; }
     QSize screenSize() const { return m_screenSize; }
     bool screenFixed() const { return m_screenFixed; }
     QWaylandSeat *seat() const { return m_seat; }
@@ -121,6 +140,7 @@ public:
 
 signals:
     void screenSizeChanged();
+    void fpsCapChanged();
     void seatChanged();
     void screenshotDirChanged();
     void screenshotSaved(const QString &path);
@@ -128,10 +148,15 @@ signals:
 
 private:
     bool setScreenSize(const QSize &size);
+    /// The monitor's rate and the cap, read anew (refreshFor).
+    void readRefresh();
 
     QString m_socketName;
     QSize m_screenSize { 1280, 720 };
     bool m_screenFixed = false;
+    int m_fpsCap = 0;
+    /// In mHz.
+    int m_refresh = 60'000;
     QWaylandCompositor *m_compositor = nullptr;
     QWaylandSeat *m_seat = nullptr;
     QWaylandOutput *m_output = nullptr;

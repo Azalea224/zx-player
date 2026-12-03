@@ -22,6 +22,8 @@ TestCase {
         followSpy.clear();
         changeSpy.target = section;
         changeSpy.clear();
+        settingSpy.target = section;
+        settingSpy.clear();
         return section;
     }
 
@@ -42,6 +44,38 @@ TestCase {
         verify(!toggle.checked);
         section.followWindow = true;
         verify(toggle.checked);
+    }
+
+    function test_the_windows_other_settings_ask_by_their_key() {
+        const section = makeSection();
+        const render = child(section, "renderMode");
+        compare(render.currentText, "The window's size");
+        render.activated(section.renderModes.findIndex((entry) => {
+            return entry.mode === "720";
+        }));
+        compare(settingSpy.count, 1);
+        compare(settingSpy.signalArguments[0][0], "renderSize");
+        compare(settingSpy.signalArguments[0][1], "720");
+        // What the store has shows, also a value it doesn't know.
+        section.renderMode = "720";
+        compare(render.currentText, "720p");
+        section.renderMode = "junk";
+        compare(render.currentText, "The window's size");
+        const cap = child(section, "fpsCap");
+        compare(cap.currentText, "The monitor's");
+        cap.activated(section.fpsCaps.indexOf(30));
+        compare(settingSpy.signalArguments[1][0], "fpsCap");
+        compare(settingSpy.signalArguments[1][1], 30);
+        section.fpsCap = 30;
+        compare(cap.currentText, "30 fps");
+        const fps = child(section, "showFps");
+        verify(!fps.checked);
+        mouseClick(fps);
+        compare(settingSpy.signalArguments[2][0], "showFps");
+        compare(settingSpy.signalArguments[2][1], true);
+        verify(!fps.checked);
+        section.showFps = true;
+        verify(fps.checked);
     }
 
     function test_following_says_when_the_driver_wants_the_reconnect() {
@@ -157,6 +191,9 @@ TestCase {
             const section = makeSection(props);
             verify(section.visible);
             verify(child(section, "followWindow").visible);
+            verify(child(section, "renderMode").visible);
+            verify(child(section, "fpsCap").visible);
+            verify(child(section, "showFps").visible);
             verify(!child(section, "density").visible);
             verify(!child(section, "reconnect").visible);
             verify(!child(section, "displayApply").visible);
@@ -170,7 +207,7 @@ TestCase {
     // TestCase is invisible by default, and clicks only reach visible items.
     visible: true
     width: 600
-    height: 600
+    height: 900
 
     Component {
         id: sectionComponent
@@ -185,6 +222,12 @@ TestCase {
         id: followSpy
 
         signalName: "followWindowRequested"
+    }
+
+    SignalSpy {
+        id: settingSpy
+
+        signalName: "settingRequested"
     }
 
     SignalSpy {
