@@ -554,7 +554,11 @@ Machine state left: driver mode venus (the maintainer's change),
 `wd-venus.service` started and not enabled, Android's navigation bar
 hidden with `androidNavbar` false in the settings to match.
 
-Installed on 2026-12-03 from `0e6178c`, at the maintainer's request for
+Installed on 2026-12-03 from `9a6ff2d`, with Android off and no window
+open, for the maintainer's next tests. Checked after it: `zxctl status`
+and `zxctl adb` answer (supported). The installed window wasn't opened.
+
+Installed before that on 2026-12-03 from `0e6178c`, at the maintainer's request for
 their tests, with Android off and no window open: the foundations, job
 2's display settings, themes, removal through adb and the navigation
 bar's switch. Checked after it: `zxctl tuning` (supported, `navbar`
