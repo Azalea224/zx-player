@@ -538,7 +538,14 @@ from a mockup: the control rail on the right, Android's screen matching
 the window, zx-player's Home as the home screen, the same design
 tightened, the current tab in a rounded outline.
 
-Installed again on 2026-12-03 from `f22e6b6`, at the maintainer's request,
+Installed on 2026-12-03 from `0e6178c`, at the maintainer's request for
+their tests, with Android off and no window open: the foundations, job
+2's display settings, themes, removal through adb and the navigation
+bar's switch. Checked after it: `zxctl tuning` (supported, `navbar`
+true) and `zxctl adb` (supported, the key not listed yet, which needs
+Android up). Android wasn't started and the window wasn't opened.
+
+Installed before that on 2026-12-03 from `f22e6b6`, at the maintainer's request,
 with Android off and no window open: the second app's fix, the update
 check, ARM translation and the presets. Checked after it: the daemon's
 capabilities (with `translation` and `update`), and `zxctl translation`
