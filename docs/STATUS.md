@@ -1,10 +1,60 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-03 (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
 verification log), and for the frontend `docs/frontend.md`.
+
+## Handoff after 0.3.0 (2026-12-03)
+
+**State.** 0.3.0 is tagged, pushed and published with its changelog as
+the notes; `main` is pushed up to `ae13c31`, and this section's commit
+is local. The maintainer's machine has the 0.3.0 build from
+`install.fish` (`zx-player --version` says 0.3.0), Android stopped, no
+window open, waydroid-nvidia in glibc-shim mode, libhoudini installed,
+Android's navigation bar hidden (`androidNavbar` false), `followWindow`
+true in the settings (it now only scales here, see below).
+
+**Proven on hardware that day** (integration doc §7): Honkai: Star Rail
+(libhoudini) and Clash of Clans at 60 frames a second with mapped
+controls, uninstall over adb, the navigation bar over adb, the frame
+limit and the counter, `--launch`.
+
+**Built, and waiting for the maintainer's eyes in the installed
+window:** the status strip at the bottom left, the navigation bar's
+switch in Settings (seen only through `zxctl`), the light themes'
+contrast, the rail's fullscreen button (the fix was seen in a bare Qt
+window with the same handlers), a resize scaling instead of cutting.
+
+**Next, in the roadmap's order** (`docs/ROADMAP.md`): job 2 for 0.4.0.
+Moved there from 0.3.0 by the maintainer: 0.3 (density and device
+profile on hardware) and 1.5 (following the window with
+waydroid-nvidia's reconnect property, `zxctl tuning set --reconnect
+on`, the maintainer's password, then a game resized: "leave it for a
+later update").
+
+**Known and open:**
+* Twice the game's picture went black in the window after a resize
+  while Android's own screenshot showed it; not reproduced with only
+  the window resized (frontend.md, "A resize where Android keeps its
+  size").
+* Android came up once without a network after the switch to
+  libhoudini; a restart cured it (integration doc §7).
+* The hwcomposer died under surfaceflinger in the night's tests
+  (`DEAD_OBJECT`); not seen again in glibc-shim.
+* venus mode: Clash of Clans stayed black once. Not looked into since
+  glibc-shim works; it may be the first point above and not venus.
+* Star Rail ignores a held D-pad key after a loading screen; the
+  game's, left alone.
+* `tst_e2e`'s uninstall step still expects Android's dialog; old
+  `zx-player-<pid>` sockets are left in `$XDG_RUNTIME_DIR`; at 606
+  pixels wide the tabs run into the state pill.
+
+**Testing on the maintainer's desktop:** resize or move only
+zx-player's own window (start it floating and name it by address);
+never open helper windows on a workspace with theirs, and never run a
+window command without a window named.
 
 ## Where things are
 
@@ -566,7 +616,10 @@ the tag `0.3.0` were pushed the same day at the maintainer's word, and
 the release is published (the package, both PKGBUILDs, the source and
 checksums).
 
-Installed on 2026-12-03 from `acd8af3`, with Android off and no window
+Installed on 2026-12-03 from `ae13c31` (0.3.0's code), at the
+maintainer's request, with Android off and no window open.
+
+Installed before that on 2026-12-03 from `acd8af3`, with Android off and no window
 open: the fullscreen and resize fixes.
 
 Installed before that on 2026-12-03 from `8f3b1a2`, at the maintainer's word with
