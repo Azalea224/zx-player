@@ -186,9 +186,9 @@ Rules, not features: the whole cost of other systems until job 3.
   (`ee16fa7`; seen headless on Home).
 - [x] **1.7** (0.3.0) Leaving fullscreen leaves the window maximized in
   Hyprland: fixed 2026-12-03 (frontend.md).
-- [ ] **1.8** (0.3.0) Tag 0.3.0 once jobs 0 and 1 are ticked. The
-  version and its changelog are set (2026-12-03); the push and the tag
-  are the maintainer's.
+- [x] **1.8** (0.3.0) Tag 0.3.0: pushed with `main` on 2026-12-03 at the
+  maintainer's word, and the release is published with the changelog's
+  section as its notes.
 
 ## Job 2: games run, and can be got (0.4.0)
 
