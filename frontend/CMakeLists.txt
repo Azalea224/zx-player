@@ -41,6 +41,7 @@ qt_add_qml_module(zxplayer_core
         src/dbusvalue.h src/dbusvalue.cpp
         src/imagesmodel.h src/imagesmodel.cpp
         src/networkmodel.h src/networkmodel.cpp
+        src/settings.h src/settings.cpp
         src/touchmapper.h src/touchmapper.cpp
         src/updatemodel.h src/updatemodel.cpp
         src/translationmodel.h src/translationmodel.cpp
