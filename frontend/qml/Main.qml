@@ -496,6 +496,9 @@ ApplicationWindow {
     AndroidCompositor {
         outputWindow: window
         windows: androidWindows
+        // Asked for in the settings' file until Settings has a switch
+        // for it (docs/frontend.md, "Following the window").
+        followsWindow: Settings.values.followWindow === true
         // Android's screen when Android starts: the stage beside the rail.
         stageSize: Qt.size(Math.round((pages.width - AndroidDisplay.railWidth) * window.pixelRatio), Math.round(pages.height * window.pixelRatio))
     }

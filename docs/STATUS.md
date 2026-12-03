@@ -353,7 +353,12 @@ verification log), and for the frontend `docs/frontend.md`.
      set, and taps then miss, so it isn't on `main`. **Next:** the
      maintainer's call whether to try that property (root, in
      Waydroid's config; the fork doesn't vouch for this image), then
-     the branch again with it.
+     the branch again with it. **Since 2026-12-03 on `main`, off by
+     default** (`"followWindow": true` in
+     `~/.config/zx-player/settings.json`; frontend.md, "Foundations
+     after 0.2.0"), with every open window configured, overlays too.
+     The property can be set with `zxctl tuning set --reconnect on`
+     (the password; Android stops). To try: both together.
    * **ARM apps:** few apps run without an ARM translation layer.
      **Built** the same day at the maintainer's request (item 9).
    * **Button mapping's profile for Calculator** has a d-pad from the

@@ -18,21 +18,24 @@ WaylandCompositor {
     // Android starts (F7, "Match the window"), and again after the window
     // was resized.
     required property size stageSize
+    // Android's screen follows the window after a resize (followWindow).
+    // Off unless asked for: waydroid-nvidia's hwcomposer keeps its size
+    // without a property of its own, and taps then miss (integration doc
+    // §7, 2026-12-03).
+    property bool followsWindow: false
+    // Every window of Android's that is open, overlays too, which get no
+    // tab (AndroidWindows) but the same screen.
+    property var toplevels: []
 
     // Android's screen at the stage's size, once a resize of the window
     // has settled: a configure of another size re-plugs Android's display
     // (integration doc §6.16, Size). Only the window's own size starts it:
     // a banner that takes room from the stage for a moment doesn't.
     function followWindow() {
-        if (!AndroidDisplay.resizeScreen(stageSize))
+        if (!followsWindow || !AndroidDisplay.resizeScreen(stageSize))
             return ;
 
-        for (let row = 0; row < windows.count; ++row) {
-            const toplevel = windows.toplevelAt(row) as XdgToplevel;
-            if (toplevel)
-                toplevel.sendMaximized(AndroidDisplay.screenSize);
-
-        }
+        for (const toplevel of toplevels) (toplevel as XdgToplevel).sendMaximized(AndroidDisplay.screenSize)
         AndroidDisplay.flush();
     }
 
@@ -73,6 +76,12 @@ WaylandCompositor {
                 AndroidDisplay.fixScreenSize(waylandCompositor.stageSize);
 
             toplevel.sendMaximized(AndroidDisplay.screenSize);
+            waylandCompositor.toplevels.push(toplevel);
+            xdgSurface.surface.surfaceDestroyed.connect(() => {
+                waylandCompositor.toplevels = waylandCompositor.toplevels.filter((other) => {
+                    return other !== toplevel;
+                });
+            });
             waylandCompositor.windows.add(toplevel, xdgSurface);
         }
     }

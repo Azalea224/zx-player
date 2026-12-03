@@ -1082,13 +1082,29 @@ them stand on.
   itself, so the desktop may only mark it as wanting attention; passing
   the second process's activation token along is left for the desktop
   shortcuts.
+* **Following the window.** The parked branch
+  `wip/resize-follows-window` is on `main` now, behind a setting that is
+  off unless asked for: `"followWindow": true` in the settings' file
+  (a switch comes with Settings' Display section, which will turn it on
+  by itself where the hwcomposer re-plugs: upstream's always, and
+  waydroid-nvidia's with `SetTuning`'s `reconnect`). On, the window's
+  compositor waits 400 ms after the last change of the window's size,
+  gives Android's screen the stage's new size
+  (`AndroidDisplay.resizeScreen`) and sends every open window of
+  Android's a configure with it, the overlays without a tab too
+  (`AndroidCompositor.toplevels`). Off, as shipped: the size is fixed
+  when Android's first window comes, and the picture is scaled after a
+  resize.
 * **Checked** with unit tests (`tst_settings`, `tst_windowinstance`: two
   connections on the private bus as the two processes), and headless
   with the built binary on a private bus: a second, a third with junk
   for a package and a fourth zx-player each exited 0 while the first
   kept running, and `busctl` reached `Activate`. **Not checked:** the
-  app actually opening from `--launch` against Android, and what the
-  desktop does on `requestActivate()`.
+  app actually opening from `--launch` against Android, what the
+  desktop does on `requestActivate()`, and following the window against
+  any Android (`tst_androiddisplay` has the screen's side of it): with
+  waydroid-nvidia it needs the reconnect property first, and nobody has
+  run it with upstream's hwcomposer.
 
 ### Checks
 
