@@ -552,7 +552,9 @@ abort with Star Rail, the hwcomposer dying in one driver mode, a black
 screen under ANGLE in venus mode); what to try next is in §7 and is
 the maintainer's. Also open: `tst_e2e`'s uninstall step still expects
 Android's dialog; old `zx-player-<pid>` sockets are left in
-`$XDG_RUNTIME_DIR`; fullscreen leaves the window maximized (1.7).
+`$XDG_RUNTIME_DIR`. Fullscreen leaving the window maximized (1.7) is
+fixed, and so is a resize cutting Android's picture where the
+hwcomposer keeps its size (frontend.md).
 Machine state left: driver mode venus (the maintainer's change),
 `wd-venus.service` started and not enabled, Android's navigation bar
 hidden with `androidNavbar` false in the settings to match.

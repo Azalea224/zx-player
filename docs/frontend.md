@@ -755,6 +755,29 @@ with the current tab in a rounded outline. Built the same day:
   it shows. Leaving fullscreen from the rail leaves the window maximized
   in Hyprland (its fullscreen state 1); leaving it as the app tabs close
   doesn't (state 0).
+* **Leaving fullscreen, fixed** (2026-12-03). Hyprland tells a tiled
+  window that it is maximized, Qt takes that for the window's state, and
+  after `unset_fullscreen` Hyprland leaves the window maximized for
+  real, at another size than its tile (seen with a bare Qt window, so
+  not ours). `Main.qml` keeps the size the window had outside fullscreen
+  (`restSize`) and, 150 ms after fullscreen is left, asks a window that
+  is maximized at another size to be normal again. One that was
+  maximized before comes back at its old size and is left alone.
+  Checked on Hyprland with a bare Qt window running the same handlers,
+  twice in and out; not by a click on the rail in the app itself.
+* **A resize where Android keeps its size, fixed** (2026-12-03). With
+  `followWindow` on and waydroid-nvidia's hwcomposer without its
+  reconnect property, a smaller window showed the left part of
+  Android's screen instead of all of it: the window told Android the
+  new size, Android kept the old one, and the hwcomposer cut its
+  picture to what it was told. The compositor now follows only where
+  Android takes the size (`GetTuning`: `reconnect_known` false, or
+  `reconnect` true), and scales the picture otherwise. Seen on hardware
+  with Clash of Clans and only the window resized: whole and scaled at
+  five sizes. **Not tried:** following with the reconnect property on,
+  with a game. **Not explained:** twice during these tests the game's
+  picture went black in the window after a resize while Android's own
+  screenshot showed it; it didn't come back in the later runs.
 
 ### F8: as built (2026-12-02)
 

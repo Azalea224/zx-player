@@ -122,6 +122,14 @@ ApplicationWindow {
 
         return apps.listError !== "" && !apps.loading ? contents.listFailed : contents.loading;
     }
+    // Leaving fullscreen. A tiling compositor tells its tiled windows that
+    // they are maximized, and Hyprland then leaves one that was fullscreen
+    // maximized for real, at another size than before. So: the size the
+    // window had outside fullscreen is kept, and one that comes back from
+    // fullscreen maximized at a different size is asked to be normal
+    // again. A window that was maximized before comes back as it was.
+    property size restSize: Qt.size(width, height)
+    property bool wasFullScreen: false
 
     // Scroll to the app just installed, once the list has it.
     function reveal() {
@@ -203,6 +211,12 @@ ApplicationWindow {
         apps.launch(packageName);
     }
 
+    function keepRestSize() {
+        if (visibility !== Window.FullScreen && !unmaximize.running)
+            restSize = Qt.size(width, height);
+
+    }
+
     // The theme's colors, for everything that reads the palette.
     palette.window: Theme.window
     palette.windowText: Theme.text
@@ -218,12 +232,23 @@ ApplicationWindow {
     palette.dark: Theme.accent
     palette.toolTipBase: Theme.control
     palette.toolTipText: Theme.text
+    onWidthChanged: keepRestSize()
+    onHeightChanged: keepRestSize()
+    onVisibilityChanged: {
+        if (wasFullScreen && visibility !== Window.FullScreen)
+            unmaximize.restart();
+
+        wasFullScreen = visibility === Window.FullScreen;
+    }
+    onNavbarWantedChanged: tellNavbar()
+    onSituationChanged: {
+        payOwedLaunch();
+        tuningHere.refresh();
+    }
+    onNavbarTellableChanged: tellNavbar()
     // Android's display ends with this window: stop Android first, after
     // asking while apps are open in it (F7). If the window quits anyway, the
     // daemon stops Android once this process has left the bus.
-    onNavbarWantedChanged: tellNavbar()
-    onSituationChanged: payOwedLaunch()
-    onNavbarTellableChanged: tellNavbar()
     onClosing: (close) => {
         if (quitting || !androidHere)
             return ;
@@ -245,6 +270,19 @@ ApplicationWindow {
     minimumHeight: 320
     visible: true
     title: qsTr("zx-player")
+
+    Timer {
+        id: unmaximize
+
+        // Once the compositor has said the window's size out of fullscreen.
+        interval: 150
+        onTriggered: {
+            if (window.visibility === Window.Maximized && (window.width !== window.restSize.width || window.height !== window.restSize.height))
+                window.showNormal();
+            else
+                window.restSize = Qt.size(window.width, window.height);
+        }
+    }
 
     Item {
         anchors.fill: parent
@@ -600,11 +638,23 @@ ApplicationWindow {
         wanted: Settings.values.gameMode === true && androidWindows.count > 0
     }
 
+    // Whether this machine's hwcomposer follows a resize (GetTuning),
+    // asked again as Android's state changes: the property is set with
+    // Android stopped.
+    TuningModel {
+        id: tuningHere
+
+        client: DaemonClient
+    }
+
     AndroidCompositor {
         outputWindow: window
         windows: androidWindows
-        // From Settings' Display section.
-        followsWindow: Settings.values.followWindow === true
+        // From Settings' Display section, and only where Android takes a
+        // new size: a hwcomposer that needs its reconnect property for
+        // that (waydroid-nvidia's) and hasn't got it keeps its old size
+        // and shows a part of it, so there the picture is scaled instead.
+        followsWindow: Settings.values.followWindow === true && tuningHere.loaded && (!tuningHere.reconnectKnown || tuningHere.reconnect)
         renderMode: Settings.values.renderSize ?? ""
         fpsCap: Settings.values.fpsCap ?? 0
         // Android's screen when Android starts: the stage beside the rail.

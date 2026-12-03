@@ -183,8 +183,8 @@ Rules, not features: the whole cost of other systems until job 3.
   on waydroid-nvidia, and once with upstream's hwcomposer.
 - [x] **1.6** (0.3.0) A banner no longer shrinks Android's screen
   (`ee16fa7`; seen headless on Home).
-- [ ] **1.7** (0.3.0) Leaving fullscreen leaves the window maximized in
-  Hyprland: look on the desktop, then fix.
+- [x] **1.7** (0.3.0) Leaving fullscreen leaves the window maximized in
+  Hyprland: fixed 2026-12-03 (frontend.md).
 - [ ] **1.8** (0.3.0) Tag 0.3.0 once jobs 0 and 1 are ticked.
 
 ## Job 2: games run, and can be got (0.4.0)
