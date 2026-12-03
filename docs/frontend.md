@@ -773,8 +773,12 @@ with the current tab in a rounded outline. Built the same day:
   is held, a finger of its own, 3 to 9, beside the mouse's 0 and the
   pinch's 1 and 2, so together they stay within Android's 10; an eighth
   control at once waits. A Tap holds its finger. A D-pad lands on its
-  center and slides toward the held keys (diagonals at the same reach,
-  opposite keys cancelling), and lifts when none is held. A Swipe runs
+  center and glides toward the held keys (diagonals at the same reach),
+  center to edge in 60 ms and on from wherever it is when the keys
+  change; with opposite keys held it goes back to the center and stays
+  down, and it lifts when none is held. (It jumped there at once until
+  2026-12-03, which felt clunky in Star Rail and Clash of Clans; the
+  glide is not yet felt on hardware.) A Swipe runs
   from its start to its end once a press, released or not. A Repeat taps
   for 40 ms of every 100. Each point is a touch frame of its own, sent at
   once.

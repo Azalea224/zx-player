@@ -545,7 +545,8 @@ counter (now a cell), `--launch`, the navigation bar (now over adb, at
 once). Fixed and seen only in tests: the changes panel at the bottom
 left, the light themes' contrast. **Since then both games play** at 60 frames a second in glibc-shim
 mode, Star Rail with libhoudini (the maintainer, the same evening);
-the D-pad feels a little clunky, not yet looked into. Before that no
+the D-pad felt a little clunky, and its finger now glides instead
+of jumping, which the maintainer has yet to feel. Before that no
 3D game played, for three different reasons outside the window (libndk's
 abort with Star Rail, the hwcomposer dying in one driver mode, a black
 screen under ANGLE in venus mode); what to try next is in §7 and is

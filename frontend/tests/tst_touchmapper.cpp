@@ -124,7 +124,7 @@ private slots:
         QVERIFY(rig.take().isEmpty());
     }
 
-    void theDPadSlidesFromItsCenter()
+    void theDPadGlidesFromItsCenter()
     {
         Control pad;
         pad.type = Control::Type::DPad;
@@ -132,11 +132,23 @@ private slots:
         pad.radius = 0.1;
         pad.keys = { Qt::Key_W, Qt::Key_A, Qt::Key_S, Qt::Key_D };
         Rig rig({ pad });
-        // 0.1 of 500 pixels: 50 out from the center.
+        // 0.1 of 500 pixels: 50 out from the center, in 60 ms. The finger
+        // lands on the center and doesn't move in the same instant.
         rig.mapper.press(Qt::Key_W);
+        QCOMPARE(rig.take(), (QList<Touch> { { 3, Down, { 500, 250 } } }));
+        rig.at(30);
+        rig.at(60);
+        rig.at(90);
         QCOMPARE(rig.take(),
-                 (QList<Touch> { { 3, Down, { 500, 250 } }, { 3, Move, { 500, 200 } } }));
+                 (QList<Touch> { { 3, Move, { 500, 225 } }, { 3, Move, { 500, 200 } } }));
+        // Another key, later: it glides on from where it is, at the same
+        // pace, not in one jump.
+        rig.time = 200;
         rig.mapper.press(Qt::Key_D);
+        QVERIFY(rig.take().isEmpty());
+        rig.at(206);
+        QCOMPARE(rig.take().size(), 1);
+        rig.at(300);
         const qreal d = 50 / std::sqrt(2.0);
         const QList<Touch> diagonal = rig.take();
         QCOMPARE(diagonal.size(), 1);
@@ -144,16 +156,33 @@ private slots:
         QVERIFY(qAbs(diagonal.at(0).point.x() - (500 + d)) < 0.01);
         QVERIFY(qAbs(diagonal.at(0).point.y() - (250 - d)) < 0.01);
         rig.mapper.release(Qt::Key_W);
+        rig.at(400);
         QCOMPARE(rig.take(), (QList<Touch> { { 3, Move, { 550, 250 } } }));
-        rig.mapper.release(Qt::Key_D);
-        QCOMPARE(rig.take(), (QList<Touch> { { 3, Up, { 550, 250 } } }));
-        // Opposite keys cancel out: no finger.
+        // Turning around: with both keys down the finger heads for the
+        // center without lifting, then on to the other side.
+        rig.time = 500;
         rig.mapper.press(Qt::Key_A);
+        rig.at(530);
+        QCOMPARE(rig.take(), (QList<Touch> { { 3, Move, { 525, 250 } } }));
+        rig.mapper.release(Qt::Key_D);
+        rig.at(560);
+        rig.at(590);
+        QCOMPARE(rig.take(),
+                 (QList<Touch> { { 3, Move, { 500, 250 } }, { 3, Move, { 475, 250 } } }));
+        // It lifts where it is once no key is held.
+        rig.mapper.release(Qt::Key_A);
+        QCOMPARE(rig.take(), (QList<Touch> { { 3, Up, { 475, 250 } } }));
+        rig.at(700);
+        QVERIFY(rig.take().isEmpty());
+        // A short tap on a key still moves the stick, if less.
+        rig.time = 1000;
         rig.mapper.press(Qt::Key_D);
+        rig.at(1012);
+        rig.mapper.release(Qt::Key_D);
         QCOMPARE(rig.take(),
                  (QList<Touch> { { 3, Down, { 500, 250 } },
-                                 { 3, Move, { 450, 250 } },
-                                 { 3, Up, { 450, 250 } } }));
+                                 { 3, Move, { 510, 250 } },
+                                 { 3, Up, { 510, 250 } } }));
     }
 
     void aSwipeRunsToItsEnd()

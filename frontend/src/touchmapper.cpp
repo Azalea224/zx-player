@@ -7,6 +7,9 @@ namespace {
 
 /// How long a Repeat's finger stays down for each tap, at most.
 constexpr qint64 RepeatHoldMs = 40;
+/// How long a D-pad's finger takes from the pad's center to its edge. A
+/// finger that jumps there is read badly by games' sticks.
+constexpr qint64 GlideMs = 60;
 
 } // namespace
 
@@ -131,6 +134,10 @@ void TouchMapper::tick()
     for (qsizetype i = 0; i < m_controls.size(); ++i) {
         const Control &control = m_controls.at(i);
         State &state = m_states[i];
+        if (control.type == Control::Type::DPad) {
+            glide(control, state, at);
+            continue;
+        }
         if (!state.active)
             continue;
         if (control.type == Control::Type::Swipe) {
@@ -227,19 +234,45 @@ void TouchMapper::updateDPad(const Control &control, State &state)
     // Up, left, down, right: the slots of the D-pad's keys.
     const int x = ((state.held >> 3) & 1) - ((state.held >> 1) & 1);
     const int y = ((state.held >> 2) & 1) - (state.held & 1);
-    if (x == 0 && y == 0) {
+    if (state.held == 0) {
         up(state);
         return;
     }
     const QPointF center = pixels(control.at);
+    // At rest, the glide's clock starts now.
+    if (state.finger >= 0 && state.point == state.target)
+        state.since = now();
+    // Opposite keys cancel out: the finger goes back to the center and
+    // stays down, so turning around is one movement.
+    if (x == 0 && y == 0) {
+        if (state.finger >= 0)
+            state.target = center;
+        return;
+    }
     const qreal reach = control.radius * std::max(1, m_screenSize.height());
     const qreal length = std::hypot(qreal(x), qreal(y));
     const QPointF target =
             pixels({ (center.x() + x * reach / length) / std::max(1, m_screenSize.width()),
                      (center.y() + y * reach / length) / std::max(1, m_screenSize.height()) });
-    // A thumb lands on the pad's center, then slides.
-    down(state, center);
-    move(state, target);
+    // A thumb lands on the pad's center, then slides: tick() takes it
+    // there, and on to wherever the keys point next.
+    if (state.finger < 0) {
+        down(state, center);
+        state.since = now();
+    }
+    state.target = target;
+}
+
+void TouchMapper::glide(const Control &control, State &state, qint64 at)
+{
+    if (state.finger < 0 || state.point == state.target)
+        return;
+    const qreal reach = control.radius * std::max(1, m_screenSize.height());
+    const qreal step = reach * qreal(std::max<qint64>(0, at - state.since)) / GlideMs;
+    state.since = at;
+    const QPointF left = state.target - state.point;
+    const qreal distance = std::hypot(left.x(), left.y());
+    move(state, distance <= step ? state.target : state.point + left * (step / distance));
 }
 
 void TouchMapper::updateTimer()
@@ -247,6 +280,8 @@ void TouchMapper::updateTimer()
     const bool running = std::any_of(m_states.cbegin(), m_states.cend(), [this](const State &s) {
         const qsizetype i = &s - m_states.constData();
         const Control::Type type = m_controls.at(i).type;
+        if (type == Control::Type::DPad)
+            return s.finger >= 0 && s.point != s.target;
         return s.active && (type == Control::Type::Swipe || type == Control::Type::Repeat);
     });
     if (running && !m_timer.isActive())

@@ -78,7 +78,10 @@ private:
         bool active = false;
         /// D-pad: the held keys, as bits of their slots.
         int held = 0;
-        /// Swipe: when it started. Repeat: when the next tap goes down or up.
+        /// D-pad: where its finger is gliding to.
+        QPointF target;
+        /// Swipe: when it started. Repeat: when the next tap goes down or
+        /// up. D-pad: when its finger last moved.
         qint64 since = 0;
     };
 
@@ -91,6 +94,7 @@ private:
     void move(State &state, const QPointF &point);
     void up(State &state);
     void updateDPad(const Control &control, State &state);
+    void glide(const Control &control, State &state, qint64 at);
     void updateTimer();
 
     QPointer<ControlsModel> m_model;
