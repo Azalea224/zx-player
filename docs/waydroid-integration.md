@@ -968,6 +968,48 @@ different `XDG_DATA_HOME`.
       it isn't set, but nobody tried it here), and what the reconnect
       property does to this image.
 
+21. **adb, the daemon's way into a running Android**
+    (`daemon/src/waydroid/adb.rs`; api.md, `GetAdb` and `TestAdb`; the
+    roadmap's third foundation, approved 2026-12-03). Waydroid's CLI and
+    D-Bus interfaces install one APK, launch, list and set run-time
+    properties, and nothing more. Split APKs, files, rotation, the
+    density at run time and the location all exist as Android shell
+    commands, and `waydroid shell` needs root. adb doesn't: Android's
+    adbd listens on the container's address, port 5555, and takes a key
+    listed in `misc/adb/adb_keys` under Android's data (§7, 2026-11-28).
+    * **A key of the daemon's own:** `zx-player/adbkey` under the
+      daemon's data home, made with `adb keygen` on first use. The
+      user's `~/.android/adbkey` is never read or made.
+    * **Listing it:** its public line is appended to the session's
+      `<waydroid_data>/misc/adb/adb_keys` (the path from the session,
+      as every session path). Other keys stay; a file that isn't there
+      is made readable by everyone, since adbd reads it as Android's
+      shell user. The user owns that folder only where their uid is
+      Android's system uid, 1000. Elsewhere the write fails and the
+      channel is `Unavailable`, with no root step to get around it.
+    * **A server of the daemon's own:** `adb -P <port> server
+      nodaemon`, in the foreground as the channel's child on a free
+      port, with `ADB_VENDOR_KEYS` naming the key and `ADB_MDNS=0`.
+      Every call names that port, so the user's adb server on 5037, if
+      one runs, is never used, started or killed, and the channel's
+      server dies with the channel. (The earlier hand runs ended with
+      `adb kill-server` hanging once Android had stopped, STATUS.)
+    * **Like the CLI runner** (§6.8): every call has a timeout, its own
+      process group, and is killed when dropped.
+    * **Only while Android is up:** running, awake and Ready, else
+      `NotRunning`. Nothing here starts or thaws it: adbd doesn't
+      answer while frozen, and a feature that needs the channel wakes
+      Android by its own rules first.
+    * **Optional:** `android-tools` is an optional dependency; without
+      adb the capability `adb` is missing and what needs it is hidden.
+    * **Checked** with unit tests against a stand-in `adb` (the key
+      made once, listed once beside others, the server's key and port,
+      a refused key), and offline with the real adb 37: `keygen`, and a
+      `server nodaemon` on a port of its own answering `devices`.
+      **Not checked yet:** the channel against a running Android
+      (`zxctl adb test`, with the dev or a newly installed daemon), and
+      a machine whose user isn't uid 1000.
+
 ---
 
 ## 7. Verified on hardware

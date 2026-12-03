@@ -21,6 +21,7 @@
 //!     zxctl network block|unblock   # QUIC for Android, as root: asks for your password
 //!     zxctl translation             # ARM translation for Android (GetTranslation)
 //!     zxctl translation libndk|libhoudini|remove
+//!     zxctl adb [test]              # the daemon's adb channel (GetAdb, TestAdb)
 //!     zxctl tuning                  # Android's properties we set (GetTuning)
 //!     zxctl tuning set [--density <dpi>] [--device <id>] [--reconnect on|off]
 //!                                   # stops Android, downloads the layer, asks for your password
@@ -47,6 +48,7 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
                      | network [block | unblock] | update\n       \
                      zxctl translation [libndk | libhoudini | remove]\n\
+       zxctl adb [test]\n\
        zxctl tuning [set [--density <dpi, 0 for the image's>] [--device <id, or none>]\n\
                          [--reconnect on|off]]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -230,6 +232,27 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         return Err("tuning set needs something to set: --density, --device or --reconnect".into());
     }
     match (cmd.as_str(), &operand) {
+        ("adb", None) => Ok(Args {
+            cmd,
+            operand,
+            json,
+            cached,
+            timeout,
+            display,
+            change,
+            tune,
+        }),
+        ("adb", Some(sub)) if sub == "test" => Ok(Args {
+            cmd,
+            operand,
+            json,
+            cached,
+            timeout,
+            display,
+            change,
+            tune,
+        }),
+        ("adb", Some(sub)) => Err(format!("unknown adb command {sub}")),
         ("tuning", None) => Ok(Args {
             cmd,
             operand,
@@ -726,6 +749,16 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 );
             }
         },
+        "adb" => match args.operand.as_deref() {
+            None => {
+                let state: BTreeMap<_, _> = proxy.get_adb().await?.into_iter().collect();
+                let width = state.keys().map(String::len).max().unwrap_or(0);
+                for (k, v) in &state {
+                    println!("{k:<width$}  {}", display(v));
+                }
+            }
+            Some(_) => println!("Android {} answers over adb", proxy.test_adb().await?),
+        },
         "tuning" => match args.operand.as_deref() {
             None => {
                 let state: BTreeMap<_, _> = proxy.get_tuning().await?.into_iter().collect();
@@ -833,6 +866,16 @@ mod tests {
     fn parses_update() {
         assert_eq!(args(&["update"]).unwrap().cmd, "update");
         assert!(args(&["update", "now"]).is_err());
+    }
+
+    #[test]
+    fn parses_adb_commands() {
+        assert_eq!(args(&["adb"]).unwrap().operand, None);
+        assert_eq!(
+            args(&["adb", "test"]).unwrap().operand.as_deref(),
+            Some("test")
+        );
+        assert!(args(&["adb", "shell"]).is_err());
     }
 
     #[test]

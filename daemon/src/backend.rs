@@ -187,6 +187,19 @@ pub struct Network {
     pub busy: bool,
 }
 
+/// The daemon's adb channel into Android (`GetAdb`, docs/api.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Adb {
+    /// adb is installed.
+    pub supported: bool,
+    /// Why not, in a few words, when not.
+    pub reason: String,
+    /// adbd's `address:port` while a session is up, else empty.
+    pub address: String,
+    /// The daemon's key is among the ones Android takes without asking.
+    pub authorized: bool,
+}
+
 /// A phone Android can say it is (`GetTuning`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TuningDevice {
@@ -393,6 +406,17 @@ pub trait Backend: Send + Sync {
     /// first. It downloads the layer and needs root, so the user is asked
     /// for their password; returns once done.
     async fn set_translation(&self, _layer: &str) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+
+    /// The daemon's adb channel into Android (capability `adb`).
+    async fn adb(&self) -> Result<Adb> {
+        Err(Error::NotSupported)
+    }
+    /// Opens the channel, listing the daemon's key in Android's first,
+    /// and returns Android's version as it answers. Android must be
+    /// running and awake.
+    async fn test_adb(&self) -> Result<String> {
         Err(Error::NotSupported)
     }
 

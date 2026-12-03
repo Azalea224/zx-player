@@ -17,7 +17,7 @@ use zbus::{interface, Connection};
 
 use crate::api::OBJECT_PATH;
 use crate::backend::{
-    self, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
+    self, Adb, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
     State, Status, Translation, Tuning, TuningChange, DISPLAY_DETAIL, GPU_DETAIL,
 };
 use crate::update::{self, Update};
@@ -233,6 +233,16 @@ fn network_dict(n: Network) -> HashMap<String, OwnedValue> {
         ("reason".to_owned(), ov(n.reason)),
         ("quic_blocked".to_owned(), ov(n.quic_blocked)),
         ("busy".to_owned(), ov(n.busy)),
+    ])
+}
+
+/// `GetAdb`'s reply (docs/api.md).
+fn adb_dict(a: Adb) -> HashMap<String, OwnedValue> {
+    HashMap::from([
+        ("supported".to_owned(), ov(a.supported)),
+        ("reason".to_owned(), ov(a.reason)),
+        ("address".to_owned(), ov(a.address)),
+        ("authorized".to_owned(), ov(a.authorized)),
     ])
 }
 
@@ -484,6 +494,15 @@ impl Manager {
         Ok(self.backend.set_translation(layer).await?)
     }
 
+    async fn get_adb(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(adb_dict(self.backend.adb().await?))
+    }
+
+    /// Android's version, asked over the daemon's adb channel.
+    async fn test_adb(&self) -> Result<String, ApiError> {
+        Ok(self.backend.test_adb().await?)
+    }
+
     async fn get_tuning(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
         Ok(tuning_dict(self.backend.tuning().await?))
     }
@@ -733,6 +752,14 @@ mod tests {
         }
         assert_eq!(t["layers"].value_signature(), "as");
         assert_eq!(t["sizes"].value_signature(), "at");
+    }
+
+    #[test]
+    fn adb_replies_have_every_key() {
+        let a = adb_dict(Adb::default());
+        for key in ["supported", "reason", "address", "authorized"] {
+            assert!(a.contains_key(key), "GetAdb lacks {key}");
+        }
     }
 
     #[test]

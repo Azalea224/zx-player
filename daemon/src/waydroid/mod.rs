@@ -4,6 +4,7 @@
 //! * lifecycle and state go through zbus proxies (Waydroid's D-Bus interfaces + user systemd);
 //! * apps and props go through the `waydroid` CLI (binder isn't on D-Bus).
 
+mod adb;
 mod apk;
 mod apps;
 mod apps_changed;
@@ -40,8 +41,8 @@ use zbus::zvariant::Value;
 use zbus::Connection;
 
 use crate::backend::{
-    AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network, Result, State,
-    Status, Translation, Tuning, TuningChange, DISPLAY_DETAIL,
+    Adb, AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network, Result,
+    State, Status, Translation, Tuning, TuningChange, DISPLAY_DETAIL,
 };
 use proxies::*;
 use readiness::{
@@ -290,7 +291,7 @@ impl Backend for WaydroidBackend {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec![
+        let mut caps: Vec<String> = vec![
             "launch".into(),
             "install".into(),
             "remove".into(),
@@ -300,7 +301,12 @@ impl Backend for WaydroidBackend {
             "network".into(),
             "translation".into(),
             "tuning".into(),
-        ]
+        ];
+        // Only with adb installed (android-tools, optional).
+        if adb::find_adb().is_some() {
+            caps.push("adb".into());
+        }
+        caps
     }
 
     async fn status(&self) -> Result<Status> {
@@ -496,6 +502,47 @@ impl Backend for WaydroidBackend {
             .map_err(|e| Error::Failed(format!("the change stopped: {e}")))?
     }
 
+    async fn adb(&self) -> Result<Adb> {
+        let st = self.inner.refresh_now().await;
+        let address = st.details.get("ip_address").cloned().unwrap_or_default();
+        let listed = || -> Option<bool> {
+            let public = std::fs::read_to_string(adb_key()?.with_extension("pub")).ok()?;
+            let token = public.split_whitespace().next()?.to_owned();
+            let keys = adb::keys_file(Path::new(st.details.get("waydroid_data")?));
+            let keys = std::fs::read_to_string(keys).ok()?;
+            Some(
+                keys.lines()
+                    .any(|l| l.split_whitespace().next() == Some(token.as_str())),
+            )
+        };
+        let found = adb::find_adb().is_some();
+        Ok(Adb {
+            supported: found,
+            reason: if found {
+                String::new()
+            } else {
+                "it needs adb (android-tools)".into()
+            },
+            address: if address.is_empty() {
+                address
+            } else {
+                format!("{address}:{}", adb::PORT)
+            },
+            authorized: listed().unwrap_or(false),
+        })
+    }
+
+    /// Opens the daemon's adb channel and asks Android for its version:
+    /// the whole way in, for `zxctl adb test`. Android must be awake;
+    /// nothing here starts or thaws it.
+    async fn test_adb(&self) -> Result<String> {
+        let channel = self.inner.adb_channel().await?;
+        let release = channel
+            .shell(&["getprop", "ro.build.version.release"], adb::CALL_LIMIT)
+            .await?;
+        Ok(release.trim().to_owned())
+    }
+
     async fn tuning(&self) -> Result<Tuning> {
         let cfg = std::fs::read_to_string(WAYDROID_CFG).ok();
         Ok(props::state(
@@ -679,6 +726,15 @@ fn cache_dir() -> Result<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
         .ok_or_else(|| Error::Failed("no cache directory: HOME isn't set".into()))?;
     Ok(base.join("zx-player"))
+}
+
+/// The daemon's own adb key (adb.rs), under its data home.
+fn adb_key() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
+    Some(adb::key_path(&base))
 }
 
 fn not_initialized() -> Error {
@@ -972,6 +1028,35 @@ impl Inner {
 
     /// `ChangeImages`: Android stops, then Waydroid's initializer and
     /// waydroid-nvidia's setup run as `plan` says (integration doc §6.17).
+    /// The daemon's way into a running Android (adb.rs): its key listed
+    /// in Android's, and a channel open. `NotRunning` unless Android is
+    /// awake and ready: adbd doesn't answer while frozen.
+    async fn adb_channel(&self) -> Result<adb::Channel> {
+        let tool = adb::find_adb()
+            .ok_or_else(|| Error::Unavailable("it needs adb (android-tools)".into()))?;
+        let st = self.refresh_now().await;
+        if st.state != State::Running || !st.ready {
+            return Err(Error::NotRunning(
+                "Android isn't up: adb needs it running and awake".into(),
+            ));
+        }
+        let detail = |key: &str| {
+            st.details
+                .get(key)
+                .cloned()
+                .ok_or_else(|| Error::Failed(format!("the session has no {key}")))
+        };
+        let address = detail("ip_address")?;
+        let data = detail("waydroid_data")?;
+        let key =
+            adb_key().ok_or_else(|| Error::Failed("no data directory: HOME isn't set".into()))?;
+        let public = adb::ensure_key(&tool, &key).await?;
+        if adb::authorize(&adb::keys_file(Path::new(&data)), &public)? {
+            info!("listed zx-player's adb key in Android's");
+        }
+        adb::Channel::open(&tool, &key, &address).await
+    }
+
     fn translation_step(&self, step: &str, done: u64, total: u64) {
         *self.translation_job.lock().unwrap() = (step.to_owned(), done, total);
     }

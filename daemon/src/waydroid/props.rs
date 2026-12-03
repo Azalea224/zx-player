@@ -276,7 +276,7 @@ pub async fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
 
     const CFG: &str = "[waydroid]\n\
         arch = x86_64\n\
@@ -412,10 +412,25 @@ mod tests {
         assert_eq!(t.devices.len(), DEVICES.len());
     }
 
+    /// An executable script. A shell writes it: a file this process had
+    /// open for writing could still be open in another test's child
+    /// between its fork and exec, and running it then fails with "Text
+    /// file busy".
     fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::io::Write;
         let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut sh = std::process::Command::new("sh")
+            .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "script"])
+            .arg(&path)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = sh.stdin.take().unwrap();
+        stdin
+            .write_all(format!("#!/bin/sh\n{body}\n").as_bytes())
+            .unwrap();
+        drop(stdin);
+        assert!(sh.wait().unwrap().success());
         path
     }
 
