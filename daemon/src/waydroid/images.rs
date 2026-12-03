@@ -292,7 +292,7 @@ impl Fetch for Curl {
             .process_group(0)
             .kill_on_drop(true)
             .spawn()
-            .map_err(|e| Error::Failed(format!("running curl: {e}")))?;
+            .map_err(|e| spawn_failed("curl", "curl", &e))?;
         let out = tokio::time::timeout(FETCH_TIMEOUT, child.wait_with_output())
             .await
             .map_err(|_| Error::Timeout(format!("{url} didn't answer")))?
@@ -630,6 +630,17 @@ fn parse_download(rest: &str) -> Option<(u64, u64)> {
     Some(((done * 1e6).round() as u64, (total * 1e6).round() as u64))
 }
 
+/// Why `tool`, called by its bare name, didn't start: a missing one is
+/// said the way the tool checks say it ("it needs curl"), not as the
+/// system's "No such file or directory".
+pub fn spawn_failed(tool: &str, what: &str, e: &std::io::Error) -> Error {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        Error::Unavailable(format!("it needs {what}"))
+    } else {
+        Error::Failed(format!("running {tool}: {e}"))
+    }
+}
+
 /// `name` on `PATH`, if it is there and executable.
 pub fn find_on_path(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
@@ -661,7 +672,7 @@ pub async fn run_as_root(
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| Error::Failed(format!("running pkexec: {e}")))?;
+        .map_err(|e| spawn_failed("pkexec", "polkit's pkexec", &e))?;
     let pgid = child.id();
     let mut out = BufReader::new(child.stdout.take().expect("piped")).lines();
     let mut err = BufReader::new(child.stderr.take().expect("piped")).lines();
@@ -712,6 +723,20 @@ pub async fn run_as_root(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_tool_is_named_and_another_failure_is_passed_on() {
+        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert!(matches!(
+            spawn_failed("curl", "curl", &missing),
+            Error::Unavailable(why) if why == "it needs curl"
+        ));
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert!(matches!(
+            spawn_failed("pkexec", "polkit's pkexec", &denied),
+            Error::Failed(why) if why.starts_with("running pkexec: ")
+        ));
+    }
 
     const CFG: &str = "[waydroid]\n\
         arch = x86_64\n\
