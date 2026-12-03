@@ -69,6 +69,8 @@ QVariantMap TuningModel::typed(const QVariantMap &options)
         out[u"device"_s] = options.value(u"device"_s).toString();
     if (options.contains(u"reconnect"_s))
         out[u"reconnect"_s] = options.value(u"reconnect"_s).toBool();
+    if (options.contains(u"navbar"_s))
+        out[u"navbar"_s] = options.value(u"navbar"_s).toBool();
     return out;
 }
 

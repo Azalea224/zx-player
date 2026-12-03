@@ -1187,6 +1187,20 @@ the maintainer's.
   tiers"). The daemon's "it needs adb" names no package any more, since
   the package's name differs by system. Checked: `tst_installhints`,
   by os-release contents; only Arch's line was seen to be true.
+* **Android's navigation bar and uninstalling** (2026-12-03, asked for
+  by the maintainer). The Display section has a switch for Android's
+  own navigation bar (`navbar` in `SetTuning`, applied with the density
+  by "Apply": the password, and Android's next start): off, apps get
+  the space and the rail's Back and Android home do its work. There is
+  no Recents on the rail, since every app is a tab. With the daemon's
+  capability `adb`, "Uninstall" asks in a dialog of the window's
+  (`removeDialog` in `Main.qml`) and the daemon removes without
+  Android's dialog; without it nothing changed. Checked:
+  `tst_displaysettings.qml`, `tst_tuningmodel`. **Not checked:** the
+  bar gone on this Android image, `removeDialog` (the window's own
+  file has no headless test), and `tst_e2e`'s uninstall step, which
+  still expects Android's dialog and needs the window's first where
+  adb is installed.
 * **Themes** (job 5; `ThemeStore` in the style module,
   `AppearanceSettings.qml`, `docs/themes.md` for the file format).
   `Theme.qml` no longer holds colors: it reads them, the corner sizes

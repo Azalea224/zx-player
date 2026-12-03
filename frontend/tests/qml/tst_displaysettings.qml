@@ -137,6 +137,26 @@ TestCase {
         });
     }
 
+    function test_the_navigation_bar_is_picked_then_applied() {
+        const section = makeSection();
+        const bar = child(section, "navbar");
+        verify(bar.visible);
+        verify(bar.checked);
+        mouseClick(bar);
+        verify(!bar.checked);
+        compare(changeSpy.count, 0);
+        mouseClick(child(section, "displayApply"));
+        compare(changeSpy.count, 1);
+        compare(changeSpy.signalArguments[0][0], {
+            "navbar": false
+        });
+        // Once it is so, nothing is left to apply.
+        section.navbar = false;
+        section.reset();
+        verify(!bar.checked);
+        verify(!child(section, "displayApply").enabled);
+    }
+
     function test_a_change_underway_then_done() {
         const section = makeSection();
         child(section, "density").activated(section.densities.indexOf(320));

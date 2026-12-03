@@ -926,7 +926,11 @@ different `XDG_DATA_HOME`.
     approved 2026-12-03). Three things a user wants to set are Android
     properties that are fixed once it boots, so they can't be set with
     `waydroid prop set`: the screen's density, the phone Android says it
-    is, and waydroid-nvidia's reconnect on a resize.
+    is, and waydroid-nvidia's reconnect on a resize. A fourth since
+    2026-12-03: `qemu.hw.mainkeys = 1`, which tells Android the device
+    has hardware keys, so its window policy draws no navigation bar
+    (option `navbar`; the rail has Back and Android home). **Not seen on
+    this image yet.**
     * **Where they go.** `[properties]` in `waydroid.cfg`, which
       overrides everything else when Waydroid writes
       `waydroid_base.prop` (`tools/helpers/lxc.py:362-369`), on
@@ -1002,6 +1006,16 @@ different `XDG_DATA_HOME`.
       Android by its own rules first.
     * **Optional:** `android-tools` is an optional dependency; without
       adb the capability `adb` is missing and what needs it is hidden.
+    * **Its first user, `RemoveApp`** (2026-12-03, asked for by the
+      maintainer): `pm uninstall <pkg>` as Android's shell user, which
+      may delete packages. "Success" ends the call; anything else is
+      `Failed` with pm's words. With that, none of §6.15's dialog
+      trouble applies (where it shows, App info left open, a window
+      left behind). Where the channel can't be opened (no adb, the key
+      not listed or not taken, which costs the 15 s it waits for the
+      key) the dialog's way runs as before. The client asks the user
+      itself when the capability `adb` is there. **Not run against
+      Android yet**, like the channel itself.
     * **Checked** with unit tests against a stand-in `adb` (the key
       made once, listed once beside others, the server's key and port,
       a refused key), and offline with the real adb 37: `keygen`, and a

@@ -263,11 +263,13 @@ fn tuning_dict(t: Tuning) -> HashMap<String, OwnedValue> {
         ("device".to_owned(), ov(t.device)),
         ("reconnect".to_owned(), ov(t.reconnect)),
         ("reconnect_known".to_owned(), ov(t.reconnect_known)),
+        ("navbar".to_owned(), ov(t.navbar)),
         ("busy".to_owned(), ov(t.busy)),
     ])
 }
 
-/// `SetTuning`'s options: `density` (u), `device` (s), `reconnect` (b).
+/// `SetTuning`'s options: `density` (u), `device` (s), `reconnect` (b),
+/// `navbar` (b).
 fn tuning_of(options: HashMap<String, OwnedValue>) -> Result<TuningChange, ApiError> {
     let mut change = TuningChange::default();
     for (key, v) in &options {
@@ -288,6 +290,12 @@ fn tuning_of(options: HashMap<String, OwnedValue>) -> Result<TuningChange, ApiEr
                 change.reconnect =
                     Some(v.downcast_ref::<bool>().map_err(|_| {
                         ApiError::InvalidArgument("reconnect must be a boolean".into())
+                    })?)
+            }
+            "navbar" => {
+                change.navbar =
+                    Some(v.downcast_ref::<bool>().map_err(|_| {
+                        ApiError::InvalidArgument("navbar must be a boolean".into())
                     })?)
             }
             other => return Err(ApiError::InvalidArgument(format!("unknown option {other}"))),
@@ -780,6 +788,7 @@ mod tests {
             "device_names",
             "reconnect",
             "reconnect_known",
+            "navbar",
             "busy",
         ] {
             assert!(t.contains_key(key), "GetTuning lacks {key}");
@@ -797,8 +806,10 @@ mod tests {
             ("density", ov(240u32)),
             ("device", ov("")),
             ("reconnect", ov(true)),
+            ("navbar", ov(false)),
         ]))
         .unwrap();
+        assert_eq!(change.navbar, Some(false));
         assert_eq!(change.density, Some(240));
         assert_eq!(change.device.as_deref(), Some(""));
         assert_eq!(change.reconnect, Some(true));

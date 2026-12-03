@@ -760,15 +760,11 @@ user to it) and take `Cancelled` as a normal answer, and warn on
 
 ## Known limits
 
-- **A second zx-playerd takes the bus name over:** zbus requests it with
-  `AllowReplacement` and `ReplaceExisting` by default, so a daemon started
-  by hand (e.g. `./target/debug/zx-playerd`) replaces a running one, and
-  once the newcomer exits, systemd stops the installed unit too, as it is
-  `Type=dbus` and its name is gone. The next call starts it again through
-  D-Bus activation. Seen on 2026-12-02 while testing the AppImage's
-  `AppRun`, which now starts its own daemon only where none runs or can be
-  started (docs/packaging.md).
-- **RemoveApp** (§6.15) needs the user's answer in Android's dialog. With an
+- **RemoveApp through adb isn't proven** (2026-12-03): with adb
+  installed the daemon removes with `pm uninstall` and the window asks
+  first; it has run against fakes only. Without adb, or where Android
+  doesn't take the daemon's key, the dialog's way below still runs.
+- **RemoveApp without adb** (§6.15) needs the user's answer in Android's dialog. With an
   app window open, it shows inside that window, wherever it is (maybe out of
   the user's sight). With none open, it shows over the app's App info page,
   which stays open after a Cancel. Removing the very app the dialog shows

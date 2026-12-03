@@ -716,6 +716,29 @@ impl apps::Host for Inner {
     fn uninstall_dialog(&self) -> procs::Dialog {
         self.dialog.dialog()
     }
+
+    async fn adb_uninstall(&self, package: &str) -> Option<String> {
+        adb::find_adb()?;
+        let channel = match self.adb_channel().await {
+            Ok(channel) => channel,
+            Err(e) => {
+                info!("no adb for removing {package}, Android's dialog instead: {e}");
+                return None;
+            }
+        };
+        match channel
+            .shell(&["pm", "uninstall", package], adb::CALL_LIMIT)
+            .await
+        {
+            Ok(said) => Some(said),
+            // adb exits 1 where pm refuses, with pm's words.
+            Err(Error::Failed(said)) if said.contains("Failure") => Some(said),
+            Err(e) => {
+                info!("adb couldn't remove {package}, Android's dialog instead: {e}");
+                None
+            }
+        }
+    }
 }
 
 /// The user's cache directory for the daemon's downloads.

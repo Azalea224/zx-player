@@ -81,6 +81,7 @@ ApplicationWindow {
     // The apps opened this run after the compatibility list's warning.
     property var warned: []
     readonly property bool canRemove: DaemonClient.capabilities.indexOf("remove") >= 0
+    readonly property bool removesSilently: DaemonClient.capabilities.indexOf("adb") >= 0
     // The apps, also while Android is down, dimmed.
     readonly property bool showGrid: !blocked && apps.count > 0
     // The bar above the apps: their count, the filter, and installing.
@@ -392,10 +393,15 @@ ApplicationWindow {
                         // While Android is off or coming up too: the app then waits for
                         // it, and a click starts it if it is off (F6).
                         canLaunch: window.canLaunchApps && ["ready", "stopped", "starting", "booting"].indexOf(window.situation) >= 0
-                        // Android's own dialog asks: no confirmation here (api.md).
                         canRemove: window.situation === "ready" && window.canRemove
+                        // With adb the daemon removes without Android's own
+                        // dialog, so the window asks; without, that dialog
+                        // does (api.md, `RemoveApp`).
                         onRemoveRequested: (packageName, name) => {
-                            changes.remove(packageName, name);
+                            if (window.removesSilently)
+                                removeDialog.ask(packageName, name);
+                            else
+                                changes.remove(packageName, name);
                         }
                         onLaunchRequested: (packageName) => {
                             // An app with a window already: its tab, as Android brings it back.
@@ -733,6 +739,46 @@ ApplicationWindow {
 
             Button {
                 text: compatDialog.opening ? qsTr("Cancel") : qsTr("Close")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+
+        }
+
+    }
+
+    Dialog {
+        id: removeDialog
+
+        property string packageName
+        property string name
+
+        function ask(packageName, name) {
+            removeDialog.packageName = packageName;
+            removeDialog.name = name;
+            open();
+        }
+
+        objectName: "removeDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: qsTr("Uninstall %1?").arg(name)
+        onAccepted: changes.remove(packageName, name)
+
+        Label {
+            width: Math.min(implicitWidth, window.width * 0.8)
+            text: qsTr("The app and everything it saved in Android are removed.")
+            wrapMode: Text.Wrap
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                objectName: "removeConfirm"
+                text: qsTr("Uninstall")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+
+            Button {
+                text: qsTr("Cancel")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
 

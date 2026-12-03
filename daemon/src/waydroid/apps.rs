@@ -54,6 +54,11 @@ pub trait Host: Send + Sync {
     /// Whether Android's uninstall dialog is up, as its process looks in
     /// `/proc` (integration doc §6.15). Never asks Android.
     fn uninstall_dialog(&self) -> Dialog;
+    /// `pm uninstall <package>` through the daemon's adb channel
+    /// (integration doc §6.20), and what Android's package manager said.
+    /// `None` where that channel can't be used: no adb on this machine, or
+    /// Android doesn't take its key.
+    async fn adb_uninstall(&self, package: &str) -> Option<String>;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -542,6 +547,23 @@ async fn remove_on(
         entry: desktop_file(st, package).filter(|p| p.is_file()),
         t,
     };
+    // Android's package manager itself, where the daemon's adb reaches it:
+    // no dialog, and its answer says what happened. The client has asked
+    // the user (api.md, `RemoveApp`).
+    if let Some(said) = host.adb_uninstall(package).await {
+        if !said.contains("Success") {
+            return Err(Error::Failed(format!(
+                "Android didn't remove {package}: {}",
+                said.trim()
+            )));
+        }
+        info!("removed {package} through adb");
+        // An entry is about to go, and the watcher will see that.
+        if removal.entry.is_none() {
+            host.apps_changed();
+        }
+        return Ok(());
+    }
     // `app intent` would become the session like `app launch` (§6.8).
     let mut ui_env = env.to_vec();
     ui_env.push((NO_SESSION_WAYLAND.0.into(), NO_SESSION_WAYLAND.1.into()));
@@ -814,6 +836,9 @@ mod tests {
         pub dialog_view: Mutex<DialogView>,
         /// How long Android takes to remove a package after OK.
         pub removal_lag: Duration,
+        /// What `pm uninstall` over adb does: nothing reaches it (`None`),
+        /// it removes the package, or it refuses.
+        pub adb: Mutex<Option<bool>>,
         /// The package of an uninstall dialog that is up, and when it was asked for.
         pub asked: Mutex<Option<(String, Instant)>>,
         /// When the user last answered the dialog.
@@ -876,6 +901,7 @@ mod tests {
                 user: Mutex::new(User::Confirms(Duration::from_millis(5))),
                 dialog_view: Mutex::new(DialogView::Shows),
                 removal_lag: Duration::ZERO,
+                adb: Mutex::new(None),
                 asked: Mutex::new(None),
                 answered_at: Mutex::new(None),
                 pending_removal: Mutex::new(None),
@@ -1182,6 +1208,16 @@ mod tests {
                 DialogView::Shows if self.answered_at.lock().unwrap().is_some() => Dialog::Down,
                 DialogView::Shows => Dialog::Unseen,
             }
+        }
+
+        async fn adb_uninstall(&self, package: &str) -> Option<String> {
+            let removes = (*self.adb.lock().unwrap())?;
+            Some(if removes {
+                self.drop_app(package);
+                "Success\n".to_owned()
+            } else {
+                "Failure [DELETE_FAILED_INTERNAL_ERROR]\n".to_owned()
+            })
         }
     }
 
@@ -1742,6 +1778,43 @@ mod tests {
             matches!(&err, Error::InvalidArgument(m) if m.contains("not installed")),
             "{err:?}"
         );
+        assert_eq!(fake.cli_calls(), [["app", "list"]]);
+    }
+
+    #[tokio::test]
+    async fn adb_removes_without_a_dialog() {
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, true);
+        *fake.adb.lock().unwrap() = Some(true);
+        *fake.user.lock().unwrap() = User::Ignores;
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
+        assert!(!fake.is_installed(PKG));
+        // Nothing was opened in Android.
+        assert_eq!(fake.cli_calls(), [["app", "list"]]);
+        assert_eq!(fake.signal_requests(), 0);
+    }
+
+    #[tokio::test]
+    async fn adb_removing_an_app_without_entry_asks_for_the_signal() {
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, false);
+        *fake.adb.lock().unwrap() = Some(true);
+        remove(&fake, &shared(), PKG, &TIMING).await.unwrap();
+        assert!(!fake.is_installed(PKG));
+        assert_eq!(fake.signal_requests(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_through_adb_fails_with_androids_words() {
+        let fake = Fake::new(State::Running, true);
+        installed(&fake, true);
+        *fake.adb.lock().unwrap() = Some(false);
+        let err = remove(&fake, &shared(), PKG, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("DELETE_FAILED_INTERNAL_ERROR")),
+            "{err:?}"
+        );
+        assert!(fake.is_installed(PKG));
         assert_eq!(fake.cli_calls(), [["app", "list"]]);
     }
 

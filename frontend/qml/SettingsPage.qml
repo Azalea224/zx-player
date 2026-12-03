@@ -101,6 +101,7 @@ ImagesSettings {
             density: tuning.density
             reconnect: tuning.reconnect
             reconnectKnown: tuning.reconnectKnown
+            navbar: tuning.navbar
             busy: tuning.busy
             error: tuning.error
             onFollowWindowRequested: (follow) => {

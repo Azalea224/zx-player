@@ -225,6 +225,8 @@ pub struct Tuning {
     pub reconnect: bool,
     /// This Waydroid's hwcomposer reads that property at all.
     pub reconnect_known: bool,
+    /// Android draws its own navigation bar (Back, Home, Recents).
+    pub navbar: bool,
     /// A change is underway: the password dialog, then the change.
     pub busy: bool,
 }
@@ -235,6 +237,7 @@ pub struct TuningChange {
     pub density: Option<u32>,
     pub device: Option<String>,
     pub reconnect: Option<bool>,
+    pub navbar: Option<bool>,
 }
 
 /// A native bridge that runs ARM apps on x86 (`GetTranslation`).
