@@ -355,6 +355,17 @@ ColumnLayout {
                         wrapMode: Text.Wrap
                     }
 
+                    // The switch shows the pick, which is nothing yet:
+                    // it was taken for on (the maintainer, 2026-12-04).
+                    Label {
+                        objectName: "reconnectPending"
+                        Layout.fillWidth: true
+                        visible: section.pending.reconnect !== undefined && !section.busy
+                        text: section.pending.reconnect ? qsTr("Not on yet: press Apply below.") : qsTr("Not off yet: press Apply below.")
+                        color: Theme.warning
+                        wrapMode: Text.Wrap
+                    }
+
                 }
 
                 Switch {
@@ -421,6 +432,7 @@ ColumnLayout {
                     objectName: "displayApply"
                     enabled: section.hasPending && !section.busy
                     text: qsTr("Apply")
+                    highlighted: section.hasPending
                     onClicked: section.changeRequested(section.pending)
                 }
 

@@ -1209,7 +1209,10 @@ the maintainer's.
   it: QML's numbers are doubles), because applying stops Android and
   asks for the password. A dismissed dialog keeps the picks. With
   following on and the reconnect off where it is known, a line says the
-  one needs the other. The device profile isn't offered yet (2.6 waits
+  one needs the other. A picked reconnect that isn't applied says "Not on
+  yet: press Apply below" under itself, and Apply is highlighted while
+  something waits: the maintainer took the switch for on (2026-12-04;
+  no `SetTuning` had ever run). The device profile isn't offered yet (2.6 waits
   for hardware to show the properties take). Performance and Apps
   sections come with their first control. `SetTuning` gets 13 min.
   Checked: `tst_tuningmodel` against `MockDaemon`,

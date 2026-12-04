@@ -117,8 +117,12 @@ TestCase {
         compare(changeSpy.count, 0);
         verify(apply.enabled);
         verify(child(section, "displayApplyNote").visible);
+        verify(!child(section, "reconnectPending").visible);
         mouseClick(child(section, "reconnect"));
         verify(child(section, "reconnect").checked);
+        // Picked is not on: the section says so until it is applied.
+        verify(child(section, "reconnectPending").visible);
+        compare(child(section, "reconnectPending").text, "Not on yet: press Apply below.");
         mouseClick(apply);
         compare(changeSpy.count, 1);
         compare(changeSpy.signalArguments[0][0], {
