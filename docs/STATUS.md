@@ -54,6 +54,13 @@ and unit-tested, none seen in a game. Android's screen not resizing in
 fullscreen is 1.5 as before: it scales until waydroid-nvidia's
 reconnect property is on (Settings, Display, with the password).
 
+**Later on 2026-12-04:** Settings' Apply never enabled in the built
+app (Qt's QML compiler, see frontend.md's Display section) and does
+now; the reconnect property is on on this machine and Android's screen
+does follow the window; Star Rail doesn't cope with its screen
+changing shape while it runs, so Android's screen is 16:9 by default
+now (`screenShape`), scaled to the window. Not seen in a game yet.
+
 **Known and open:**
 * After a daemon restart the session started with `StartOn` is adopted
   but no longer the window's: closing the window may leave Android up

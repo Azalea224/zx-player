@@ -676,6 +676,9 @@ ApplicationWindow {
         // and shows a part of it, so there the picture is scaled instead.
         followsWindow: Settings.values.followWindow === true && tuningHere.loaded && (!tuningHere.reconnectKnown || tuningHere.reconnect)
         renderMode: Settings.values.renderSize ?? ""
+        // 16:9 unless the window's shape is asked for (frontend.md, F8,
+        // "One shape").
+        shape: Settings.values.screenShape ?? "16:9"
         fpsCap: Settings.values.fpsCap ?? 0
         // Android's screen when Android starts: the stage beside the rail.
         stageSize: Qt.size(Math.round((pages.width - AndroidDisplay.railWidth) * window.pixelRatio), Math.round(pages.height * window.pixelRatio))

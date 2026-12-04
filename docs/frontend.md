@@ -867,6 +867,24 @@ with the current tab in a rounded outline. Built the same day:
   height on every screen, or designs for another shape than 16:9.
   Checked with `tst_controls`, with Star Rail's numbers; not in the
   game.
+* **One shape** (2026-12-04, the maintainer's call). With the controls
+  moved to fit, the markers sat on Star Rail's buttons after a change
+  from the window to fullscreen, and the game still answered the
+  touches as if they were elsewhere. Android's side was whole (read
+  over adb in the window: screen, viewport and the touch device's range
+  all 1154×694), so it is the game that doesn't follow its screen
+  changing shape while it runs. Hence Android's screen is 16:9 unless
+  asked otherwise (the setting `screenShape`: `16:9`, the default, or
+  `window`; `AndroidDisplay.renderSize`'s third argument; Settings,
+  Display, "Android's screen shape"): the largest 16:9 that fits the
+  stage, or exactly 1280×720, 1920×1080 or 2560×1440 with a fixed
+  resolution, scaled to the window with bars where the window is
+  another shape. A game then sees the shape it was made for, and one
+  shape for good, so controls hold; with a fixed resolution nothing of
+  Android's screen changes at all, and following the window has
+  nothing to do. Moving controls to fit another shape stays for the
+  window's shape. Checked with `tst_androiddisplay` and
+  `tst_displaysettings`; **not in a game.**
 * **Keys:** the tab looks at each key before the surface item sends it on
   (`Keys.onPressed`): a key a control uses becomes touches, its
   auto-repeats swallowed, and the rest goes to Android as before. Leaving

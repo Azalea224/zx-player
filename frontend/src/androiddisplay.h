@@ -86,7 +86,14 @@ public:
     /// ("75", "50": percent of each side), or a fixed height with the
     /// stage's shape ("720", "1080", "1440"). Fewer pixels are less work
     /// for the graphics card; the window scales the picture to fit.
-    Q_INVOKABLE static QSize renderSize(const QSize &stage, const QString &mode);
+    /// `shape` is the screen's: "16:9", whatever the stage's (the largest
+    /// that fits in it, shares of that, or 1280×720, 1920×1080 and
+    /// 2560×1440 exactly), or anything else for the stage's own. A game
+    /// lays its buttons out by the screen's shape, and an app's controls
+    /// are placed on them: with one shape they hold whatever the window
+    /// does.
+    Q_INVOKABLE static QSize renderSize(const QSize &stage, const QString &mode,
+                                        const QString &shape = { });
 
     QString socketName() const { return m_socketName; }
     int fpsCap() const { return m_fpsCap; }

@@ -94,6 +94,7 @@ ImagesSettings {
             Layout.fillWidth: true
             followWindow: Settings.values.followWindow === true
             renderMode: Settings.values.renderSize ?? ""
+            screenShape: Settings.values.screenShape ?? "16:9"
             fpsCap: Settings.values.fpsCap ?? 0
             showFps: Settings.values.showFps === true
             available: tuning.available

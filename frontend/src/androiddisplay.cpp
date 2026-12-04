@@ -66,10 +66,17 @@ int AndroidDisplay::refreshFor(qreal screenHz, int cap)
     return qRound(hz * 1000);
 }
 
-QSize AndroidDisplay::renderSize(const QSize &stage, const QString &mode)
+QSize AndroidDisplay::renderSize(const QSize &whole, const QString &mode, const QString &shape)
 {
-    if (stage.isEmpty())
-        return stage;
+    if (whole.isEmpty())
+        return whole;
+    QSize stage = whole;
+    if (shape == "16:9"_L1) {
+        // The largest 16:9 in the stage; a fixed height is exactly 16:9.
+        stage = QSize(16, 9).scaled(whole, Qt::KeepAspectRatio);
+        if (mode == "720"_L1 || mode == "1080"_L1 || mode == "1440"_L1)
+            return { mode.toInt() * 16 / 9, mode.toInt() };
+    }
     if (mode == "75"_L1 || mode == "50"_L1) {
         const int percent = mode.toInt();
         return { stage.width() * percent / 100, stage.height() * percent / 100 };

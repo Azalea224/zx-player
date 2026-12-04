@@ -77,6 +77,18 @@ private slots:
         QCOMPARE(AndroidDisplay::renderSize(QSize(), u"720"_s), QSize());
         QCOMPARE(AndroidDisplay::renderSize(QSize(0, 500), u"50"_s), QSize(0, 500));
 
+        // One shape whatever the stage's: the largest 16:9 that fits,
+        // shares of that, and the fixed heights exactly.
+        QCOMPARE(AndroidDisplay::renderSize(stage, QString(), u"16:9"_s), QSize(1848, 1040));
+        QCOMPARE(AndroidDisplay::renderSize(QSize(1000, 2000), QString(), u"16:9"_s),
+                 QSize(1000, 562));
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"50"_s, u"16:9"_s), QSize(924, 520));
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"1080"_s, u"16:9"_s), QSize(1920, 1080));
+        QCOMPARE(AndroidDisplay::renderSize(QSize(1000, 2000), u"720"_s, u"16:9"_s),
+                 QSize(1280, 720));
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"1080"_s, u"window"_s), QSize(1944, 1080));
+        QCOMPARE(AndroidDisplay::renderSize(QSize(), QString(), u"16:9"_s), QSize());
+
         // Fixing the screen still evens it and keeps it at least 640×360.
         AndroidDisplay display;
         display.fixScreenSize(AndroidDisplay::renderSize(QSize(1000, 500), u"50"_s));

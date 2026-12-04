@@ -28,9 +28,11 @@ WaylandCompositor {
     // of, 0 for the monitor's rate. Both hold from Android's next start;
     // the size also from the next resize that is followed.
     property string renderMode: ""
+    // The screen's shape: "16:9", or anything else for the stage's own.
+    property string shape: ""
     property int fpsCap: 0
     // Android's screen for the stage as it is.
-    readonly property size screenTarget: AndroidDisplay.renderSize(stageSize, renderMode)
+    readonly property size screenTarget: AndroidDisplay.renderSize(stageSize, renderMode, shape)
     // Every window of Android's that is open, overlays too, which get no
     // tab (AndroidWindows) but the same screen.
     property var toplevels: []

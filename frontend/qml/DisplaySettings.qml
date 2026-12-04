@@ -18,6 +18,9 @@ ColumnLayout {
     // takes it, `fpsCap` in frames a second with 0 for the monitor's rate.
     property bool followWindow: false
     property string renderMode: ""
+    // "16:9", or "window" for the window's own shape.
+    property string screenShape: "16:9"
+    readonly property bool wide: screenShape !== "window"
     property int fpsCap: 0
     property bool showFps: false
     readonly property var renderModes: [{
@@ -177,6 +180,45 @@ ColumnLayout {
                         section.followWindowRequested(checked);
                         checked = Qt.binding(() => {
                             return section.followWindow;
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: shapeTitle
+
+                        text: qsTr("Android's screen shape")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("16:9 is the shape games are made for, and an app's controls stay on its buttons however the window is sized; the picture gets bars where the window is another shape. With the window's shape it fills the window, and games move their buttons when it changes. From Android's next start.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                ComboBox {
+                    objectName: "screenShape"
+                    Accessible.name: shapeTitle.text
+                    Layout.preferredWidth: 210
+                    model: [qsTr("16:9"), qsTr("The window's")]
+                    currentIndex: section.wide ? 0 : 1
+                    onActivated: (index) => {
+                        section.settingRequested("screenShape", index === 0 ? "16:9" : "window");
+                        currentIndex = Qt.binding(() => {
+                            return section.wide ? 0 : 1;
                         });
                     }
                 }
