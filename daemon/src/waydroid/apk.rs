@@ -146,6 +146,151 @@ fn package_name_from(src: &dyn Source) -> Result<String, ApkError> {
     manifest_package(&read_entry(src, MANIFEST)?)
 }
 
+// The APK Signing Block (source.android.com, "APK Signature Scheme v2").
+const SIG_BLOCK_MAGIC: &[u8] = b"APK Sig Block 42";
+const SIG_BLOCK_FOOTER_LEN: u64 = 24;
+/// The signing blocks of real APKs are a few KiB; padded ones a few MiB.
+const MAX_SIG_BLOCK: u64 = 64 << 20;
+const SIG_V2: u32 = 0x7109_871a;
+const SIG_V3: u32 = 0xf053_68c0;
+const SIG_V31: u32 = 0x1b93_ad61;
+
+/// Every signer's certificates (DER) in the APK's v2, v3 and v3.1
+/// signatures, in the file's order: who the APK says signed it. Nothing is
+/// verified here. Android checks the signatures against these certificates
+/// when it installs the file, so the block is found the way Android finds
+/// it (`ApkSigningBlockUtils`), and an APK where it can't be found that way
+/// is an error: Android would fall back to the v1 signature, which this
+/// doesn't read.
+pub fn signing_certificates(path: &Path) -> Result<Vec<Vec<u8>>, ApkError> {
+    let meta = std::fs::metadata(path).map_err(ApkError::Io)?;
+    if !meta.is_file() {
+        return Err(ApkError::NotAFile);
+    }
+    let file = File::open(path).map_err(ApkError::Io)?;
+    signing_certificates_from(&FileSource {
+        file,
+        size: meta.len(),
+    })
+}
+
+fn signing_certificates_from(src: &dyn Source) -> Result<Vec<Vec<u8>>, ApkError> {
+    let block = signing_block(src)?;
+    let corrupt = "corrupt APK signing block";
+    let mut certs = Vec::new();
+    let mut schemes = 0;
+    let mut rest = &block[..];
+    // Pairs of a 64-bit length and that many bytes: a 32-bit id, then a value.
+    while !rest.is_empty() {
+        let len = rest.u64_at(0).or_invalid(corrupt)?;
+        let len = usize::try_from(len).ok().or_invalid(corrupt)?;
+        let pair = rest
+            .get(8..8usize.checked_add(len).or_invalid(corrupt)?)
+            .or_invalid(corrupt)?;
+        let id = pair.u32_at(0).or_invalid(corrupt)?;
+        if matches!(id, SIG_V2 | SIG_V3 | SIG_V31) {
+            schemes += 1;
+            let before = certs.len();
+            scheme_certificates(&pair[4..], &mut certs)?;
+            if certs.len() == before {
+                return Err(invalid("an APK signature without a signer"));
+            }
+        }
+        rest = &rest[8 + len..];
+    }
+    if schemes == 0 {
+        return Err(invalid("no v2 or v3 signature"));
+    }
+    Ok(certs)
+}
+
+/// The pairs of the APK Signing Block, which lies right before the central
+/// directory.
+fn signing_block(src: &dyn Source) -> Result<Vec<u8>, ApkError> {
+    let none = "no APK signing block";
+    let size = src.size();
+    let tail_len = size.min((EOCD_LEN + usize::from(u16::MAX)) as u64) as usize;
+    if tail_len < EOCD_LEN {
+        return Err(invalid("too short for a zip archive"));
+    }
+    let tail_start = size - tail_len as u64;
+    let tail = src.read_at(tail_start, tail_len)?;
+    // The record nearest the end whose comment ends the file.
+    let pos = (0..=tail_len - EOCD_LEN)
+        .rev()
+        .find(|&p| {
+            tail.u32_at(p) == Some(EOCD_SIG)
+                && tail
+                    .u16_at(p + 20)
+                    .is_some_and(|comment| p + EOCD_LEN + usize::from(comment) == tail_len)
+        })
+        .or_invalid("no zip end-of-central-directory record")?;
+    let eocd_at = tail_start + pos as u64;
+    if eocd_at >= EOCD64_LOCATOR_LEN as u64 {
+        let locator = src.read_at(eocd_at - EOCD64_LOCATOR_LEN as u64, EOCD64_LOCATOR_LEN)?;
+        if locator.u32_at(0) == Some(EOCD64_LOCATOR_SIG) {
+            return Err(invalid("a zip64 APK, whose signature Android doesn't read"));
+        }
+    }
+    let cd_size = u64::from(tail.u32_at(pos + 12).or_invalid(none)?);
+    let cd_at = u64::from(tail.u32_at(pos + 16).or_invalid(none)?);
+    if cd_at + cd_size != eocd_at {
+        return Err(invalid(
+            "the zip central directory doesn't end at its end record",
+        ));
+    }
+    if cd_at < SIG_BLOCK_FOOTER_LEN + 8 {
+        return Err(invalid(none));
+    }
+    // The block: its size, the pairs, its size again, the magic. The sizes
+    // count everything but the first size field.
+    let footer = src.read_at(cd_at - SIG_BLOCK_FOOTER_LEN, SIG_BLOCK_FOOTER_LEN as usize)?;
+    if footer.get(8..) != Some(SIG_BLOCK_MAGIC) {
+        return Err(invalid(none));
+    }
+    let block_size = footer.u64_at(0).or_invalid(none)?;
+    if !(SIG_BLOCK_FOOTER_LEN..=MAX_SIG_BLOCK).contains(&block_size) || block_size + 8 > cd_at {
+        return Err(invalid("corrupt APK signing block"));
+    }
+    let start = cd_at - block_size - 8;
+    if src.read_at(start, 8)?.u64_at(0) != Some(block_size) {
+        return Err(invalid("corrupt APK signing block"));
+    }
+    src.read_at(start + 8, (block_size - SIG_BLOCK_FOOTER_LEN) as usize)
+}
+
+/// The next 32-bit-length-prefixed field of `data`, and what follows it.
+fn prefixed(data: &[u8]) -> Result<(&[u8], &[u8]), ApkError> {
+    let corrupt = "corrupt APK signature";
+    let len = data.u32_at(0).or_invalid(corrupt)? as usize;
+    let end = 4usize.checked_add(len).or_invalid(corrupt)?;
+    let field = data.get(4..end).or_invalid(corrupt)?;
+    Ok((field, &data[end..]))
+}
+
+/// Appends the certificates of every signer in a v2 or v3 scheme block. In
+/// both, a signer starts with its signed data, and that with the digests
+/// and then the certificates.
+fn scheme_certificates(value: &[u8], certs: &mut Vec<Vec<u8>>) -> Result<(), ApkError> {
+    let (mut signers, _) = prefixed(value)?;
+    while !signers.is_empty() {
+        let (signer, next) = prefixed(signers)?;
+        signers = next;
+        let (signed_data, _) = prefixed(signer)?;
+        let (_digests, after) = prefixed(signed_data)?;
+        let (mut list, _) = prefixed(after)?;
+        if list.is_empty() {
+            return Err(invalid("an APK signer without a certificate"));
+        }
+        while !list.is_empty() {
+            let (cert, next) = prefixed(list)?;
+            list = next;
+            certs.push(cert.to_vec());
+        }
+    }
+    Ok(())
+}
+
 struct CentralDir {
     offset: u64,
     size: u64,
@@ -631,6 +776,74 @@ pub(crate) mod testutil {
         out
     }
 
+    fn prefixed(data: &[u8]) -> Vec<u8> {
+        let mut v = Vec::new();
+        push32(&mut v, data.len() as u32);
+        v.extend_from_slice(data);
+        v
+    }
+
+    /// A v2 (`v3` false) or v3 signature scheme block's value: one signer
+    /// for each list of certificates. The signatures are empty.
+    pub fn scheme(signers: &[&[&[u8]]], v3: bool) -> Vec<u8> {
+        let mut all = Vec::new();
+        for certs in signers {
+            let list: Vec<u8> = certs.iter().flat_map(|c| prefixed(c)).collect();
+            let mut signed = prefixed(b"digests");
+            signed.extend(prefixed(&list));
+            if v3 {
+                push32(&mut signed, 24);
+                push32(&mut signed, i32::MAX as u32);
+            }
+            signed.extend(prefixed(b""));
+            let mut signer = prefixed(&signed);
+            if v3 {
+                push32(&mut signer, 24);
+                push32(&mut signer, i32::MAX as u32);
+            }
+            signer.extend(prefixed(b""));
+            signer.extend(prefixed(b"public key"));
+            all.extend(prefixed(&signer));
+        }
+        prefixed(&all)
+    }
+
+    /// `zip` with an APK Signing Block of `(id, value)` pairs put before
+    /// its central directory, as apksigner does.
+    pub fn with_signing_block(zip: &[u8], pairs: &[(u32, &[u8])]) -> Vec<u8> {
+        let eocd = zip.len() - EOCD_LEN;
+        let cd_at = zip.u32_at(eocd + 16).unwrap() as usize;
+        let mut body = Vec::new();
+        for (id, value) in pairs {
+            body.extend_from_slice(&(value.len() as u64 + 4).to_le_bytes());
+            push32(&mut body, *id);
+            body.extend_from_slice(value);
+        }
+        let size = body.len() as u64 + SIG_BLOCK_FOOTER_LEN;
+        let mut out = zip[..cd_at].to_vec();
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(SIG_BLOCK_MAGIC);
+        let new_cd = out.len() as u32;
+        out.extend_from_slice(&zip[cd_at..]);
+        let eocd = out.len() - EOCD_LEN;
+        out[eocd + 16..eocd + 20].copy_from_slice(&new_cd.to_le_bytes());
+        out
+    }
+
+    /// A minimal APK declaring `package` that says `cert` signed it, with
+    /// v2 and v3 signatures as today's APKs have.
+    pub fn signed_apk(package: &str, cert: &[u8]) -> Vec<u8> {
+        with_signing_block(
+            &apk(package),
+            &[
+                (SIG_V2, &scheme(&[&[cert]], false)),
+                (SIG_V3, &scheme(&[&[cert]], true)),
+            ],
+        )
+    }
+
     /// A minimal APK declaring `package`.
     pub fn apk(package: &str) -> Vec<u8> {
         zip(
@@ -815,6 +1028,99 @@ mod tests {
             let mut bad = xml.clone();
             bad[i] ^= 0xFF;
             let _ = manifest_package(&bad);
+        }
+    }
+
+    fn certs_of(bytes: &[u8]) -> Result<Vec<Vec<u8>>, ApkError> {
+        signing_certificates_from(&bytes)
+    }
+
+    fn refused(bytes: &[u8], why: &str) {
+        let err = certs_of(bytes).unwrap_err().to_string();
+        assert!(err.contains(why), "{err:?} should contain {why:?}");
+    }
+
+    #[test]
+    fn reads_every_signers_certificates_from_v2_and_v3() {
+        let signed = signed_apk("org.example.app", b"cert A");
+        assert_eq!(certs_of(&signed).unwrap(), [b"cert A", b"cert A"]);
+        // The package is still read: the block moved the central directory.
+        assert_eq!(pkg_of(&signed).unwrap(), "org.example.app");
+
+        // Two signers, a chain, other pairs around, and v3.1.
+        let v2 = scheme(&[&[b"one", b"chain"], &[b"two"]], false);
+        let v31 = scheme(&[&[b"three"]], true);
+        let padded = with_signing_block(
+            &apk("org.example.app"),
+            &[
+                (0x4272_6577, &[0; 100]),
+                (SIG_V2, &v2),
+                (SIG_V31, &v31),
+                (0x6dff_800d, b"stamp"),
+            ],
+        );
+        let certs = certs_of(&padded).unwrap();
+        assert_eq!(certs, [&b"one"[..], b"chain", b"two", b"three"]);
+    }
+
+    #[test]
+    fn an_apk_without_a_v2_or_v3_signature_is_an_error() {
+        refused(&apk("org.example.app"), "no APK signing block");
+        let other = with_signing_block(&apk("org.example.app"), &[(0x4272_6577, &[0; 8])]);
+        refused(&other, "no v2 or v3 signature");
+        let empty = with_signing_block(&apk("org.example.app"), &[(SIG_V2, &scheme(&[], false))]);
+        refused(&empty, "without a signer");
+        let no_cert =
+            with_signing_block(&apk("org.example.app"), &[(SIG_V2, &scheme(&[&[]], false))]);
+        refused(&no_cert, "without a certificate");
+    }
+
+    #[test]
+    fn the_signing_block_is_found_only_where_android_looks() {
+        let signed = signed_apk("org.example.app", b"cert A");
+        let eocd = signed.len() - EOCD_LEN;
+
+        // A zip64 locator before the end record: Android reads no v2 there.
+        let mut zip64 = signed[..eocd].to_vec();
+        zip64.extend_from_slice(&EOCD64_LOCATOR_SIG.to_le_bytes());
+        zip64.extend_from_slice(&[0; EOCD64_LOCATOR_LEN - 4]);
+        zip64.extend_from_slice(&signed[eocd..]);
+        refused(&zip64, "zip64");
+
+        // A central directory that doesn't end at the end record.
+        let mut gap = signed.clone();
+        let size = gap.u32_at(eocd + 12).unwrap() - 1;
+        gap[eocd + 12..eocd + 16].copy_from_slice(&size.to_le_bytes());
+        refused(&gap, "doesn't end at its end record");
+
+        // The two sizes of the block differ.
+        let cd_at = signed.u32_at(eocd + 16).unwrap() as usize;
+        let mut sizes = signed.clone();
+        sizes[cd_at - 24] ^= 1;
+        refused(&sizes, "corrupt APK signing block");
+
+        // A whole signed APK as another's zip comment: the end record
+        // nearest the file's end counts, as for Android, and its central
+        // directory isn't where it says, so neither signature is read.
+        let mut commented = signed_apk("org.example.app", b"cert B");
+        let at = commented.len() - 2;
+        commented[at..].copy_from_slice(&(signed.len() as u16).to_le_bytes());
+        commented.extend_from_slice(&signed);
+        refused(&commented, "doesn't end at its end record");
+    }
+
+    #[test]
+    fn signatures_never_panic_on_truncated_or_corrupted_input() {
+        let signed = signed_apk("org.example.app", b"cert A");
+        for cut in 0..signed.len() {
+            let _ = certs_of(&signed[..cut]);
+        }
+        for i in 0..signed.len() {
+            for flip in [0x01, 0x80, 0xFF] {
+                let mut bad = signed.clone();
+                bad[i] ^= flip;
+                let _ = certs_of(&bad);
+            }
         }
     }
 
