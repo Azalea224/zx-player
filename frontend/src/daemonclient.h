@@ -43,6 +43,14 @@ class DaemonClient : public QObject
     Q_PROPERTY(QString ownDisplay READ ownDisplay WRITE setOwnDisplay NOTIFY ownDisplayChanged)
     /// A Start or Stop asked for here has no answer yet.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    /// The daemon's version, or empty with one older than `Version`
+    /// (0.3.0 and before), and this build's own.
+    Q_PROPERTY(QString version READ version NOTIFY versionChanged)
+    Q_PROPERTY(QString ownVersion READ ownVersion CONSTANT)
+    /// The daemon against this build: `older` (it kept running through an
+    /// update of the package, which restarts no user service), `newer`
+    /// (this window did), or empty when they match or there is no daemon.
+    Q_PROPERTY(QString versionState READ versionState NOTIFY versionStateChanged)
 
 public:
     /// Why a call failed.
@@ -73,6 +81,12 @@ public:
     QString ownDisplay() const { return m_ownDisplay; }
     void setOwnDisplay(const QString &display);
     bool busy() const { return m_busy > 0; }
+    QString version() const { return m_version; }
+    static QString ownVersion();
+    QString versionState() const;
+    /// `daemon` against `own` by their dotted numbers: `older`, `newer` or
+    /// empty. No version at all is older than any.
+    static QString compareVersions(const QString &daemon, const QString &own);
 
     /// Start Android, on ownDisplay where it can.
     Q_INVOKABLE void start();
@@ -85,6 +99,10 @@ public:
     /// capability `adb`; Android must be up). A failure is only logged:
     /// the window asks again whenever Android is ready.
     Q_INVOKABLE void setNavigationBar(bool shown);
+    /// Restart the daemon's systemd user unit, if it runs as one, for the
+    /// new binary. Android's session is a unit of its own and stays. If
+    /// the daemon is still the old one a while later, `failed` says so.
+    Q_INVOKABLE void restartService();
     /// Read every property again.
     Q_INVOKABLE void refresh();
 
@@ -110,6 +128,8 @@ signals:
     void displayChanged();
     void ownDisplayChanged();
     void busyChanged();
+    void versionChanged();
+    void versionStateChanged();
     /// The installed apps may have changed (`AppsChanged`).
     void appsChanged();
     /// A change of Android's images goes on (`ImagesProgress`, docs/api.md).
@@ -156,6 +176,7 @@ private:
     QString m_gpu;
     QString m_display;
     QString m_ownDisplay;
+    QString m_version;
     /// Start and Stop calls without an answer yet.
     int m_busy = 0;
     /// A GetAll is running, and another one was asked for meanwhile.

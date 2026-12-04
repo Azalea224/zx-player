@@ -113,6 +113,22 @@ TestCase {
         compare(version.text, "Version 0.1.0");
     }
 
+    function test_shows_its_own_version_and_another_service() {
+        const section = makeSection({
+            "checked": false,
+            "newer": false,
+            "own": "0.3.1",
+            "service": "0.3.1"
+        });
+        const version = child(section, "installedVersion");
+        // Before any check, and whatever the daemon is.
+        compare(version.text, "Version 0.3.1");
+        section.service = "0.3.0";
+        compare(version.text, "Version 0.3.1, its service 0.3.0");
+        section.service = "";
+        compare(version.text, "Version 0.3.1");
+    }
+
     function test_the_button_asks_and_waits() {
         const section = makeSection({
             "checked": false,

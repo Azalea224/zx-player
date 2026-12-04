@@ -165,6 +165,8 @@ ImagesSettings {
             checking: update.checking
             checked: update.checked
             current: update.current
+            own: DaemonClient.ownVersion
+            service: DaemonClient.version
             latest: update.latest
             newer: update.newer
             url: update.url

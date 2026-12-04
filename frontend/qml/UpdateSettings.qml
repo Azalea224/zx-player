@@ -18,6 +18,10 @@ ColumnLayout {
     // is newer.
     property string current: ""
     property string latest: ""
+    // This window's own version and the daemon's, which is the older one
+    // after an update of the package until the daemon restarts.
+    property string own: ""
+    property string service: ""
     property bool newer: false
     // The release's web page.
     property string url: ""
@@ -55,7 +59,18 @@ ColumnLayout {
                 Label {
                     objectName: "installedVersion"
                     Layout.fillWidth: true
-                    text: section.current !== "" ? qsTr("Version %1").arg(section.current) : ""
+                    text: {
+                        // The window's own; the daemon's where it is another
+                        // (Main's banner says what to do about it).
+                        const shown = section.own !== "" ? section.own : section.current;
+                        if (shown === "")
+                            return "";
+
+                        if (section.own !== "" && section.service !== "" && section.service !== section.own)
+                            return qsTr("Version %1, its service %2").arg(section.own).arg(section.service);
+
+                        return qsTr("Version %1").arg(shown);
+                    }
                     elide: Text.ElideRight
                 }
 

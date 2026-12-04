@@ -132,6 +132,9 @@ target_link_libraries(zx-player PRIVATE Qt6::DBus Qt6::Gui Qt6::Quick Qt6::Quick
                                         Qt6::WaylandCompositor zxplayer_coreplugin
                                         zxplayer_styleplugin)
 target_compile_options(zx-player PRIVATE -Wall -Wextra -Wpedantic)
+# The version: also the client's own, to tell a daemon of another one
+# (DaemonClient::versionState), and the tests' mock daemon's.
+target_compile_definitions(zxplayer_core PUBLIC ZX_PLAYER_VERSION="${PROJECT_VERSION}")
 target_compile_definitions(zx-player PRIVATE ZX_PLAYER_VERSION="${PROJECT_VERSION}")
 # The icon, also inside the binary as the window's icon (src/main.cpp).
 qt_add_resources(zx-player icon PREFIX /icons BASE data FILES data/io.github.Azalea224.ZxPlayer.svg)

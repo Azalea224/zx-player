@@ -34,7 +34,21 @@ waydroid-nvidia's reconnect property, `zxctl tuning set --reconnect
 on`, the maintainer's password, then a game resized: "leave it for a
 later update").
 
+**After 0.3.0, not released** (2026-12-04, from a user's report on
+CachyOS): a package update left the 0.2.0 daemon running under the
+0.3.0 window. The daemon has a `Version` property now, and the window a
+banner with "Restart the service" (frontend.md, "A daemon of another
+version"). Checked with unit tests and the property over a private
+bus; the banner and the restart through systemd not yet seen in the
+installed window. Needs a changelog entry at the next version. The same
+user's waydroid-nvidia refused glibc-shim on driver 620.85.02 (its
+shim lacks `sched_getscheduler`; 0.2.0 is its newest release), so
+venus is the only mode there: waydroid-nvidia's to fix.
+
 **Known and open:**
+* After a daemon restart the session started with `StartOn` is adopted
+  but no longer the window's: closing the window may leave Android up
+  until the window starts it again. Not checked.
 * Twice the game's picture went black in the window after a resize
   while Android's own screenshot showed it; not reproduced with only
   the window resized (frontend.md, "A resize where Android keeps its

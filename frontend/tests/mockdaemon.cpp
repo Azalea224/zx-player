@@ -24,6 +24,8 @@ MockDaemon::MockDaemon(QObject *parent)
         { u"LastError"_s, QString() },
         { u"Gpu"_s, QString() },
         { u"Display"_s, QString() },
+        // The client's own, as an installed pair has.
+        { u"Version"_s, QStringLiteral(ZX_PLAYER_VERSION) },
     }
 {
     // ListApps answers aa{sv}.
@@ -101,6 +103,11 @@ QStringList MockDaemon::capabilities() const
 QString MockDaemon::lastError() const
 {
     return m_props.value(u"LastError"_s).toString();
+}
+
+QString MockDaemon::version() const
+{
+    return m_props.value(u"Version"_s).toString();
 }
 
 QString MockDaemon::gpu() const

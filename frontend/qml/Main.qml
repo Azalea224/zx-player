@@ -326,6 +326,26 @@ ApplicationWindow {
                 timeout: 6000
             }
 
+            // The daemon kept running through an update of the package, or
+            // this window did.
+            Banner {
+                objectName: "otherVersion"
+                tone: Theme.warning
+                Layout.fillWidth: true
+                floating: window.appTabCurrent
+                text: {
+                    switch (DaemonClient.versionState) {
+                    case "older":
+                        return DaemonClient.version !== "" ? qsTr("zx-player was updated to %1, but its service is still %2, so some features are missing.").arg(DaemonClient.ownVersion).arg(DaemonClient.version) : qsTr("zx-player was updated to %1, but its service is still an older version, so some features are missing.").arg(DaemonClient.ownVersion);
+                    case "newer":
+                        return qsTr("zx-player was updated to %1. Close this window and open it again to use it.").arg(DaemonClient.version);
+                    }
+                    return "";
+                }
+                action: DaemonClient.versionState === "older" ? qsTr("Restart the service") : ""
+                onActionRequested: DaemonClient.restartService()
+            }
+
             // Android started outside this window draws on the desktop (F7).
             Banner {
                 objectName: "elsewhere"
@@ -719,6 +739,10 @@ ApplicationWindow {
             // The daemon stops Android anyway once this process has gone.
             if (method === "Stop" && window.quitting) {
                 Qt.quit();
+                return ;
+            }
+            if (method === "RestartService") {
+                failure.show(qsTr("Couldn't restart the zx-player service: %1. Log out and in again, or run: systemctl --user restart zx-playerd").arg(message));
                 return ;
             }
             window.restarting = false;

@@ -72,6 +72,21 @@ One instance, a singleton in QML.
   is gone, the UI says so. The first call D-Bus-activates the daemon (its
   activation file comes with `install.fish`), so the frontend never starts
   it itself. If activation fails, the daemon isn't installed.
+* **A daemon of another version.** A package update replaces both
+  binaries, but nothing restarts a user service from pacman, so the new
+  window can meet the old daemon still running (reported on 0.3.0: the
+  Themes tab there, Settings saying 0.2.0, and the daemon's new features
+  missing). The client compares the daemon's `Version` with its own
+  (`versionState`: `older`, also for a daemon without the property,
+  `newer`, or empty), and the window shows a banner. For `older` it
+  offers "Restart the service": systemd's `TryRestartUnit` of
+  `zx-playerd.service` on the session bus, which leaves a daemon
+  started by hand alone and Android's session, a unit of its own,
+  running. If the daemon is still the old one 8 s later, or systemd
+  can't be asked, a banner says to log out and in or to restart it by
+  hand. For `newer` (the window stayed open through an update) it says
+  to open the window again. Settings shows the window's own version,
+  and the daemon's beside it where they differ.
 * **Errors.** A failed call gives the error's short name (after
   `io.github.Azalea224.ZxPlayer.Error.`) and its message, which is already
   human-readable. Bus errors become `NoService`, "the zx-player service

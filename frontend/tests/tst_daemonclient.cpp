@@ -78,6 +78,54 @@ private slots:
         QCOMPARE(gpu.count(), 2);
     }
 
+    void tellsAnotherVersion()
+    {
+        QCOMPARE(DaemonClient::compareVersions(u"0.3.0"_s, u"0.3.0"_s), QString());
+        QCOMPARE(DaemonClient::compareVersions(u"0.2.0"_s, u"0.3.0"_s), u"older"_s);
+        QCOMPARE(DaemonClient::compareVersions(u"0.10.0"_s, u"0.9.1"_s), u"newer"_s);
+        // A daemon from before the property.
+        QCOMPARE(DaemonClient::compareVersions(QString(), u"0.3.1"_s), u"older"_s);
+
+        MockDaemon daemon;
+        DaemonClient client;
+        // No daemon is no other version.
+        QCOMPARE(client.versionState(), QString());
+        QVERIFY(daemon.up());
+        QTRY_VERIFY(client.available());
+        QCOMPARE(client.version(), DaemonClient::ownVersion());
+        QCOMPARE(client.versionState(), QString());
+
+        // The package was updated under a running daemon, which then restarts.
+        QSignalSpy state(&client, &DaemonClient::versionStateChanged);
+        daemon.down();
+        QTRY_VERIFY(!client.available());
+        daemon.set({ { u"Version"_s, u"0.0.1"_s } });
+        QVERIFY(daemon.up());
+        QTRY_COMPARE(client.versionState(), u"older"_s);
+        daemon.down();
+        QTRY_COMPARE(client.versionState(), QString());
+        daemon.set({ { u"Version"_s, DaemonClient::ownVersion() } });
+        QVERIFY(daemon.up());
+        QTRY_VERIFY(client.available());
+        QCOMPARE(client.versionState(), QString());
+        QCOMPARE(state.count(), 2);
+    }
+
+    void saysWhenTheServiceCannotRestart()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy failed(&client, &DaemonClient::failed);
+
+        // The test's bus has no systemd.
+        client.restartService();
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().at(0).toString(), u"RestartService"_s);
+        QVERIFY(!failed.first().at(2).toString().isEmpty());
+    }
+
     void followsTheDisplay()
     {
         MockDaemon daemon;

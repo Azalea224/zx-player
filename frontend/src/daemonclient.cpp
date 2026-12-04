@@ -9,6 +9,8 @@
 #include <QDBusServiceWatcher>
 #include <QHash>
 #include <QLoggingCategory>
+#include <QTimer>
+#include <QVersionNumber>
 
 #include <chrono>
 #include <utility>
@@ -20,6 +22,10 @@ namespace {
 Q_LOGGING_CATEGORY(lc, "zxplayer.client")
 
 const QString kProperties = u"org.freedesktop.DBus.Properties"_s;
+// The daemon's user unit (daemon/data/zx-playerd.service).
+const QString kUnit = u"zx-playerd.service"_s;
+// How long a restarted daemon may take to be back on the bus.
+constexpr int kRestartMs = 8000;
 
 } // namespace
 
@@ -83,6 +89,52 @@ void DaemonClient::setNavigationBar(bool shown)
             });
 }
 
+QString DaemonClient::ownVersion()
+{
+    return QStringLiteral(ZX_PLAYER_VERSION);
+}
+
+QString DaemonClient::compareVersions(const QString &daemon, const QString &own)
+{
+    if (daemon == own)
+        return { };
+    if (daemon.isEmpty())
+        return u"older"_s;
+    const int order = QVersionNumber::compare(QVersionNumber::fromString(daemon),
+                                              QVersionNumber::fromString(own));
+    // The same numbers with another suffix: another build, to be replaced.
+    return order > 0 ? u"newer"_s : u"older"_s;
+}
+
+QString DaemonClient::versionState() const
+{
+    return m_available ? compareVersions(m_version, ownVersion()) : QString();
+}
+
+void DaemonClient::restartService()
+{
+    // try-restart: a daemon started by hand isn't the unit's, and is left.
+    auto message = QDBusMessage::createMethodCall(
+            u"org.freedesktop.systemd1"_s, u"/org/freedesktop/systemd1"_s,
+            u"org.freedesktop.systemd1.Manager"_s, u"TryRestartUnit"_s);
+    message << kUnit << u"replace"_s;
+    auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(message, 30000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this](QDBusPendingCallWatcher *call) {
+                call->deleteLater();
+                if (call->isError()) {
+                    qCWarning(lc) << "restarting" << kUnit << call->error().message();
+                    emit failed(u"RestartService"_s, u"Failed"_s, call->error().message());
+                    return;
+                }
+                QTimer::singleShot(kRestartMs, this, [this] {
+                    if (versionState() == "older"_L1)
+                        emit failed(u"RestartService"_s, u"Failed"_s,
+                                    tr("it is still the old one"));
+                });
+            });
+}
+
 void DaemonClient::refresh()
 {
     if (m_fetching) {
@@ -102,6 +154,9 @@ void DaemonClient::refresh()
             message, timeoutFor(u"GetAll"_s),
             [this, done](const QDBusMessage &reply) {
                 const auto props = qdbus_cast<QVariantMap>(reply.arguments().value(0));
+                // A daemon from before `Version` must not keep the last one's.
+                if (!props.contains(u"Version"_s))
+                    apply(u"Version"_s, QString());
                 for (auto it = props.cbegin(); it != props.cend(); ++it)
                     apply(it.key(), it.value());
                 setAvailable(true);
@@ -242,6 +297,12 @@ void DaemonClient::apply(const QString &name, const QVariant &raw)
         update(m_gpu, value.toString(), &DaemonClient::gpuChanged);
     else if (name == "Display"_L1)
         update(m_display, value.toString(), &DaemonClient::displayChanged);
+    else if (name == "Version"_L1) {
+        const QString before = versionState();
+        update(m_version, value.toString(), &DaemonClient::versionChanged);
+        if (versionState() != before)
+            emit versionStateChanged();
+    }
 }
 
 void DaemonClient::act(const QString &method, const QVariantList &args)
@@ -262,7 +323,10 @@ void DaemonClient::setOwnDisplay(const QString &display)
 
 void DaemonClient::setAvailable(bool available)
 {
+    const QString before = versionState();
     update(m_available, available, &DaemonClient::availableChanged);
+    if (versionState() != before)
+        emit versionStateChanged();
 }
 
 void DaemonClient::setBusy(int busy)
