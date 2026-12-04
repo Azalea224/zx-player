@@ -929,10 +929,24 @@ with the current tab in a rounded outline. Built the same day:
   Lua configuration has dispatchers, and if that isn't answered "ok",
   `hyprctl dispatch resizewindowpixel "exact W H,address:0x…"` as the
   releases before had. Never without an address, and an address that
-  isn't hex is not used. Hyprland resizes around the window's middle.
-  Seen on the same bare window: the first form resized it and Qt was
-  told. **Not seen in zx-player's own window yet,** and no other
-  desktop has been seen at all.
+  isn't hex is not used. Hyprland resizes around the window's middle,
+  which took the maintainer's window 30 px above the monitor's top, so
+  the same call (`hyprctl --batch`) moves the window's top left corner
+  back to where the answer had it (`cornerIn`; `window.move` with
+  `relative=false`, or `movewindowpixel exact`).
+  **Qt's "maximized" says nothing on Hyprland either:** a floating
+  window's `visibility` was `Window.Maximized` there from its start,
+  and the fit, which waited for `Windowed`, never asked ("its not
+  working", the same day; the one time it had fitted, Qt happened to
+  say `Windowed`). Now only fullscreen keeps the window from asking,
+  and "maximized" is looked at only where the window's own state is
+  all there is (the table's stacking desktops).
+  Seen 2026-12-04 in a zx-player window of the build directory,
+  started floating on an empty workspace with Calculator at 2560 x
+  1440: 1100 x 800 became 1100 x 640 with its corner where it was;
+  made 1400 wide it became 809 high, and made 600 high it became 1029
+  wide. Not seen: a resize by dragging, the older Hyprland commands
+  (0.57.2 refuses them), any other desktop.
 * **Keys:** the tab looks at each key before the surface item sends it on
   (`Keys.onPressed`): a key a control uses becomes touches, its
   auto-repeats swallowed, and the rest goes to Android as before. Leaving

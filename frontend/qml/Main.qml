@@ -133,7 +133,7 @@ ApplicationWindow {
     // shows (frontend.md, "A floating window fits Android's screen"): with
     // one shape for the screen, which the window doesn't change. The size
     // asked for last, and the size after the last fit.
-    readonly property bool fitsScreen: Settings.values.fitWindow !== false && (Settings.values.screenShape ?? "16:9") === "16:9" && appTabCurrent && AndroidDisplay.screenFixed && visibility === Window.Windowed
+    readonly property bool fitsScreen: Settings.values.fitWindow !== false && (Settings.values.screenShape ?? "16:9") === "16:9" && appTabCurrent && AndroidDisplay.screenFixed && visibility !== Window.FullScreen && visibility !== Window.Minimized && visibility !== Window.Hidden
     property size fitAsked: Qt.size(0, 0)
     property size fitLast: Qt.size(0, 0)
     property bool wasFullScreen: false

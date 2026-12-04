@@ -11,6 +11,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
+#include <algorithm>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
 
 using namespace Qt::StringLiterals;
@@ -155,17 +156,38 @@ QString WindowPlacement::addressIn(const QByteArray &answer, qint64 pid)
     return { };
 }
 
-QList<QStringList> WindowPlacement::resizeFor(Kind kind, const QString &address, const QSize &size)
+std::optional<QPoint> WindowPlacement::cornerIn(const QByteArray &answer, qint64 pid)
+{
+    for (const QJsonValue &value : QJsonDocument::fromJson(answer).array()) {
+        const QJsonObject client = value.toObject();
+        if (pid <= 0 || client.value("pid"_L1).toInteger(-1) != pid)
+            continue;
+        const QJsonArray at = client.value("at"_L1).toArray();
+        if (at.size() != 2 || !at.at(0).isDouble() || !at.at(1).isDouble())
+            return std::nullopt;
+        return QPoint(at.at(0).toInt(), at.at(1).toInt());
+    }
+    return std::nullopt;
+}
+
+QList<QStringList> WindowPlacement::resizeFor(Kind kind, const QString &address, const QSize &size,
+                                              const QPoint &corner)
 {
     if (kind != Kind::Hyprland || address.isEmpty() || size.isEmpty())
         return { };
     const QString width = QString::number(size.width());
     const QString height = QString::number(size.height());
+    const QString x = QString::number(corner.x());
+    const QString y = QString::number(corner.y());
+    // One call for both, so nothing comes between them.
     return {
-        { u"hyprctl"_s, u"dispatch"_s,
-          u"hl.dsp.window.resize({x=%1,y=%2,window=\"address:%3\"})"_s.arg(width, height, address) },
-        { u"hyprctl"_s, u"dispatch"_s, u"resizewindowpixel"_s,
-          u"exact %1 %2,address:%3"_s.arg(width, height, address) },
+        { u"hyprctl"_s, u"--batch"_s,
+          u"dispatch hl.dsp.window.resize({x=%1,y=%2,window=\"address:%5\"}) ; "
+          "dispatch hl.dsp.window.move({x=%3,y=%4,relative=false,window=\"address:%5\"})"_s
+                  .arg(width, height, x, y, address) },
+        { u"hyprctl"_s, u"--batch"_s,
+          u"dispatch resizewindowpixel exact %1 %2,address:%5 ; "
+          "dispatch movewindowpixel exact %3 %4,address:%5"_s.arg(width, height, x, y, address) },
     };
 }
 
@@ -186,7 +208,7 @@ void WindowPlacement::resize(const QSize &size)
         m_window->resize(size);
         return;
     }
-    tryResize(resizeFor(desktop, m_address, size));
+    tryResize(resizeFor(desktop, m_address, size, m_corner));
 }
 
 void WindowPlacement::tryResize(QList<QStringList> commands)
@@ -206,11 +228,15 @@ void WindowPlacement::tryResize(QList<QStringList> commands)
     auto *limit = new QTimer(process);
     limit->setSingleShot(true);
     connect(limit, &QTimer::timeout, process, &QProcess::kill);
-    // hyprctl says "ok", and whatever else it says it didn't.
+    // hyprctl says "ok" for each, and whatever else it says it didn't.
     connect(process, &QProcess::finished, this,
             [this, process, commands](int code, QProcess::ExitStatus status) {
+                const QByteArray said = process->readAllStandardOutput();
+                const QList<QByteArray> words = said.simplified().split(' ');
                 const bool ok = status == QProcess::NormalExit && code == 0
-                        && process->readAllStandardOutput().trimmed() == "ok";
+                        && std::all_of(words.cbegin(), words.cend(),
+                                       [](const QByteArray &word) { return word == "ok"; });
+                qCDebug(lc) << "asked the desktop to resize the window:" << said.simplified();
                 process->deleteLater();
                 if (!ok)
                     tryResize(commands);
@@ -245,8 +271,10 @@ void WindowPlacement::ask()
     if (m_asking)
         return;
     const Kind kind = WindowPlacement::kind();
-    // Only a window that is neither maximized nor fullscreen can float.
-    if (!m_window || m_window->visibility() != QWindow::Windowed || kind == Kind::Unknown) {
+    // A fullscreen window doesn't float. Whether it is maximized is only
+    // asked where the window's own state is all there is: Hyprland tells
+    // a floating window that it is maximized whenever it likes.
+    if (!m_window || m_window->visibility() == QWindow::FullScreen || kind == Kind::Unknown) {
         emit answered(false);
         return;
     }
@@ -274,7 +302,12 @@ void WindowPlacement::ask()
         const QByteArray answer = process->readAllStandardOutput();
         const qint64 pid = QCoreApplication::applicationPid();
         const int floating = ran ? floatingIn(kind, answer, pid, windowId) : -1;
-        m_address = ran && kind == Kind::Hyprland ? addressIn(answer, pid) : QString();
+        const std::optional<QPoint> corner =
+                ran && kind == Kind::Hyprland ? cornerIn(answer, pid) : std::nullopt;
+        // Without its corner the window isn't resized: it would wander.
+        m_address = corner ? addressIn(answer, pid) : QString();
+        m_corner = corner.value_or(QPoint());
+        qCDebug(lc) << "the desktop says floating:" << floating << m_address << m_corner;
         if (floating < 0)
             qCDebug(lc) << "the desktop didn't say whether the window floats";
         process->deleteLater();

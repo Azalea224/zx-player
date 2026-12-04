@@ -2,12 +2,15 @@
 
 #include <QByteArray>
 #include <QObject>
+#include <QPoint>
 #include <QPointer>
 #include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QWindow>
 #include <QtQml/qqmlregistration.h>
+
+#include <optional>
 
 /// Whether the desktop lets the window choose its own size: whether it
 /// floats (docs/frontend.md, "A floating window fits Android's screen").
@@ -66,14 +69,20 @@ public:
     /// Hyprland's name for the window of process `pid` in `answer`, its
     /// `hyprctl clients -j`: "0x…", or empty.
     static QString addressIn(const QByteArray &answer, qint64 pid);
+    /// Where Hyprland has that window's top left corner, in its own
+    /// coordinates, or nothing.
+    static std::optional<QPoint> cornerIn(const QByteArray &answer, qint64 pid);
     /// The commands that have a desktop of `kind` give the window it
-    /// calls `address` the size `size`, the one to try first first, each
-    /// with its program first. Empty where the window resizes itself.
-    /// Hyprland leaves a floating window at the size it gave it whatever
-    /// the window asks for, so it is asked itself, and only ever for the
-    /// one window named: first as its Lua configuration has dispatchers
-    /// (0.57), then as the releases before had.
-    static QList<QStringList> resizeFor(Kind kind, const QString &address, const QSize &size);
+    /// calls `address` the size `size` with its top left corner staying
+    /// at `corner`, the one to try first first, each with its program
+    /// first. Empty where the window resizes itself. Hyprland leaves a
+    /// floating window at the size it gave it whatever the window asks
+    /// for, so it is asked itself, and only ever for the one window
+    /// named: first as its Lua configuration has dispatchers (0.57), then
+    /// as the releases before had. It resizes around the window's middle,
+    /// hence the move that follows.
+    static QList<QStringList> resizeFor(Kind kind, const QString &address, const QSize &size,
+                                        const QPoint &corner);
 
     /// Ask the desktop. `answered` follows, with false wherever the window
     /// may not float, or it can't be told.
@@ -100,5 +109,7 @@ private:
     QPointer<QWindow> m_window;
     /// Hyprland's name for the window, from its last answer.
     QString m_address;
+    /// And where it had the window's top left corner.
+    QPoint m_corner;
     bool m_asking = false;
 };

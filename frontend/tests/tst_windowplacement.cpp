@@ -64,22 +64,35 @@ private slots:
         QCOMPARE(WindowPlacement::addressIn(clients, 30), QString());
         QCOMPARE(WindowPlacement::addressIn("junk", 20), QString());
 
+        const QByteArray placed = R"([
+            {"address": "0x2", "pid": 20, "at": [2853, -30], "size": [1516, 875]},
+            {"address": "0x4", "pid": 40}])";
+        QCOMPARE(WindowPlacement::cornerIn(placed, 20), QPoint(2853, -30));
+        QVERIFY(!WindowPlacement::cornerIn(placed, 40));
+        QVERIFY(!WindowPlacement::cornerIn(placed, 50));
+
+        // Hyprland resizes around the middle: the corner is put back.
         const QList<QStringList> commands = WindowPlacement::resizeFor(
-                Kind::Hyprland, u"0x55728dcca820"_s, QSize(1296, 760));
+                Kind::Hyprland, u"0x55728dcca820"_s, QSize(1296, 760), QPoint(2853, -30));
         QCOMPARE(commands.size(), 2);
         // 0.57's Lua dispatchers first, then the ones before.
         QCOMPARE(commands.at(0),
-                 QStringList({ u"hyprctl"_s, u"dispatch"_s,
-                               u"hl.dsp.window.resize({x=1296,y=760,"
+                 QStringList({ u"hyprctl"_s, u"--batch"_s,
+                               u"dispatch hl.dsp.window.resize({x=1296,y=760,"
+                               "window=\"address:0x55728dcca820\"}) ; "
+                               "dispatch hl.dsp.window.move({x=2853,y=-30,relative=false,"
                                "window=\"address:0x55728dcca820\"})"_s }));
         QCOMPARE(commands.at(1),
-                 QStringList({ u"hyprctl"_s, u"dispatch"_s, u"resizewindowpixel"_s,
-                               u"exact 1296 760,address:0x55728dcca820"_s }));
+                 QStringList({ u"hyprctl"_s, u"--batch"_s,
+                               u"dispatch resizewindowpixel exact 1296 760,address:0x55728dcca820"
+                               " ; dispatch movewindowpixel exact 2853 -30,"
+                               "address:0x55728dcca820"_s }));
         // Never without a window named, and elsewhere the window resizes itself.
-        QVERIFY(WindowPlacement::resizeFor(Kind::Hyprland, QString(), QSize(1296, 760)).isEmpty());
-        QVERIFY(WindowPlacement::resizeFor(Kind::Hyprland, u"0x1"_s, QSize()).isEmpty());
-        QVERIFY(WindowPlacement::resizeFor(Kind::Sway, u"0x1"_s, QSize(1296, 760)).isEmpty());
-        QVERIFY(WindowPlacement::resizeFor(Kind::Stacking, u"0x1"_s, QSize(1296, 760)).isEmpty());
+        const QSize size(1296, 760);
+        QVERIFY(WindowPlacement::resizeFor(Kind::Hyprland, QString(), size, { }).isEmpty());
+        QVERIFY(WindowPlacement::resizeFor(Kind::Hyprland, u"0x1"_s, QSize(), { }).isEmpty());
+        QVERIFY(WindowPlacement::resizeFor(Kind::Sway, u"0x1"_s, size, { }).isEmpty());
+        QVERIFY(WindowPlacement::resizeFor(Kind::Stacking, u"0x1"_s, size, { }).isEmpty());
     }
 
     void niriSaysByProcess()
