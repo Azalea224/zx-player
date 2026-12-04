@@ -19,6 +19,7 @@ mod procs;
 mod props;
 mod proxies;
 mod readiness;
+mod stores;
 mod translation;
 
 use std::collections::{BTreeMap, HashMap};
@@ -42,7 +43,7 @@ use zbus::Connection;
 
 use crate::backend::{
     Adb, AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network, Result,
-    State, Status, Translation, Tuning, TuningChange, DISPLAY_DETAIL,
+    State, Status, Store, Translation, Tuning, TuningChange, DISPLAY_DETAIL,
 };
 use proxies::*;
 use readiness::{
@@ -178,6 +179,9 @@ struct Inner {
     translation_job: std::sync::Mutex<(String, u64, u64)>,
     /// Android's properties are changing (SetTuning).
     tuning_busy: AtomicBool,
+    /// The store being installed (InstallStore) and its step, one at a
+    /// time; empty when none is.
+    store_job: std::sync::Mutex<(String, String)>,
 }
 
 /// Clears its flag when dropped.
@@ -249,6 +253,7 @@ impl WaydroidBackend {
             network_busy: AtomicBool::new(false),
             translation_job: std::sync::Mutex::new((String::new(), 0, 0)),
             tuning_busy: AtomicBool::new(false),
+            store_job: std::sync::Mutex::new((String::new(), String::new())),
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
@@ -306,6 +311,7 @@ impl Backend for WaydroidBackend {
             "network".into(),
             "translation".into(),
             "tuning".into(),
+            "stores".into(),
         ];
         // Only with adb installed (android-tools, optional).
         if adb::find_adb().is_some() {
@@ -691,6 +697,65 @@ impl Backend for WaydroidBackend {
     async fn remove_app(&self, package: &str) -> Result<()> {
         let inner = self.inner.as_ref();
         apps::remove(inner, &inner.apps, package, &APP_TIMING).await
+    }
+
+    async fn stores(&self) -> Result<Vec<Store>> {
+        let reason = stores::tools().err().unwrap_or_default();
+        // A store shows as installed by its launcher entry, as on Home.
+        let apps = self.list_cached_apps().await.unwrap_or_default();
+        let job = self.inner.store_job.lock().unwrap().clone();
+        Ok(stores::STORES
+            .iter()
+            .map(|s| Store {
+                id: s.id.to_owned(),
+                name: s.name.to_owned(),
+                package: s.package.to_owned(),
+                summary: s.summary.to_owned(),
+                source: s.source.to_owned(),
+                installed: apps.iter().any(|a| a.package == s.package),
+                reason: reason.clone(),
+                job: if job.0 == s.id {
+                    job.1.clone()
+                } else {
+                    String::new()
+                },
+            })
+            .collect())
+    }
+
+    /// One store at a time. Android must be up before anything is
+    /// downloaded, since the install needs it. The task goes on if the
+    /// caller hangs up.
+    async fn install_store(&self, id: &str) -> Result<String> {
+        let store = stores::store(id)
+            .ok_or_else(|| Error::InvalidArgument(format!("not a store: {id}")))?;
+        let tools = stores::tools().map_err(|why| {
+            Error::Unavailable(format!("{} can't be installed here: {why}", store.name))
+        })?;
+        let st = self.inner.refresh_now().await;
+        if !st.state.is_up() {
+            return Err(apps::not_running(&st));
+        }
+        {
+            let mut job = self.inner.store_job.lock().unwrap();
+            if !job.0.is_empty() {
+                return Err(Error::Busy("a store is already being installed".into()));
+            }
+            *job = (store.id.to_owned(), "downloading".to_owned());
+        }
+        info!(store = store.id, "installing a store");
+        let inner = self.inner.clone();
+        let task = tokio::spawn(async move {
+            let end = inner.run_store(store, &tools).await;
+            *inner.store_job.lock().unwrap() = (String::new(), String::new());
+            match &end {
+                Ok(package) => info!(package, "store installed"),
+                Err(e) => info!(store = store.id, "store not installed: {e}"),
+            }
+            end
+        });
+        task.await
+            .map_err(|e| Error::Failed(format!("the install stopped: {e}")))?
     }
 }
 
@@ -1101,6 +1166,33 @@ impl Inner {
             info!("listed zx-player's adb key in Android's");
         }
         adb::Channel::open(&tool, &key, &address).await
+    }
+
+    /// Downloads, checks and installs `store`; the download is gone
+    /// afterwards however it ends.
+    async fn run_store(
+        &self,
+        store: &'static stores::Store,
+        tools: &stores::Tools,
+    ) -> Result<String> {
+        let step = |step: &str| self.store_job.lock().unwrap().1 = step.to_owned();
+        let arch = std::fs::read_to_string(WAYDROID_CFG)
+            .map(|cfg| images::ini_section(&cfg, "waydroid").remove("arch"))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let cache = cache_dir()?.join("stores");
+        let file = stores::download(tools, store, store.url(&arch), &cache).await?;
+        step("checking");
+        let end = match stores::check(tools, store, &file, &cache).await {
+            Ok(()) => {
+                step("installing");
+                apps::install(self, &self.apps, &file, &APP_TIMING).await
+            }
+            Err(e) => Err(e),
+        };
+        let _ = std::fs::remove_file(&file);
+        end
     }
 
     fn translation_step(&self, step: &str, done: u64, total: u64) {

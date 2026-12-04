@@ -293,7 +293,7 @@ pub fn state(
 }
 
 /// A tool's output, or why it failed: its last line of output.
-async fn run(program: &Path, args: &[&str], limit: Duration) -> Result<String> {
+pub(super) async fn run(program: &Path, args: &[&str], limit: Duration) -> Result<String> {
     let name = program
         .file_name()
         .unwrap_or_default()

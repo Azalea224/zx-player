@@ -42,6 +42,10 @@ pub trait Manager {
     fn get_translation(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     /// Returns once done: a download, then the user's password dialog.
     fn set_translation(&self, layer: &str) -> zbus::Result<()>;
+    fn list_stores(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    /// Returns the installed package's name, once downloaded, checked and
+    /// installed.
+    fn install_store(&self, id: &str) -> zbus::Result<String>;
     fn get_adb(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     /// Android's version, asked over the daemon's adb channel.
     fn test_adb(&self) -> zbus::Result<String>;

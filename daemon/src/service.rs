@@ -18,7 +18,7 @@ use zbus::{interface, Connection};
 use crate::api::OBJECT_PATH;
 use crate::backend::{
     self, Adb, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
-    State, Status, Translation, Tuning, TuningChange, DISPLAY_DETAIL, GPU_DETAIL,
+    State, Status, Store, Translation, Tuning, TuningChange, DISPLAY_DETAIL, GPU_DETAIL,
 };
 use crate::update::{self, Update};
 use crate::waydroid::Curl;
@@ -173,6 +173,20 @@ fn app_dict(app: AppInfo) -> HashMap<String, OwnedValue> {
         ("categories".to_owned(), ov(app.categories)),
         ("launchable".to_owned(), ov(app.launchable)),
         ("icon".to_owned(), ov(app.icon)),
+    ])
+}
+
+/// One of `ListStores`' entries (docs/api.md).
+fn store_dict(s: Store) -> HashMap<String, OwnedValue> {
+    HashMap::from([
+        ("id".to_owned(), ov(s.id)),
+        ("name".to_owned(), ov(s.name)),
+        ("package".to_owned(), ov(s.package)),
+        ("summary".to_owned(), ov(s.summary)),
+        ("source".to_owned(), ov(s.source)),
+        ("installed".to_owned(), ov(s.installed)),
+        ("reason".to_owned(), ov(s.reason)),
+        ("job".to_owned(), ov(s.job)),
     ])
 }
 
@@ -494,6 +508,18 @@ impl Manager {
         Ok(self.backend.set_translation(layer).await?)
     }
 
+    async fn list_stores(&self) -> Result<Vec<HashMap<String, OwnedValue>>, ApiError> {
+        let stores = self.backend.stores().await?;
+        Ok(stores.into_iter().map(store_dict).collect())
+    }
+
+    /// Returns once done: the download, the check of its signing
+    /// certificate, and the install.
+    #[zbus(out_args("package"))]
+    async fn install_store(&self, id: &str) -> Result<String, ApiError> {
+        Ok(self.backend.install_store(id).await?)
+    }
+
     async fn get_adb(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
         Ok(adb_dict(self.backend.adb().await?))
     }
@@ -739,6 +765,29 @@ mod tests {
             .downcast_ref::<&zbus::zvariant::Dict>()
             .unwrap();
         assert_eq!(vendor.iter().count(), 0);
+    }
+
+    #[test]
+    fn store_entries_have_every_key() {
+        let s = store_dict(Store {
+            id: "fdroid".into(),
+            installed: true,
+            ..Default::default()
+        });
+        for key in [
+            "id",
+            "name",
+            "package",
+            "summary",
+            "source",
+            "installed",
+            "reason",
+            "job",
+        ] {
+            assert!(s.contains_key(key), "ListStores lacks {key}");
+        }
+        assert_eq!(s["id"], ov("fdroid"));
+        assert_eq!(s["installed"], ov(true));
     }
 
     #[test]

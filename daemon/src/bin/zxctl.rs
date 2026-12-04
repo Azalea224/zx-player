@@ -21,6 +21,8 @@
 //!     zxctl network block|unblock   # QUIC for Android, as root: asks for your password
 //!     zxctl translation             # ARM translation for Android (GetTranslation)
 //!     zxctl translation libndk|libhoudini|remove
+//!     zxctl stores                  # app stores to add to Android (ListStores)
+//!     zxctl stores <id>             # downloads one, checks its certificate, installs it
 //!     zxctl adb [test]              # the daemon's adb channel (GetAdb, TestAdb)
 //!     zxctl adb navbar-on|navbar-off  # Android's own navigation bar (SetNavigationBar)
 //!     zxctl adb touches-on|touches-off  # every finger drawn on Android's screen (SetShowTouches)
@@ -50,6 +52,7 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
                      | network [block | unblock] | update\n       \
                      zxctl translation [libndk | libhoudini | remove]\n\
+       zxctl stores [<id>]\n\
        zxctl adb [test | navbar-on | navbar-off | touches-on | touches-off]\n\
        zxctl tuning [set [--density <dpi, 0 for the image's>] [--device <id, or none>]\n\
                          [--reconnect on|off]]";
@@ -289,9 +292,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         ("tuning", Some(sub)) => Err(format!("unknown tuning command {sub}")),
         (
             "status" | "start" | "stop" | "apps" | "watch" | "images" | "network" | "update"
-            | "translation",
+            | "translation" | "stores",
             None,
         )
+        | ("stores", Some(_))
         | ("launch" | "install" | "remove", Some(_)) => Ok(Args {
             cmd,
             operand,
@@ -567,6 +571,43 @@ fn display(v: &Value<'_>) -> String {
     }
 }
 
+/// One line a store: its id, its state, its name and where it is from.
+fn format_stores(stores: &[HashMap<String, OwnedValue>]) -> String {
+    let text = |s: &HashMap<String, OwnedValue>, key: &str| {
+        s.get(key)
+            .and_then(|v| v.downcast_ref::<&str>().ok())
+            .unwrap_or("")
+            .to_owned()
+    };
+    let rows: Vec<[String; 4]> = stores
+        .iter()
+        .map(|s| {
+            let installed = s
+                .get("installed")
+                .and_then(|v| v.downcast_ref::<bool>().ok())
+                .unwrap_or(false);
+            let (job, reason) = (text(s, "job"), text(s, "reason"));
+            let state = if !job.is_empty() {
+                job
+            } else if installed {
+                "installed".to_owned()
+            } else if !reason.is_empty() {
+                format!("unavailable ({reason})")
+            } else {
+                "not installed".to_owned()
+            };
+            [text(s, "id"), state, text(s, "name"), text(s, "source")]
+        })
+        .collect();
+    let width = |i: usize| rows.iter().map(|r| r[i].len()).max().unwrap_or(0);
+    let (iw, sw, nw) = (width(0), width(1), width(2));
+    rows.iter()
+        .map(|[id, state, name, source]| {
+            format!("{id:<iw$}  {state:<sw$}  {name:<nw$}  {source}\n")
+        })
+        .collect()
+}
+
 /// Aligned table: PACKAGE, NAME, LAUNCHER. Every row starts at column 0.
 fn format_apps(apps: &[App]) -> String {
     let pw = apps
@@ -762,6 +803,14 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 );
             }
         },
+        "stores" => match args.operand.as_deref() {
+            None => print!("{}", format_stores(&proxy.list_stores().await?)),
+            Some(id) => {
+                eprintln!("zxctl: downloading {id}, checking its certificate, installing it");
+                let package = proxy.install_store(id).await?;
+                println!("installed {package}");
+            }
+        },
         "adb" => match args.operand.as_deref() {
             None => {
                 let state: BTreeMap<_, _> = proxy.get_adb().await?.into_iter().collect();
@@ -933,6 +982,42 @@ mod tests {
         assert!(args(&["tuning", "get"]).is_err());
         assert!(args(&["tuning", "set", "--density", "high"]).is_err());
         assert!(args(&["status", "--reconnect", "on"]).is_err());
+    }
+
+    #[test]
+    fn parses_and_prints_stores() {
+        assert_eq!(args(&["stores"]).unwrap().operand, None);
+        assert_eq!(
+            args(&["stores", "fdroid"]).unwrap().operand.as_deref(),
+            Some("fdroid")
+        );
+        assert!(args(&["stores", "fdroid", "now"]).is_err());
+
+        let store = |id: &str, installed: bool, reason: &str, job: &str| {
+            HashMap::from(
+                [
+                    ("id", Value::from(id)),
+                    ("name", Value::from(id.to_uppercase())),
+                    ("source", Value::from("example.org")),
+                    ("installed", Value::from(installed)),
+                    ("reason", Value::from(reason)),
+                    ("job", Value::from(job)),
+                ]
+                .map(|(k, v)| (k.to_owned(), OwnedValue::try_from(v).unwrap())),
+            )
+        };
+        assert_eq!(
+            format_stores(&[
+                store("a", true, "", ""),
+                store("bb", false, "", ""),
+                store("c", false, "it needs curl", ""),
+                store("d", false, "", "checking"),
+            ]),
+            "a   installed                    A   example.org\n\
+             bb  not installed                BB  example.org\n\
+             c   unavailable (it needs curl)  C   example.org\n\
+             d   checking                     D   example.org\n"
+        );
     }
 
     #[test]

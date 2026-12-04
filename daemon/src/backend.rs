@@ -271,6 +271,28 @@ pub struct Translation {
     pub total: u64,
 }
 
+/// An app store that can be added to Android (`ListStores`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Store {
+    /// What `InstallStore` takes, such as `fdroid`.
+    pub id: String,
+    pub name: String,
+    /// Its app's package, as it shows among the apps.
+    pub package: String,
+    /// What it is, in a line.
+    pub summary: String,
+    /// Where its APK is downloaded from, such as `f-droid.org`.
+    pub source: String,
+    /// Its app is among the launcher apps.
+    pub installed: bool,
+    /// Why it can't be installed on this machine, in a few words; empty
+    /// when it can.
+    pub reason: String,
+    /// The step of its install in progress (`downloading`, `checking`,
+    /// `installing`), empty when there is none.
+    pub job: String,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("not supported by this backend")]
@@ -406,6 +428,18 @@ pub trait Backend: Send + Sync {
     /// first. It downloads the layer and needs root, so the user is asked
     /// for their password; returns once done.
     async fn set_translation(&self, _layer: &str) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+
+    /// The app stores that can be added to Android (capability `stores`).
+    async fn stores(&self) -> Result<Vec<Store>> {
+        Err(Error::NotSupported)
+    }
+    /// Downloads the store `id`'s APK from its project, checks that it is
+    /// signed with the project's certificate, and installs it as
+    /// `install_apk` does. Android must be running. Returns the installed
+    /// package's name.
+    async fn install_store(&self, _id: &str) -> Result<String> {
         Err(Error::NotSupported)
     }
 
