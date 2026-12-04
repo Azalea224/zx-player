@@ -45,13 +45,13 @@ TestCase {
             "tag": "pacman",
             "props": {
             },
-            "text": "zx-player 0.2.0 is out. Update the package zx-player-bin with your AUR helper, for example paru -Syu."
+            "text": "zx-player 0.2.0 is out. Take the package zx-player-bin, or its PKGBUILD, from the release's page and install it again."
         }, {
             "tag": "pacman, package not known",
             "props": {
                 "packageName": ""
             },
-            "text": "zx-player 0.2.0 is out. Update the package zx-player with your AUR helper, for example paru -Syu."
+            "text": "zx-player 0.2.0 is out. Take the package zx-player, or its PKGBUILD, from the release's page and install it again."
         }, {
             "tag": "appimage",
             "props": {

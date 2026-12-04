@@ -771,7 +771,8 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   AUR but not published: the project is too immature yet (the
   maintainer). The repository is public since that day, by the
   maintainer's hand. Settings checks for a newer release; how updates
-  are offered on Arch is still open (for now: the AUR helper), and an
+  are offered on Arch is still open (for now: the release's page,
+  2026-12-04; nothing is in the AUR), and an
   updater is meant for other systems' builds later.
 - 2026-12-03: no exact Qt dependency in `zx-player-bin`, the
   maintainer's decision: a Qt update gets a new `pkgrel` and a new

@@ -110,7 +110,7 @@ ColumnLayout {
 
                     switch (section.install) {
                     case "pacman":
-                        return qsTr("zx-player %1 is out. Update the package %2 with your AUR helper, for example paru -Syu.").arg(section.latest).arg(section.packageName !== "" ? section.packageName : "zx-player");
+                        return qsTr("zx-player %1 is out. Take the package %2, or its PKGBUILD, from the release's page and install it again.").arg(section.latest).arg(section.packageName !== "" ? section.packageName : "zx-player");
                     case "appimage":
                         return qsTr("zx-player %1 is out. Download the new AppImage from its release page.").arg(section.latest);
                     }

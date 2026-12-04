@@ -1202,7 +1202,8 @@ Asked for on 2026-12-03, with the Arch packages (docs/packaging.md).
   for updates" asks again. It shows the installed version and one line:
   the newest version is installed, or a newer one is out and how to get
   it, which depends on how this zx-player was installed (a pacman
-  package: its name and an AUR helper; an AppImage: its release page;
+  package: its name and the release's page, since the packages are in
+  no repository (2026-12-04); an AppImage: its release page;
   otherwise the source tree, built and installed again), with a "Release
   notes" button that opens the release's page in the browser. Nothing
   is downloaded or installed: an updater is for AppImages, later. The

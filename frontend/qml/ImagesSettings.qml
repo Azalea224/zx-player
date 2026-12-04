@@ -611,7 +611,7 @@ Pane {
                             Layout.fillWidth: true
                             visible: page.nvidiaSetup
                             leftPadding: 24
-                            text: qsTr("waydroid-nvidia's default, the fastest")
+                            text: qsTr("waydroid-nvidia's default: video decoding, and the most driver versions")
                             color: Theme.subtext
                             wrapMode: Text.Wrap
                         }
