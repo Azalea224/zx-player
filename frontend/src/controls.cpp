@@ -30,27 +30,48 @@ bool sameShape(qreal a, qreal b)
 
 } // namespace
 
+qreal Control::unit(qreal aspect)
+{
+    return std::min(1.0, aspect * 9 / 16);
+}
+
+namespace {
+
+/// `at` of a side `from` long on one `to` long, lengths in screen heights
+/// and `at` a fraction: its distance from the nearer end, or from the
+/// middle in the middle third, grows by `scale`.
+qreal along(qreal at, qreal from, qreal to, qreal scale)
+{
+    const qreal x = at * from;
+    qreal moved = x * scale;
+    if (at > 2.0 / 3)
+        moved = to - (from - x) * scale;
+    else if (at >= 1.0 / 3)
+        moved = to / 2 + (x - from / 2) * scale;
+    return moved / to;
+}
+
+} // namespace
+
 QPointF Control::place(const QPointF &point, qreal from, qreal to)
 {
     if (from <= 0 || to <= 0 || sameShape(from, to))
         return point;
-    // Across, in units of the screen's height.
-    const qreal x = point.x() * from;
-    qreal moved = x;
-    if (point.x() > 2.0 / 3)
-        moved = to - (from - x);
-    else if (point.x() >= 1.0 / 3)
-        moved = to / 2 + (x - from / 2);
-    return onScreen(moved / to, point.y());
+    const qreal scale = unit(to) / unit(from);
+    // The screen is `from` and then `to` heights wide, and 1 high.
+    return onScreen(along(point.x(), from, to, scale), along(point.y(), 1, 1, scale));
 }
 
 Control Control::on(qreal screen) const
 {
     if (aspect <= 0 || screen <= 0 || sameShape(aspect, screen))
         return *this;
+    const qreal scale = unit(screen) / unit(aspect);
     Control control = *this;
     control.at = place(at, aspect, screen);
-    control.to = onScreen(control.at.x() + (to.x() - at.x()) * aspect / screen, to.y());
+    control.to = onScreen(control.at.x() + (to.x() - at.x()) * aspect * scale / screen,
+                          control.at.y() + (to.y() - at.y()) * scale);
+    control.radius = std::clamp(radius * scale, 0.03, 0.4);
     control.aspect = screen;
     return control;
 }
@@ -346,7 +367,7 @@ void ControlsModel::setRadius(int row, qreal radius)
 {
     if (row < 0 || row >= count())
         return;
-    m_controls[row].radius = std::clamp(radius, 0.03, 0.4);
+    here(row).radius = std::clamp(radius, 0.03, 0.4);
     changed(row, { RadiusRole });
 }
 

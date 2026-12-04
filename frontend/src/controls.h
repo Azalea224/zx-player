@@ -41,15 +41,20 @@ struct Control
     /// its height, or 0 for not known yet.
     qreal aspect = 0;
 
+    /// How large a game draws its buttons on a screen of shape `aspect`,
+    /// in screen heights: games design for 16:9 and scale to the screen's
+    /// height, or to its width on a narrower one (measured in Honkai: Star
+    /// Rail at 1.65 and 1.74, 2026-12-04; Unity's "expand").
+    static qreal unit(qreal aspect);
     /// `point` of a screen of shape `from` on one of shape `to`. Games lay
-    /// their buttons out from the screen's edges in units of its height:
-    /// on a wider screen a button in the right third keeps its distance
-    /// from the right edge, one in the left third from the left edge, and
-    /// one in between from the middle. Heights are the same fraction.
+    /// their buttons out from the screen's edges in that unit: a button in
+    /// the right third keeps its distance from the right edge, one in the
+    /// left third from the left edge, one in between from the middle, and
+    /// the same from the top, the bottom and the middle.
     static QPointF place(const QPointF &point, qreal from, qreal to);
     /// This control on a screen of shape `aspect`: `at` moved by place(),
-    /// a swipe's end keeping its path's shape. As it is where either
-    /// shape isn't known.
+    /// a D-pad's reach and a swipe's path as large as the game's buttons
+    /// are there. As it is where either shape isn't known.
     Control on(qreal aspect) const;
 
     static QString typeName(Type type);

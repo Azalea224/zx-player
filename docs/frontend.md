@@ -842,21 +842,31 @@ with the current tab in a rounded outline. Built the same day:
   some with a few pixels of jitter; none lifts and presses again, so
   nothing of theirs was taken. **Not seen in a game yet.**
 * **Places follow the screen's shape** (2026-12-04). Android's screen
-  takes the stage's size as it starts, so its shape differs from one
-  start to the next with the window's, and a game's buttons, which sit
-  at fixed distances from the screen's edges in units of its height,
-  are then at other fractions of its width: the controls were off by a
-  little, enough to miss small buttons. Each control now keeps the
-  shape it was set on (`aspect` in the profile's file, width over
-  height), and on another the model moves it (`Control::place`): the
-  left third keeps its distance from the left edge in heights, the
-  right third from the right, the middle from the middle; heights
-  stay, and a swipe keeps its length. A control is written anew only
-  when it is moved, so going back to the old shape gives the old
+  takes the stage's size as it starts and, with the reconnect on, after
+  each resize, so its shape changes with the window's, and a game's
+  buttons are then at other fractions of the screen: the controls were
+  off, enough to miss small buttons. Measured in Star Rail on two
+  screens the same day (1220×744 in the window, 1962×1125 fullscreen):
+  its stick was 0.193 of the *width* from the left and 0.126 of the
+  width from the bottom on both, its sprint button 0.075 of the width
+  from the right. That is a layout designed for 16:9 and scaled to the
+  screen's height, or to its width on a narrower screen (Unity's
+  "expand"), with everything a fixed distance from an edge.
+  `Control::unit` is that scale, and each control keeps the shape it
+  was set on (`aspect` in the profile's file, width over height); on
+  another, `Control::place` keeps its distance, in that unit, from the
+  nearer edge across and down, or from the middle in the middle third,
+  and a D-pad's reach and a swipe's path scale with it. (A first rule
+  the same day kept heights as they were and scaled nothing, right
+  only from 16:9 up: on the maintainer's screens the pad was off by a
+  twelfth of the screen's height.) A control is written anew only when
+  it is moved or resized, so going back to the old shape gives the old
   places exactly. Profiles from before take the shape of the screen
   they are next opened on: ones that were off stay off until moved
-  once. A guess at how games lay out, right for those that scale by
-  height. Checked with `tst_controls`; not in a game.
+  once. A guess at how games lay out: wrong for one that scales to the
+  height on every screen, or designs for another shape than 16:9.
+  Checked with `tst_controls`, with Star Rail's numbers; not in the
+  game.
 * **Keys:** the tab looks at each key before the surface item sends it on
   (`Keys.onPressed`): a key a control uses becomes touches, its
   auto-repeats swallowed, and the rest goes to Android as before. Leaving

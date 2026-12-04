@@ -74,18 +74,36 @@ private slots:
         // In the same shape, and where one isn't known, nothing moves.
         QCOMPARE(Control::place({ 0.9, 0.8 }, 1.6, 1.6), QPointF(0.9, 0.8));
         QCOMPARE(Control::place({ 0.9, 0.8 }, 0, 1.6), QPointF(0.9, 0.8));
-        // From 16:10 to 16:9, the left keeps its distance from the left
-        // edge in heights, the right from the right, the middle from the
-        // middle; heights stay.
-        const QPointF left = Control::place({ 0.2, 0.8 }, 1.6, 16.0 / 9);
-        QCOMPARE(left.x() * 16.0 / 9, 0.2 * 1.6);
-        QCOMPARE(left.y(), 0.8);
-        const QPointF right = Control::place({ 0.9, 0.8 }, 1.6, 16.0 / 9);
-        QCOMPARE((1 - right.x()) * 16.0 / 9, (1 - 0.9) * 1.6);
-        QCOMPARE(Control::place({ 0.5, 0.1 }, 1.6, 16.0 / 9), QPointF(0.5, 0.1));
+        // A game's buttons are as large as the screen is high from 16:9
+        // on, and as it is wide below.
+        QCOMPARE(Control::unit(2.0), 1.0);
+        QCOMPARE(Control::unit(16.0 / 9), 1.0);
+        QCOMPARE(Control::unit(1.6), 0.9);
+
+        // Star Rail's stick, measured on two screens narrower than 16:9
+        // (2026-12-04): 0.193 of the width from the left and 0.126 of the
+        // width from the bottom on both.
+        const qreal windowed = 1220.0 / 744, full = 1962.0 / 1125;
+        const QPointF stick(0.193, 1 - 0.126 * windowed);
+        const QPointF moved = Control::place(stick, windowed, full);
+        QVERIFY(qAbs(moved.x() - 0.193) < 1e-9);
+        QVERIFY(qAbs((1 - moved.y()) / full - 0.126) < 1e-9);
+        // A button on the right keeps its distance from the right edge
+        // and one at the top from the top, in widths; the middle stays.
+        const QPointF menu = Control::place({ 0.925, 0.05 }, windowed, full);
+        QVERIFY(qAbs(menu.x() - 0.925) < 1e-9);
+        QVERIFY(qAbs(menu.y() / full - 0.05 / windowed) < 1e-9);
+        QCOMPARE(Control::place({ 0.5, 0.5 }, windowed, full), QPointF(0.5, 0.5));
+
+        // Wider than 16:9 the buttons keep their size in heights: the
+        // left keeps its distance from the left edge in heights, and
+        // heights stay.
+        const QPointF wide = Control::place({ 0.2, 0.8 }, 2.0, 2.4);
+        QVERIFY(qAbs(wide.x() * 2.4 - 0.2 * 2.0) < 1e-9);
+        QVERIFY(qAbs(wide.y() - 0.8) < 1e-9);
         // And back again.
-        const QPointF back = Control::place(right, 16.0 / 9, 1.6);
-        QVERIFY(qAbs(back.x() - 0.9) < 1e-9);
+        const QPointF back = Control::place(moved, full, windowed);
+        QVERIFY(qAbs(back.x() - stick.x()) < 1e-9 && qAbs(back.y() - stick.y()) < 1e-9);
     }
 
     void aProfileFitsAnotherShape()
@@ -96,11 +114,13 @@ private slots:
             ControlsModel model;
             model.setDirectory(dir.path());
             model.setPackageName(u"org.example.game"_s);
-            model.setAspect(1.6);
+            model.setAspect(2.0);
             model.add(u"tap"_s, 0.9, 0.8);
             model.add(u"swipe"_s, 0.2, 0.5);
             model.moveEndTo(1, 0.3, 0.5);
-            QCOMPARE(model.controls().at(0).aspect, 1.6);
+            model.add(u"dpad"_s, 0.2, 0.8);
+            model.setRadius(2, 0.2);
+            QCOMPARE(model.controls().at(0).aspect, 2.0);
         }
         ControlsModel model;
         model.setDirectory(dir.path());
@@ -108,24 +128,32 @@ private slots:
         // Before the screen is known: as set.
         QCOMPARE(model.controls().at(0).at, QPointF(0.9, 0.8));
         QSignalSpy changed(&model, &ControlsModel::controlsChanged);
-        model.setAspect(2.0);
+        // A narrower screen, where the game's buttons are 0.9 as large.
+        model.setAspect(1.6);
         QCOMPARE(changed.count(), 1);
-        const QList<Control> wide = model.controls();
-        QVERIFY(qAbs((1 - wide.at(0).at.x()) * 2.0 - 0.1 * 1.6) < 1e-9);
-        QVERIFY(qAbs(model.data(model.index(0), ControlsModel::XRole).toDouble() - wide.at(0).at.x())
+        const QList<Control> narrow = model.controls();
+        QVERIFY(qAbs((1 - narrow.at(0).at.x()) * 1.6 - 0.1 * 2.0 * 0.9) < 1e-9);
+        QVERIFY(qAbs((1 - narrow.at(0).at.y()) - 0.2 * 0.9) < 1e-9);
+        QVERIFY(qAbs(model.data(model.index(0), ControlsModel::XRole).toDouble()
+                     - narrow.at(0).at.x())
                 < 1e-9);
-        // A swipe is as long in heights as it was.
-        QVERIFY(qAbs((wide.at(1).to.x() - wide.at(1).at.x()) * 2.0 - 0.1 * 1.6) < 1e-9);
+        // A swipe's path and a D-pad's reach shrink with them.
+        QVERIFY(qAbs((narrow.at(1).to.x() - narrow.at(1).at.x()) * 1.6 - 0.1 * 2.0 * 0.9) < 1e-9);
+        QVERIFY(qAbs(narrow.at(2).radius - 0.2 * 0.9) < 1e-9);
         // The old shape again: exactly where it was set, as nothing was
         // written for the other.
-        model.setAspect(1.6);
-        QCOMPARE(model.controls().at(0).at, QPointF(0.9, 0.8));
-
-        // Moved on the wide screen, it is set there.
         model.setAspect(2.0);
+        QCOMPARE(model.controls().at(0).at, QPointF(0.9, 0.8));
+        QCOMPARE(model.controls().at(2).radius, 0.2);
+
+        // Moved or resized on the narrow screen, it is set there.
+        model.setAspect(1.6);
         model.moveTo(0, 0.5, 0.5);
         QCOMPARE(model.controls().at(0).at, QPointF(0.5, 0.5));
-        QCOMPARE(model.controls().at(0).aspect, 2.0);
+        QCOMPARE(model.controls().at(0).aspect, 1.6);
+        model.setRadius(2, 0.1);
+        QCOMPARE(model.controls().at(2).radius, 0.1);
+        QCOMPARE(model.controls().at(2).aspect, 1.6);
     }
 
     void aProfileFromBeforeShapesTakesTheScreens()
