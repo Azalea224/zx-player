@@ -86,6 +86,25 @@ Waydroid's configuration only when you ask it to in Settings (the
 images, the graphics driver, a translation layer, the density and the
 like).
 
+### There is no Play Store. Where do I get apps?
+
+The image without Google apps (Vanilla) has no store at all. From the
+version after 0.4.0, zx-player can add one for you: Settings, **App
+stores**, or the offer at the top of Home, with Android running.
+
+- **F-Droid:** free and open source apps.
+- **Aurora Store:** the Play Store's apps without a Google account. It
+  is an unofficial client, and paid apps and some games that check for
+  Google services won't work through it.
+- **Obtainium:** installs and updates apps straight from their
+  projects' release pages.
+
+Each is downloaded from its own project (f-droid.org, auroraoss.com,
+Obtainium's GitHub releases) and installed only if it is signed with
+that project's certificate. After that the store keeps itself up to
+date. If you want the Play Store itself, switch to the image with
+Google apps in Settings, **Android** ([[Waydroid setup|Waydroid-setup]]).
+
 ### How do I install an app that isn't in a store?
 
 **Install APK** on Home, or drag an APK file onto the window. Split

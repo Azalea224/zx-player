@@ -54,7 +54,9 @@ Initialising downloads Android's system and vendor images from
 Waydroid's servers. There are two kinds of system image:
 
 - **Vanilla:** plain LineageOS, without Google's apps. Apps come from
-  APK files or stores such as F-Droid.
+  APK files or stores such as F-Droid, which zx-player can install for
+  you (Settings, **App stores**, from the version after 0.4.0; see the
+  [[FAQ]]).
 - **GApps:** with the Play Store and Google services. Needed by apps
   that depend on Google services, and it requires registering the device
   with Google (step 4).

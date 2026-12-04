@@ -130,6 +130,20 @@ Seen once with Clash of Clans in waydroid-nvidia's `venus` mode; the
 game played in `glibc-shim` mode. If your driver allows another mode,
 try it ([[Nvidia]]).
 
+### A store won't install from Settings or Home
+
+Android has to be running: start it, then press the store's button
+again. The message at the bottom left says what went wrong otherwise:
+
+- **"the download from … failed":** the store's site couldn't be
+  reached. Try again later, or download its APK yourself and use
+  **Install APK**.
+- **"isn't signed with …'s own certificate":** the file that came back
+  is not the one the project publishes, so zx-player didn't install it.
+  Don't install it by hand either; try again later, and report it if it
+  keeps happening.
+- **"it needs curl":** install `curl` and restart zx-player's service.
+
 ### The Play Store doesn't list a game, or says the device isn't compatible
 
 Install a translation layer, then clear the Play Store's data in
