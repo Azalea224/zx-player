@@ -79,8 +79,8 @@ control onto the button it belongs to.
   keyboard.
 - In 0.3.0, moving the mouse while holding a D-pad key can cancel the
   D-pad's finger, and a click can make the game ignore the pad until its
-  key is pressed again. This is fixed in 0.4.0; the fix has not been
-  seen in a game yet.
+  key is pressed again. This is fixed in 0.4.0, seen in Honkai: Star
+  Rail.
 - Honkai: Star Rail ignores a held D-pad key after a loading screen
   until it is pressed again. That is the game's doing.
 - To see where your controls really touch, 0.4.0 and later have

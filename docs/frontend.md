@@ -840,7 +840,8 @@ with the current tab in a rounded outline. Built the same day:
   finger is down rather than cancel it. Other mappers' D-pads (QtScrcpy,
   XtMapper, scrcpy-mask) land on the center and move out as ours does,
   some with a few pixels of jitter; none lifts and presses again, so
-  nothing of theirs was taken. **Not seen in a game yet.**
+  nothing of theirs was taken. Seen in Honkai: Star Rail by the
+  maintainer, 2026-12-04, in 0.4.0: "it works".
 * **Places follow the screen's shape** (2026-12-04). Android's screen
   takes the stage's size as it starts and, with the reconnect on, after
   each resize, so its shape changes with the window's, and a game's

@@ -231,8 +231,8 @@ zxctl tuning set --density 240
 
 ### The D-pad stops working when I move or click the mouse
 
-A fault in 0.3.0, fixed in 0.4.0 (not yet confirmed in a
-game). On 0.3.0, press the D-pad key again.
+A fault in 0.3.0, fixed in 0.4.0 (seen in Honkai: Star Rail). On
+0.3.0, press the D-pad key again.
 
 ### A game ignores a held D-pad key after a loading screen
 

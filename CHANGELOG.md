@@ -34,9 +34,10 @@ Rail at 2560 x 1440, windowed and fullscreen.
 * For other programs: the daemon's `Version` property and
   `SetShowTouches`, see docs/api.md.
 
-Not proven yet: the mouse and D-pad fix below in a game, the floating
-window's fit on any desktop but Hyprland, and anything on a machine
-but the one the games were seen on.
+The mouse and D-pad fix below was seen working in Honkai: Star Rail
+after the release. Not proven yet: the floating window's fit on any
+desktop but Hyprland, and anything on a machine but the one the games
+were seen on.
 
 ### Bugs fixed
 

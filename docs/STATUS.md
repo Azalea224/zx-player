@@ -50,7 +50,9 @@ frontend.md, F8): the mouse's movement no longer reaches Android as a
 second device, which cancelled the D-pad's finger; controls keep the
 screen's shape they were set on and move to fit another; `zxctl adb
 touches-on` draws every finger on Android's screen. All three built
-and unit-tested, none seen in a game. Android's screen not resizing in
+and unit-tested; the first was then seen working in Star Rail by the
+maintainer in 0.4.0 (the same day), and 16:9 at 1440p put the controls
+on the game's buttons windowed and fullscreen. Android's screen not resizing in
 fullscreen is 1.5 as before: it scales until waydroid-nvidia's
 reconnect property is on (Settings, Display, with the password).
 
