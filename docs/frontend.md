@@ -822,6 +822,41 @@ with the current tab in a rounded outline. Built the same day:
   from its start to its end once a press, released or not. A Repeat taps
   for 40 ms of every 100. Each point is a touch frame of its own, sent at
   once.
+* **The mouse is one device or the other** (2026-12-04, from the
+  maintainer's play of Star Rail: a click lifted the D-pad's finger,
+  and after a change of zone W took a second press). While the mouse
+  was a finger its movement with no button down still went to Android
+  as a mouse's, through the surface item under the mouse area.
+  Waydroid makes that a second input device (`wayland_pointer` beside
+  `wayland_touch`), and Android 13's dispatcher gives a window one
+  device at a time: a mouse's hover cancels every finger that is down
+  ("Conflicting pointer actions"), the touch screen's moves and lifts
+  are dropped after it, and no new finger counts until all have
+  lifted (read in LineageOS 20's `InputDispatcher.cpp`,
+  `findTouchedWindowTargetsLocked`; not watched on a device). The mouse
+  area now keeps hover (`hoverEnabled`), so with the mouse as a finger
+  Android hears of no mouse, except for a wheel: the pointer enters
+  first (`AndroidDisplay.pointAt`), and Android drops a wheel while a
+  finger is down rather than cancel it. Other mappers' D-pads (QtScrcpy,
+  XtMapper, scrcpy-mask) land on the center and move out as ours does,
+  some with a few pixels of jitter; none lifts and presses again, so
+  nothing of theirs was taken. **Not seen in a game yet.**
+* **Places follow the screen's shape** (2026-12-04). Android's screen
+  takes the stage's size as it starts, so its shape differs from one
+  start to the next with the window's, and a game's buttons, which sit
+  at fixed distances from the screen's edges in units of its height,
+  are then at other fractions of its width: the controls were off by a
+  little, enough to miss small buttons. Each control now keeps the
+  shape it was set on (`aspect` in the profile's file, width over
+  height), and on another the model moves it (`Control::place`): the
+  left third keeps its distance from the left edge in heights, the
+  right third from the right, the middle from the middle; heights
+  stay, and a swipe keeps its length. A control is written anew only
+  when it is moved, so going back to the old shape gives the old
+  places exactly. Profiles from before take the shape of the screen
+  they are next opened on: ones that were off stay off until moved
+  once. A guess at how games lay out, right for those that scale by
+  height. Checked with `tst_controls`; not in a game.
 * **Keys:** the tab looks at each key before the surface item sends it on
   (`Keys.onPressed`): a key a control uses becomes touches, its
   auto-repeats swallowed, and the rest goes to Android as before. Leaving

@@ -9,7 +9,8 @@
 
 /// One control of an app's button mapping (docs/frontend.md, F8): keys that
 /// become touches on Android's screen. Places are fractions of the screen,
-/// so a profile fits any screen size.
+/// so a profile fits any screen size, together with the screen's shape
+/// they were set on, so it fits another shape too (`on`).
 struct Control
 {
     enum class Type {
@@ -36,6 +37,20 @@ struct Control
     QList<int> keys;
     int duration = 200;
     int rate = 10;
+    /// The shape of the screen `at` and `to` were set on, its width over
+    /// its height, or 0 for not known yet.
+    qreal aspect = 0;
+
+    /// `point` of a screen of shape `from` on one of shape `to`. Games lay
+    /// their buttons out from the screen's edges in units of its height:
+    /// on a wider screen a button in the right third keeps its distance
+    /// from the right edge, one in the left third from the left edge, and
+    /// one in between from the middle. Heights are the same fraction.
+    static QPointF place(const QPointF &point, qreal from, qreal to);
+    /// This control on a screen of shape `aspect`: `at` moved by place(),
+    /// a swipe's end keeping its path's shape. As it is where either
+    /// shape isn't known.
+    Control on(qreal aspect) const;
 
     static QString typeName(Type type);
     /// The type named `name`, or false.
@@ -67,6 +82,11 @@ class ControlsModel : public QAbstractListModel
     Q_PROPERTY(bool shownWhilePlaying READ shownWhilePlaying WRITE setShownWhilePlaying NOTIFY
                        shownWhilePlayingChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    /// The shape of Android's screen, its width over its height, or 0
+    /// while not known. Every place the model gives and takes is on that
+    /// screen; controls set on another shape are moved to fit
+    /// (Control::on), and ones from before shapes were kept take this one.
+    Q_PROPERTY(qreal aspect READ aspect WRITE setAspect NOTIFY aspectChanged)
     /// Why the profile couldn't be read or written, or empty.
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
@@ -101,6 +121,8 @@ public:
     bool shownWhilePlaying() const { return m_shownWhilePlaying; }
     void setShownWhilePlaying(bool shown);
     int count() const { return int(m_controls.size()); }
+    qreal aspect() const { return m_aspect; }
+    void setAspect(qreal aspect);
     QString error() const { return m_error; }
 
     int rowCount(const QModelIndex &parent = { }) const override;
@@ -130,7 +152,8 @@ public:
     /// package name.
     static QString fileFor(const QString &directory, const QString &packageName);
 
-    QList<Control> controls() const { return m_controls; }
+    /// The controls on the screen as it is (aspect).
+    QList<Control> controls() const;
     void setControls(const QList<Control> &controls);
 
 signals:
@@ -139,6 +162,7 @@ signals:
     void mouseAsFingerChanged();
     void shownWhilePlayingChanged();
     void countChanged();
+    void aspectChanged();
     void errorChanged();
     /// The controls changed: added, removed, moved or keyed.
     void controlsChanged();
@@ -148,12 +172,18 @@ private:
     void save();
     void setError(const QString &error);
     void changed(int row, const QList<int> &roles);
+    /// Controls without a shape take the screen's: true if any did.
+    bool stamp();
+    /// The control of `row` as set on the screen as it is, to change there.
+    Control &here(int row);
 
     QString m_packageName;
     QString m_directory;
     bool m_mouseAsFinger = true;
     bool m_shownWhilePlaying = true;
+    /// As set, each on the screen of its own `aspect`.
     QList<Control> m_controls;
+    qreal m_aspect = 0;
     QString m_error;
     bool m_loading = false;
 };

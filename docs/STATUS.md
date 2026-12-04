@@ -45,6 +45,15 @@ user's waydroid-nvidia refused glibc-shim on driver 620.85.02 (its
 shim lacks `sched_getscheduler`; 0.2.0 is its newest release), so
 venus is the only mode there: waydroid-nvidia's to fix.
 
+**Controls, 2026-12-04** (from the maintainer's play of Star Rail;
+frontend.md, F8): the mouse's movement no longer reaches Android as a
+second device, which cancelled the D-pad's finger; controls keep the
+screen's shape they were set on and move to fit another; `zxctl adb
+touches-on` draws every finger on Android's screen. All three built
+and unit-tested, none seen in a game. Android's screen not resizing in
+fullscreen is 1.5 as before: it scales until waydroid-nvidia's
+reconnect property is on (Settings, Display, with the password).
+
 **Known and open:**
 * After a daemon restart the session started with `StartOn` is adopted
   but no longer the window's: closing the window may leave Android up

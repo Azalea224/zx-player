@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace Qt::StringLiterals;
 
@@ -21,7 +22,38 @@ QPointF onScreen(qreal x, qreal y)
     return { std::clamp(x, 0.0, 1.0), std::clamp(y, 0.0, 1.0) };
 }
 
+/// Two shapes are one: within what rounding a size to pixels changes.
+bool sameShape(qreal a, qreal b)
+{
+    return std::abs(a - b) < 0.005;
+}
+
 } // namespace
+
+QPointF Control::place(const QPointF &point, qreal from, qreal to)
+{
+    if (from <= 0 || to <= 0 || sameShape(from, to))
+        return point;
+    // Across, in units of the screen's height.
+    const qreal x = point.x() * from;
+    qreal moved = x;
+    if (point.x() > 2.0 / 3)
+        moved = to - (from - x);
+    else if (point.x() >= 1.0 / 3)
+        moved = to / 2 + (x - from / 2);
+    return onScreen(moved / to, point.y());
+}
+
+Control Control::on(qreal screen) const
+{
+    if (aspect <= 0 || screen <= 0 || sameShape(aspect, screen))
+        return *this;
+    Control control = *this;
+    control.at = place(at, aspect, screen);
+    control.to = onScreen(control.at.x() + (to.x() - at.x()) * aspect / screen, to.y());
+    control.aspect = screen;
+    return control;
+}
 
 QString Control::typeName(Type type)
 {
@@ -65,6 +97,9 @@ bool Control::fromJson(const QJsonObject &object, Control *control)
     control->duration = std::clamp(object.value(u"duration"_s).toInt(200), 16, 5000);
     control->rate = std::clamp(object.value(u"rate"_s).toInt(10), 1, 30);
     control->keys = QList<int>(keyCount(control->type), 0);
+    control->aspect = object.value(u"aspect"_s).toDouble(0);
+    if (!(control->aspect >= 0.2 && control->aspect <= 5))
+        control->aspect = 0;
     const QJsonArray keys = object.value(u"keys"_s).toArray();
     for (qsizetype i = 0; i < control->keys.size() && i < keys.size(); ++i)
         control->keys[i] = keys.at(i).toInt();
@@ -82,6 +117,8 @@ QJsonObject Control::toJson() const
     for (int key : keys)
         array << key;
     object.insert(u"keys"_s, array);
+    if (aspect > 0)
+        object.insert(u"aspect"_s, aspect);
     switch (type) {
     case Type::DPad:
         object.insert(u"radius"_s, radius);
@@ -143,6 +180,54 @@ void ControlsModel::setShownWhilePlaying(bool shown)
     save();
 }
 
+void ControlsModel::setAspect(qreal aspect)
+{
+    if (!(aspect > 0))
+        aspect = 0;
+    if (sameShape(m_aspect, aspect))
+        return;
+    beginResetModel();
+    m_aspect = aspect;
+    const bool stamped = stamp();
+    endResetModel();
+    emit aspectChanged();
+    emit controlsChanged();
+    if (stamped)
+        save();
+}
+
+QList<Control> ControlsModel::controls() const
+{
+    QList<Control> controls;
+    controls.reserve(m_controls.size());
+    for (const Control &control : m_controls)
+        controls << control.on(m_aspect);
+    return controls;
+}
+
+bool ControlsModel::stamp()
+{
+    bool any = false;
+    if (m_aspect <= 0)
+        return any;
+    for (Control &control : m_controls) {
+        if (control.aspect <= 0) {
+            control.aspect = m_aspect;
+            any = true;
+        }
+    }
+    return any;
+}
+
+Control &ControlsModel::here(int row)
+{
+    Control &control = m_controls[row];
+    control = control.on(m_aspect);
+    if (m_aspect > 0)
+        control.aspect = m_aspect;
+    return control;
+}
+
 int ControlsModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : count();
@@ -152,7 +237,7 @@ QVariant ControlsModel::data(const QModelIndex &index, int role) const
 {
     if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
         return { };
-    const Control &control = m_controls.at(index.row());
+    const Control control = m_controls.at(index.row()).on(m_aspect);
     switch (role) {
     case TypeRole:
         return Control::typeName(control.type);
@@ -208,6 +293,7 @@ int ControlsModel::add(const QString &type, qreal x, qreal y)
     if (!Control::typeFromName(type, &control.type))
         return -1;
     control.at = onScreen(x, y);
+    control.aspect = m_aspect;
     control.keys = QList<int>(Control::keyCount(control.type), 0);
     if (control.type == Control::Type::DPad)
         control.keys = { Qt::Key_W, Qt::Key_A, Qt::Key_S, Qt::Key_D };
@@ -240,7 +326,7 @@ void ControlsModel::moveTo(int row, qreal x, qreal y)
 {
     if (row < 0 || row >= count())
         return;
-    Control &control = m_controls[row];
+    Control &control = here(row);
     const QPointF at = onScreen(x, y);
     const QPointF by = at - control.at;
     control.at = at;
@@ -252,7 +338,7 @@ void ControlsModel::moveEndTo(int row, qreal x, qreal y)
 {
     if (row < 0 || row >= count())
         return;
-    m_controls[row].to = onScreen(x, y);
+    here(row).to = onScreen(x, y);
     changed(row, { ToXRole, ToYRole });
 }
 
@@ -316,6 +402,7 @@ void ControlsModel::setControls(const QList<Control> &controls)
 {
     beginResetModel();
     m_controls = controls;
+    stamp();
     endResetModel();
     emit countChanged();
     emit controlsChanged();
@@ -353,10 +440,13 @@ void ControlsModel::load()
     m_loading = true;
     beginResetModel();
     m_controls = controls;
+    const bool stamped = stamp();
     endResetModel();
     setMouseAsFinger(mouseAsFinger);
     setShownWhilePlaying(shown);
     m_loading = false;
+    if (stamped)
+        save();
     emit countChanged();
     emit controlsChanged();
     setError(error);
