@@ -145,6 +145,8 @@ Item {
         id: profile
 
         packageName: view.packageName
+        // Once Android's screen has its size: until then it is a default's.
+        aspect: AndroidDisplay.screenFixed ? view.screenSize.width / view.screenSize.height : 0
     }
 
     TouchMapper {
@@ -241,6 +243,12 @@ Item {
         // Or else the mouse goes to Android as a mouse, through the surface
         // item.
         enabled: profile.mouseAsFinger && !view.editing
+        // The mouse moving with no button down stays here. Under this area
+        // the surface item would send it on as a mouse's, a second input
+        // device beside the touch screen, and Android (13) gives a window
+        // one device at a time: a mouse's hover cancels every finger that
+        // is down, a D-pad's among them.
+        hoverEnabled: true
         width: view.stageWidth
         height: view.height
         onPressed: (mouse) => {
@@ -267,6 +275,9 @@ Item {
         // wheel.
         onWheel: (wheel) => {
             if (!(wheel.modifiers & Qt.ControlModifier)) {
+                // Android takes a wheel from the pointer, which has to be
+                // in its window first.
+                AndroidDisplay.pointAt(surfaceItem, input.mapToItem(surfaceItem, wheel.x, wheel.y));
                 wheel.accepted = false;
                 return ;
             }

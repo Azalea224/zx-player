@@ -10,6 +10,7 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QWaylandOutputMode>
+#include <QWaylandQuickItem>
 #include <QWaylandQuickOutput>
 #include <QWindow>
 #include <QtWaylandCompositor/private/qwaylandoutput_p.h>
@@ -251,6 +252,15 @@ void AndroidDisplay::pressKey(int code, QWaylandSurface *surface)
     m_seat->sendKeyPressEvent(uint(code + 8));
     m_seat->sendKeyReleaseEvent(uint(code + 8));
     flush();
+}
+
+void AndroidDisplay::pointAt(QObject *item, const QPointF &point)
+{
+    auto *surfaceItem = qobject_cast<QWaylandQuickItem *>(item);
+    if (!m_seat || !surfaceItem || !surfaceItem->surface())
+        return;
+    m_seat->sendMouseMoveEvent(surfaceItem->view(), surfaceItem->mapToSurface(point),
+                               surfaceItem->mapToScene(point));
 }
 
 void AndroidDisplay::flush()

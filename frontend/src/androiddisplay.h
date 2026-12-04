@@ -128,6 +128,11 @@ public:
     /// Android's keys such as Back (158), Home (172) and the volume (114,
     /// 115). The hwcomposer drops codes from 239 up.
     Q_INVOKABLE void pressKey(int code, QWaylandSurface *surface);
+    /// The mouse pointer enters Android's window in `item` (a
+    /// WaylandQuickItem) at `point`, in the item's own coordinates. While
+    /// the mouse is a finger its movement stays here (AndroidView), so a
+    /// wheel, which Android takes from the pointer, needs this first.
+    Q_INVOKABLE void pointAt(QObject *item, const QPointF &point);
     /// Send Android now what the compositor has queued for it. Qt sends it
     /// only as its event loop is about to wait, which a test's waits never
     /// do: there, a tap reached Android only with the next one.
