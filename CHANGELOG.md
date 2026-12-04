@@ -3,6 +3,55 @@
 Each version's section is its GitHub release's notes
 (`.github/workflows/release.yml`, docs/packaging.md).
 
+## 0.4.0 (2026-12-04)
+
+Mapped controls that stay on a game's buttons: seen in Honkai: Star
+Rail at 2560 x 1440, windowed and fullscreen.
+
+* **Android's screen is 16:9** whatever the window's shape, scaled to
+  the window (Settings, Display, "Android's screen shape"). Games lay
+  their buttons out for that shape, and some don't follow a change of
+  it while they run. The window's own shape can still be picked; your
+  controls then move with the screen's shape by the rule most games
+  scale by, which is a guess.
+* **Fixed resolutions by their size:** 1280 x 720, 1600 x 900,
+  1920 x 1080, 2560 x 1440 and 3840 x 2160, kept whatever the window's
+  size.
+* **A floating window takes the screen's shape** after you resize it,
+  so no bars are left (Settings, Display, on by default). Seen on
+  Hyprland, where the window is resized through `hyprctl`; written
+  for Sway, i3, niri and the stacking desktops and not seen there.
+  Tiled, maximized and fullscreen windows are left alone.
+* **After an update, the window says when its service is the old one**
+  and offers to restart it, with both versions in Settings. A package
+  update doesn't restart the running service, which showed the old
+  version and hid new features.
+* **Every finger drawn on Android's screen:** `zxctl adb touches-on`
+  (and `touches-off`), to see where mapped controls really touch.
+* **A wiki:** setup, Nvidia, ARM translation, controls, compatibility
+  and troubleshooting, at
+  <https://github.com/Azalea224/zx-player/wiki>.
+* For other programs: the daemon's `Version` property and
+  `SetShowTouches`, see docs/api.md.
+
+Not proven yet: the mouse and D-pad fix below in a game, the floating
+window's fit on any desktop but Hyprland, and anything on a machine
+but the one the games were seen on.
+
+### Bugs fixed
+
+In 0.3.0:
+
+* **Settings, Display: Apply never became active**, so the density and
+  the display's reconnect couldn't be set from the window.
+* **Moving or clicking the mouse lifted a held D-pad**, and the game
+  then ignored the pad until its key was pressed again.
+* **Mapped controls landed beside a game's buttons** after a resize or
+  going fullscreen.
+* **Settings sent updates to an AUR helper**, though the packages are
+  in no repository, and called waydroid-nvidia's default driver mode
+  the fastest, which its makers don't.
+
 ## 0.3.0 (2026-12-03)
 
 The first release with games seen playing: Honkai: Star Rail and Clash
