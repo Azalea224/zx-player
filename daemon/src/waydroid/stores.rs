@@ -351,6 +351,50 @@ mod tests {
         }
     }
 
+    /// The check against what the projects really serve: each store's own
+    /// APK is refused under another store's certificate, and as another
+    /// store. `cargo test -- --ignored the_real`.
+    #[tokio::test]
+    #[ignore = "downloads every store's APK"]
+    async fn the_real_downloads_are_refused_as_anything_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = tools().unwrap();
+        for (i, store) in STORES.iter().enumerate() {
+            let other = &STORES[(i + 1) % STORES.len()];
+            let (_, url) = store.urls[0];
+            let file = download(&tools, store, url, dir.path())
+                .await
+                .unwrap_or_else(|e| panic!("{}: {e}", store.id));
+            // Its own package, pinned to someone else's certificate.
+            let repinned = Store {
+                id: store.id,
+                name: store.name,
+                package: store.package,
+                summary: store.summary,
+                source: store.source,
+                urls: store.urls,
+                certificate: other.certificate,
+                most: store.most,
+            };
+            let err = check(&tools, &repinned, &file, dir.path())
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains("own certificate") && err.contains(store.certificate),
+                "{}: {err}",
+                store.id
+            );
+            // And it is not the next store.
+            let err = check(&tools, other, &file, dir.path())
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(store.package), "{}: {err}", store.id);
+            assert!(err.ends_with("so nothing was installed"), "{err}");
+        }
+    }
+
     #[tokio::test]
     async fn a_download_with_the_stores_certificate_passes() {
         let dir = tempfile::tempdir().unwrap();

@@ -75,11 +75,15 @@ project's published certificate; Android checks the signature
 that check, and where it shows. Unit-tested on both sides; the five
 real files were downloaded and passed the check; the development
 daemon on a private bus listed them on this machine; the built window
-showed the offer headless against the stand-in daemon. **Not seen:**
-an install into a running Android, the Settings section in a window,
-and an image without Google apps (this machine's is GAPPS with F-Droid
-installed, so Home's offer doesn't show here). Not installed: the
-machine still runs 0.4.0's daemon and window. Needs a changelog entry
+showed the offer headless against the stand-in daemon. **Installed and
+seen the same day**, headless in sway with Android running: Obtainium
+by `zxctl stores obtainium`, Aurora Store by a click on Settings'
+"Install", both opening in a tab; the offer's button against the
+stand-in daemon; the real APKs refused under another certificate, and
+Android refusing one with a byte changed (frontend.md, "Stores").
+**Not seen:** the offer against the real daemon (this machine's image
+is GAPPS) and an image without Google apps. Aurora Store and Obtainium
+are installed in the machine's Android since. Needs a changelog entry
 at the next version. `cargo test -- --ignored the_real` asks the
 projects' servers again, for when a store moves its APK or changes its
 certificate.

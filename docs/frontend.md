@@ -273,6 +273,15 @@ for f in qml/*.qml tests/qml/*.qml; qmlformat $f | diff -q $f - >/dev/null; or e
 QT_QPA_PLATFORM=offscreen ./build/zx-player   # no window, e.g. for a smoke test
 # A screenshot without a window on the screen: a headless cage compositor.
 env WLR_BACKENDS=headless WLR_RENDERER=pixman cage -- sh -c 'QT_QUICK_BACKEND=software ./build/zx-player & sleep 4; grim shot.png; kill $!'
+# Clicking without a screen: a headless sway as a user unit (from a
+# shell it may be killed as it starts), the window started in it, and
+# tests/tools/vpc for the clicks (its head says how to build it). sway's
+# own "seat cursor" reaches nobody there: the seat has no pointer.
+systemd-run --user --unit zx-test-sway --collect -E WLR_BACKENDS=headless -E WLR_RENDERER=pixman -E WLR_LIBINPUT_NO_DEVICES=1 -p UnsetEnvironment="WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY SWAYSOCK" sway -c sway.conf   # sway.conf: output HEADLESS-1 resolution 1280x720
+set -x SWAYSOCK $XDG_RUNTIME_DIR/sway-ipc.(id -u).(systemctl --user show zx-test-sway -p MainPID --value).sock
+swaymsg exec "env QT_QUICK_BACKEND=software zx-player --launch com.android.calculator2"
+env WAYLAND_DISPLAY=wayland-2 grim shot.png; env WAYLAND_DISPLAY=wayland-2 ./vpc click 1213 24   # the display sway made
+systemctl --user stop zx-test-sway
 # The same without a daemon: on the tests' private bus.
 dbus-run-session --config-file=tests/session.conf -- ./build/zx-player
 # Without Waydroid: a stand-in daemon on that bus, with Android running and
@@ -1235,10 +1244,22 @@ where Android has no Play Store. Where the daemon has the capability
   `tst_changequeue`, `tst_applistmodel`, `tst_storessettings`,
   `tst_storesoffer`, `tst_changespanel`), and the built window seen
   headless (cage) against the stand-in daemon, which now has the three
-  stores and none installed: the offer on Home. **Not seen:** the
-  Settings section in a window, a click through to a real install, and
-  anything in the installed window (this machine's image has Google
-  apps, so the offer doesn't show here).
+  stores and none installed: the offer on Home.
+* **Seen on 2026-12-04**, installed, headless (below, "Clicking without
+  a screen"), Android running in the window with waydroid-nvidia:
+  `zxctl stores obtainium` installed Obtainium in 5 s and it opened in
+  a tab; Settings' section listed F-Droid and Obtainium as installed,
+  and a click on Aurora Store's "Install" showed "Installing…" with the
+  strip "Downloading and installing Aurora Store…", then "Installed",
+  and Aurora Store opened in a tab. Against the stand-in daemon, a
+  click on the offer's F-Droid button showed "Installing F-Droid…",
+  then "Installed F-Droid", and the offer went. The projects' real
+  APKs are refused under another store's certificate and as another
+  store (`the_real_downloads_are_refused_as_anything_else`), and
+  Android refused Obtainium's real APK with one byte changed (`zxctl
+  install`) while taking the unchanged file. **Not seen:** the offer
+  against the real daemon, since this machine's image has the Play
+  Store; "About these" and "Hide"; an image without Google apps.
 
 ### zx-player's own updates, and another Qt (2026-12-03)
 
