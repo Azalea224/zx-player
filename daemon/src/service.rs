@@ -549,6 +549,13 @@ impl Manager {
         self.backend.id().to_owned()
     }
 
+    /// This build's version, so a window can tell a daemon that kept
+    /// running through an update of its package.
+    #[zbus(property(emits_changed_signal = "const"))]
+    fn version(&self) -> String {
+        update::CURRENT.to_owned()
+    }
+
     #[zbus(property(emits_changed_signal = "const"))]
     fn capabilities(&self) -> Vec<String> {
         let mut capabilities = self.backend.capabilities();

@@ -18,13 +18,14 @@ paths, except icon file paths, which are plain files.
 
 ## Properties (read-only)
 
-`State`, `Ready`, `LastError`, `Gpu` and `Display` emit `PropertiesChanged`. `Backend` and
-`Capabilities` never change while the daemon runs (introspection annotates
+`State`, `Ready`, `LastError`, `Gpu` and `Display` emit `PropertiesChanged`. `Backend`,
+`Version` and `Capabilities` never change while the daemon runs (introspection annotates
 them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 
 | Name | Type | Meaning |
 |---|---|---|
 | `Backend` | `s` | `"waydroid"` (later `"redroid"`) |
+| `Version` | `s` | The daemon's own version, e.g. `0.3.1`. A package update replaces the binary but restarts no user service, so a window can be newer than the daemon it talks to: it compares this with its own version and offers to restart the unit. Daemons up to 0.3.0 have no such property, which a client takes for "older". |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
 | `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display`, `images`, `network`, `translation` and `tuning`, and `adb` where adb is installed. The daemon itself adds `update`, whatever the backend. |
