@@ -77,8 +77,8 @@ when the window first starts and caches it in
 
 **Updates.** Settings has a zx-player section that asks GitHub for the
 newest release (`CheckUpdate`, docs/api.md) and says how to get it,
-by how this zx-player was installed: the pacman package's name and an
-AUR helper, the release's page for an AppImage, or the source tree and
+by how this zx-player was installed: the pacman package's name and the
+release's page to take it or its PKGBUILD from, the release's page for an AppImage, or the source tree and
 `install.fish`. Nothing updates itself yet: an updater is meant for
 AppImages, once there are any again.
 
@@ -90,13 +90,16 @@ icon; no icon theme, since the window carries its own for where none is
 installed): Waydroid, curl (Settings, update
 checks), polkit's pkexec (the password dialogs) and systemd's user
 session; nftables for "Download apps over TCP" (integration doc §6.18).
-Waydroid comes from the AUR (or waydroid-nvidia-bin, which provides it).
+Waydroid is in Arch's `extra` repository (or waydroid-nvidia-bin, from the
+AUR, which provides it).
 
 The package (`packaging/arch/PKGBUILD`) is a `pkg.tar.gz`, which pacman
 installs like its default `.zst`. The repository's PKGBUILD has
 `sha256sums=('SKIP')`; the release's has the tarball's checksum
-(`packaging/arch/build.sh`). makepkg runs with `--nodeps`, as Waydroid
-isn't in Arch's own repositories.
+(`packaging/arch/build.sh`). makepkg runs with `--nodeps`: the build's
+needs are installed beforehand, and the run-time ones, Waydroid among
+them, aren't needed to build. (The flag dates from when Waydroid was
+only in the AUR.)
 
 ## Making a release
 

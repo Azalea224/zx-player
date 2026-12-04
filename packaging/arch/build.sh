@@ -30,7 +30,9 @@ cp "$here/PKGBUILD" "$tarball" "$work/"
 sum=$(sha256sum "$tarball" | cut -d ' ' -f 1)
 sed -i -e "s/^sha256sums=.*/sha256sums=('$sum')/" -e "s/^pkgrel=.*/pkgrel=$rel/" "$work/PKGBUILD"
 
-# --nodeps: Waydroid comes from the AUR, which makepkg can't install. The
+# --nodeps: the build's needs are installed beforehand, and the run-time
+# ones, Waydroid among them, aren't needed to build (the flag dates from
+# when Waydroid was only in the AUR). The
 # package is a .pkg.tar.gz, which pacman installs like its default .zst.
 build="cd '$work' && PKGEXT=.pkg.tar.gz makepkg --nodeps --noconfirm"
 if [ "$(id -u)" = 0 ]; then

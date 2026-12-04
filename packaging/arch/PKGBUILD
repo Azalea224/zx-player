@@ -7,13 +7,14 @@
 # filled in.
 
 pkgname=zx-player
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='Android app manager for Linux, built on Waydroid'
 arch=('x86_64')
 url='https://github.com/Azalea224/zx-player'
 license=('GPL-3.0-or-later')
-# Waydroid comes from the AUR (or waydroid-nvidia-bin, which provides it).
+# Waydroid is in Arch's extra repository (or waydroid-nvidia-bin, from the
+# AUR, which provides it).
 # The window uses Qt Wayland Compositor's private API (frontend/src/viewporter.h):
 # rebuild the package after a Qt update, as its pacman hook says then.
 depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'curl'
