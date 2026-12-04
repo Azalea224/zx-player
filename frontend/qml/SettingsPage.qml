@@ -97,6 +97,7 @@ ImagesSettings {
             screenShape: Settings.values.screenShape ?? "16:9"
             fpsCap: Settings.values.fpsCap ?? 0
             showFps: Settings.values.showFps === true
+            fitWindow: Settings.values.fitWindow !== false
             available: tuning.available
             loaded: tuning.loaded
             supported: tuning.supported

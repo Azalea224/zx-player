@@ -885,6 +885,39 @@ with the current tab in a rounded outline. Built the same day:
   nothing to do. Moving controls to fit another shape stays for the
   window's shape. Checked with `tst_androiddisplay` and
   `tst_displaysettings`; **not in a game.**
+* **A floating window fits Android's screen** (2026-12-04, asked for
+  by the maintainer; the setting `fitWindow`, on unless turned off,
+  with a switch in Settings' Display section). With a 16:9 screen a
+  window of another shape shows bars. While an app's tab shows and the
+  window is neither maximized nor fullscreen, 400 ms after its size
+  last changed the window asks the desktop whether it floats
+  (`WindowPlacement`) and, if so, sets its own size so that the stage
+  is the screen's shape: the side the user changed is kept (the one
+  that changed more since the last fit), and with neither changed the
+  window shrinks. One ask per change: whatever size comes back after
+  ours, taken or put back by the desktop, is left alone, so a desktop
+  that refuses costs one try. A tiled window is never resized: its
+  size is the desktop's, and it would sit wrongly in its tile.
+  **How a desktop is asked is a table** (`WindowPlacement::kindOf`),
+  since no two tell a window the same way, with an entry for every
+  desktop Arch's installer offers (the maintainer, the same day, as an
+  exception to "nothing for a system that can't be tested"):
+
+  | Desktop | Told apart by | Floats when |
+  |---|---|---|
+  | Hyprland | `HYPRLAND_INSTANCE_SIGNATURE` | `hyprctl clients -j` says `floating` for our process, and not fullscreen. (Hyprland marks every window as tiled on all four edges in its configure, floating ones too, so the window's own state says nothing there: read in its `XDGShell.cpp`.) |
+  | Sway | `SWAYSOCK` | `swaymsg -t get_tree -r` has our process under `floating_nodes` |
+  | i3 | `I3SOCK` | `i3-msg -t get_tree` has our X11 window under `floating_nodes` |
+  | niri | `NIRI_SOCKET` | `niri msg --json windows` says `is_floating` |
+  | GNOME, KDE Plasma, Cinnamon, Budgie, Xfce, MATE, LXQt, Deepin, Cutefish, COSMIC, Enlightenment, labwc | `XDG_CURRENT_DESKTOP` | the window is neither maximized nor fullscreen and, on Wayland, snapped to no edge (Qt's private `toplevelWindowTilingStates`) |
+  | river, bspwm, awesome, Qtile, xmonad, anything else | | never: they tile, and a window's process can't ask about itself |
+
+  Each tool is found on `PATH` and given 1.5 s; without it the window
+  doesn't fit itself. Checked: `tst_windowplacement` (the table and
+  each answer's reading, from made-up answers in the tools' documented
+  shapes). **Not seen on any desktop yet,** Hyprland included: whether
+  Hyprland lets a floating window set its own size this way is the
+  first thing to see.
 * **Keys:** the tab looks at each key before the surface item sends it on
   (`Keys.onPressed`): a key a control uses becomes touches, its
   auto-repeats swallowed, and the rest goes to Android as before. Leaving

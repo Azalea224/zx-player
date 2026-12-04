@@ -34,6 +34,8 @@ zx_add_test(tst_controlpresets tst_controlpresets.cpp)
 zx_add_test(tst_touchmapper tst_touchmapper.cpp)
 zx_add_test(tst_settings tst_settings.cpp)
 zx_add_test(tst_windowinstance tst_windowinstance.cpp)
+zx_add_test(tst_windowplacement tst_windowplacement.cpp)
+target_link_libraries(tst_windowplacement PRIVATE Qt6::Gui)
 zx_add_test(tst_desktopstyle tst_desktopstyle.cpp ${PROJECT_SOURCE_DIR}/src/desktopstyle.h
                              ${PROJECT_SOURCE_DIR}/src/desktopstyle.cpp)
 

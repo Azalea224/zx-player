@@ -16,7 +16,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 # Qt's private API, for the viewporter (src/viewporter.h): the binary is
 # tied to the Qt it was built with, and is rebuilt with each Qt update.
-find_package(Qt6 6.8 REQUIRED COMPONENTS WaylandCompositorPrivate)
+find_package(Qt6 6.8 REQUIRED COMPONENTS WaylandCompositorPrivate WaylandClientPrivate)
 qt_standard_project_setup(REQUIRES 6.8)
 # One root for the QML modules, at their URI paths, for qmllint and friends.
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
@@ -52,11 +52,12 @@ qt_add_qml_module(zxplayer_core
         src/tuningmodel.h src/tuningmodel.cpp
         src/viewporter.h src/viewporter.cpp
         src/windowinstance.h src/windowinstance.cpp
+        src/windowplacement.h src/windowplacement.cpp
 )
 target_include_directories(zxplayer_core PUBLIC src)
 target_link_libraries(zxplayer_core PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
                                            Qt6::WaylandCompositor)
-target_link_libraries(zxplayer_core PRIVATE Qt6::WaylandCompositorPrivate)
+target_link_libraries(zxplayer_core PRIVATE Qt6::WaylandCompositorPrivate Qt6::WaylandClientPrivate)
 target_compile_options(zxplayer_core PRIVATE -Wall -Wextra -Wpedantic)
 # The compatibility list, inside the binary as :/compat (src/compatlist.h).
 qt_add_resources(zxplayer_core compat PREFIX / BASE data FILES data/compat/compat.json)

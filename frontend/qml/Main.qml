@@ -129,6 +129,13 @@ ApplicationWindow {
     // fullscreen maximized at a different size is asked to be normal
     // again. A window that was maximized before comes back as it was.
     property size restSize: Qt.size(width, height)
+    // A floating window takes the shape of Android's screen while an app
+    // shows (frontend.md, "A floating window fits Android's screen"): with
+    // one shape for the screen, which the window doesn't change. The size
+    // asked for last, and the size after the last fit.
+    readonly property bool fitsScreen: Settings.values.fitWindow !== false && (Settings.values.screenShape ?? "16:9") === "16:9" && appTabCurrent && AndroidDisplay.screenFixed && visibility === Window.Windowed
+    property size fitAsked: Qt.size(0, 0)
+    property size fitLast: Qt.size(0, 0)
     property bool wasFullScreen: false
 
     // Scroll to the app just installed, once the list has it.
@@ -211,6 +218,50 @@ ApplicationWindow {
         apps.launch(packageName);
     }
 
+    // The window's size with Android's screen filling the stage: the side
+    // the user changed last is kept, and with neither changed, the one
+    // that leaves no bars by shrinking. A size that wouldn't fit the
+    // monitor keeps the other side instead.
+    function fitTarget() : size {
+        const screen = AndroidDisplay.screenSize;
+        const aspect = screen.width / screen.height;
+        const stageWidth = pages.width - AndroidDisplay.railWidth;
+        const stageHeight = pages.height;
+        if (!(aspect > 0) || stageWidth <= 0 || stageHeight <= 0)
+            return Qt.size(width, height);
+
+        const byWidth = Qt.size(width, Math.round(stageWidth / aspect) + height - stageHeight);
+        const byHeight = Qt.size(Math.round(stageHeight * aspect) + width - stageWidth, height);
+        let keepWidth = stageWidth / stageHeight < aspect;
+        if (fitLast.width > 0) {
+            const across = Math.abs(width - fitLast.width) / fitLast.width;
+            const down = Math.abs(height - fitLast.height) / fitLast.height;
+            if (across !== down)
+                keepWidth = across > down;
+
+        }
+        const target = keepWidth ? byWidth : byHeight;
+        const fits = target.width <= Screen.desktopAvailableWidth && target.height <= Screen.desktopAvailableHeight && target.width >= minimumWidth && target.height >= minimumHeight;
+        return fits ? target : (keepWidth ? byHeight : byWidth);
+    }
+
+    // Once the window's size has settled: ask the desktop whether the
+    // window floats, unless it fits already. One ask per change: what
+    // comes back after ours, taken or not, is left alone.
+    function considerFit() {
+        if (!fitsScreen)
+            return ;
+
+        const target = fitTarget();
+        const asked = fitAsked;
+        fitAsked = Qt.size(0, 0);
+        if (asked.width > 0 || (Math.abs(target.width - width) <= 1 && Math.abs(target.height - height) <= 1)) {
+            fitLast = Qt.size(width, height);
+            return ;
+        }
+        placement.ask();
+    }
+
     function keepRestSize() {
         if (visibility !== Window.FullScreen && !unmaximize.running)
             restSize = Qt.size(width, height);
@@ -232,8 +283,15 @@ ApplicationWindow {
     palette.dark: Theme.accent
     palette.toolTipBase: Theme.control
     palette.toolTipText: Theme.text
-    onWidthChanged: keepRestSize()
-    onHeightChanged: keepRestSize()
+    onWidthChanged: {
+        keepRestSize();
+        fitSettle.restart();
+    }
+    onHeightChanged: {
+        keepRestSize();
+        fitSettle.restart();
+    }
+    onFitsScreenChanged: fitSettle.restart()
     onVisibilityChanged: {
         if (wasFullScreen && visibility !== Window.FullScreen)
             unmaximize.restart();
@@ -270,6 +328,28 @@ ApplicationWindow {
     minimumHeight: 320
     visible: true
     title: qsTr("zx-player")
+
+    Timer {
+        id: fitSettle
+
+        interval: 400
+        onTriggered: window.considerFit()
+    }
+
+    WindowPlacement {
+        id: placement
+
+        target: window
+        onAnswered: (floating) => {
+            if (!floating || !window.fitsScreen)
+                return ;
+
+            const target = window.fitTarget();
+            window.fitAsked = target;
+            window.width = target.width;
+            window.height = target.height;
+        }
+    }
 
     Timer {
         id: unmaximize

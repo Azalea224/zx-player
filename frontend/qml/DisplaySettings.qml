@@ -23,6 +23,8 @@ ColumnLayout {
     readonly property bool wide: screenShape !== "window"
     property int fpsCap: 0
     property bool showFps: false
+    // A floating window takes the shape of Android's screen.
+    property bool fitWindow: true
     // A fixed resolution is exactly that on a 16:9 screen, and that high
     // with the window's shape otherwise.
     readonly property var renderModes: [{
@@ -313,6 +315,44 @@ ColumnLayout {
                         section.settingRequested("fpsCap", section.fpsCaps[index]);
                         currentIndex = Qt.binding(() => {
                             return Math.max(0, section.fpsCaps.indexOf(section.fpsCap));
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: section.wide
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: fitTitle
+
+                        text: qsTr("Fit a floating window to Android's screen")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("While an app shows, a window that floats takes the screen's shape after a resize, so no bars are left. Tiled, maximized and fullscreen windows keep the size the desktop gives them.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                Switch {
+                    objectName: "fitWindow"
+                    Accessible.name: fitTitle.text
+                    checked: section.fitWindow
+                    onToggled: {
+                        section.settingRequested("fitWindow", checked);
+                        checked = Qt.binding(() => {
+                            return section.fitWindow;
                         });
                     }
                 }
