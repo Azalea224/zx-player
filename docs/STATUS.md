@@ -63,6 +63,27 @@ does follow the window; Star Rail doesn't cope with its screen
 changing shape while it runs, so Android's screen is 16:9 by default
 now (`screenShape`), scaled to the window. Not seen in a game yet.
 
+**Stores, 2026-12-04, after 0.4.0's tag** (roadmap 2.10; asked for by
+the maintainer for the image without Google apps): F-Droid, Aurora
+Store and Obtainium can be installed with one button, from an "App
+stores" section in Settings and from an offer on Home that shows while
+Android has no store. The daemon downloads the APK from the project's
+own address and refuses it unless every signer it names has the
+project's published certificate; Android checks the signature
+(`ListStores`, `InstallStore`, `zxctl stores [<id>]`; integration doc
+§6.23, frontend.md "Stores"). The maintainer chose the three stores,
+that check, and where it shows. Unit-tested on both sides; the five
+real files were downloaded and passed the check; the development
+daemon on a private bus listed them on this machine; the built window
+showed the offer headless against the stand-in daemon. **Not seen:**
+an install into a running Android, the Settings section in a window,
+and an image without Google apps (this machine's is GAPPS with F-Droid
+installed, so Home's offer doesn't show here). Not installed: the
+machine still runs 0.4.0's daemon and window. Needs a changelog entry
+at the next version. `cargo test -- --ignored the_real` asks the
+projects' servers again, for when a store moves its APK or changes its
+certificate.
+
 **Known and open:**
 * After a daemon restart the session started with `StartOn` is adopted
   but no longer the window's: closing the window may leave Android up
@@ -508,8 +529,10 @@ window command without a window named.
    times on the installed build. Released with item 13's "still not
    checked" list as it stands, the ARM layer above all (the changelog
    says so).
-10. **Stores to add, for 0.3.0** (asked for on 2026-12-03; a plan,
-   nothing built): other app stores and APK sources as optional
+10. **Stores to add, for 0.3.0** (asked for on 2026-12-03; a plan.
+   Built on 2026-12-04 with three of the stores and an offer on Home in
+   place of the tile, see "Stores" at the top; what follows is the plan
+   as it was): other app stores and APK sources as optional
    one-click installs, since Play alone doesn't cover everything.
    * **In the window:** an "Add stores" tile that is always on Home
      (not an Android app; it opens Settings at a "Stores" section),

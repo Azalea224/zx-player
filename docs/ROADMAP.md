@@ -220,9 +220,14 @@ Rules, not features: the whole cost of other systems until job 3.
   with PUBG Mobile and Call of Duty Mobile as not supported. The list,
   its mark on tiles and the warning before opening are built; it has
   those two entries and gets more only from runs that were seen.
-- [ ] **2.10** (0.4.0) Stores: `ListStores`, `InstallStore`, pinned by
-  signing certificate; F-Droid, Aurora Store, Obtainium; an "Add stores"
-  tile.
+- [x] **2.10** (after 0.4.0's tag, for the next version) Stores:
+  `ListStores`, `InstallStore`, pinned by signing certificate; F-Droid,
+  Aurora Store, Obtainium. In the window (the maintainer, 2026-12-04):
+  an "App stores" section in Settings on every image, and an offer on
+  Home while Android has neither the Play Store nor one of them, in
+  place of the "Add stores" tile. Built and unit-tested, the real
+  downloads checked; not yet installed into a running Android, nor seen
+  on an image without Google apps.
 - [ ] **2.11** (0.4.0) XAPK, APKS, APKM and OBB installs over adb.
 - [ ] **2.12** (0.4.0) Tag 0.4.0.
 

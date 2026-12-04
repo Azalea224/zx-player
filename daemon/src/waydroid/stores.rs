@@ -1,4 +1,4 @@
-//! App stores to add to Android (integration doc §6.21): for images
+//! App stores to add to Android (integration doc §6.23): for images
 //! without Google apps, where there is no Play Store. Nothing here ships a
 //! store. The user asks for one, and the daemon downloads its APK from the
 //! project's own address, checks that the APK names the project's signing

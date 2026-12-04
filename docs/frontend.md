@@ -208,6 +208,8 @@ the header then says "booting" until `Ready`.
   daemon's message. After a `Timeout` it may say that Android may still
   finish, and `AppsChanged` then shows the app if it does.
 * Hidden without `install` in `Capabilities`.
+* A store is installed the same way, from its project instead of a file
+  ("Stores").
 
 ### Uninstall
 
@@ -1191,6 +1193,52 @@ and `SetTranslation`; integration doc §6.19).
 * **Checked** with unit and view tests against the mock daemon. Not seen
   in the window against the real daemon, and no layer has been installed
   on hardware yet.
+
+### Stores (2026-12-04)
+
+Asked for on 2026-12-04 for people on the image without Google apps,
+where Android has no Play Store. Where the daemon has the capability
+`stores` (docs/api.md, `ListStores` and `InstallStore`; integration doc
+§6.23, which has the stores, their addresses and the check).
+
+* **`StoresModel`** (`src/storesmodel.*`) lists the stores when the
+  daemon appears and again on every `AppsChanged`: `stores` (maps with
+  `id`, `name`, `summary`, `source`, `installed`, `reason`, `job`) and
+  `anyInstalled`.
+* **Installing is the change queue's** (`ChangeQueue::installStore`, a
+  change of kind `store`): one at a time with the other installs, a row
+  bottom left ("Downloading and installing F-Droid…", then "Installed
+  F-Droid" or "Couldn't install F-Droid:" and the daemon's reason, which
+  stays until dismissed), and the new tile highlighted. A store already
+  waiting or running isn't queued twice (`pendingStores`).
+  `InstallStore` gets 21 minutes: the daemon's 10 for the download, then
+  an install as `InstallApk`'s.
+* **Settings, "App stores"** (`StoresSettings.qml`, a view of plain
+  values, between ARM apps and zx-player), on every image: a line on
+  what they are for and that each is downloaded from its own project and
+  installed only if signed with that project's certificate; then a row a
+  store with its name, what it is and where it comes from, and "Install"
+  or "Installed". Nothing is downloaded before the click.
+* **Home's offer** (`StoresOffer.qml`, above the apps): "Android has no
+  app store yet", with one button a store, "About these" (Settings) and
+  "Hide" (the setting `offerStores`, false from then on). Shown while
+  the app list is loaded and has neither the Play Store
+  (`com.android.vending`, from `AppListModel`'s new `packages`, so it
+  needs no knowledge of the image's type and holds where that is
+  unknown) nor one of the stores, and no search is typed. It goes when
+  a store is installed.
+* **Android must be up** to install, as for "Install APK…": until then
+  the buttons are off and a line says to start Android.
+* Where a store can't be installed (a tool missing), its row says why
+  and Home has no button for it.
+* **Checked** with unit and view tests (`tst_storesmodel`,
+  `tst_changequeue`, `tst_applistmodel`, `tst_storessettings`,
+  `tst_storesoffer`, `tst_changespanel`), and the built window seen
+  headless (cage) against the stand-in daemon, which now has the three
+  stores and none installed: the offer on Home. **Not seen:** the
+  Settings section in a window, a click through to a real install, and
+  anything in the installed window (this machine's image has Google
+  apps, so the offer doesn't show here).
 
 ### zx-player's own updates, and another Qt (2026-12-03)
 

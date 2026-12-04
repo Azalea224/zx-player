@@ -1052,6 +1052,69 @@ different `XDG_DATA_HOME`.
     (`StartUnit`, not enabling it), and goes on either way: a unit that
     isn't there fails as the session would have.
 
+23. **App stores to add** (`daemon/src/waydroid/stores.rs`; api.md,
+    `ListStores` and `InstallStore`; asked for on 2026-12-04 for the
+    image without Google apps, which has no Play Store). Waydroid has
+    nothing for this: it is a download, a check, and `waydroid app
+    install` (§6.13) on the file.
+    * **Which, and from where** (the maintainer's choice, 2026-12-04;
+      every address and certificate read that day, and each address's
+      APK had the certificate its project publishes):
+
+      | Store | Package | Address | Certificate's SHA-256, and where it is published |
+      |---|---|---|---|
+      | F-Droid | `org.fdroid.fdroid` | `https://f-droid.org/F-Droid.apk` | `43238d51…a9c9ccab`, f-droid.org/docs/Release_Channels_and_Signing_Keys |
+      | Aurora Store | `com.aurora.store` | `https://auroraoss.com/downloads/AuroraStore/Latest/latest.apk` (what auroraoss.com's Downloads page lists as the latest release; the same bytes as GitLab's release 4.8.5 that day) | `4c626157…41aa280f`, the README of gitlab.com/AuroraOSS/AuroraStore |
+      | Obtainium | `dev.imranr.obtainium` | `https://github.com/ImranR98/Obtainium/releases/latest/download/app-x86_64-release.apk` (`app-arm64-v8a-release.apk` where `waydroid.cfg`'s `arch` is `arm64`, `app-release.apk` for any other) | `b353601f…6cd57362`, the README of github.com/ImranR98/Obtainium |
+
+      The whole fingerprints are in `stores.rs`. Left out: APKPure and
+      Aptoide (STATUS.md, item 10).
+    * **The pin is the signing certificate, not the file's checksum,**
+      so each project's next release installs without a zx-player
+      release, and the addresses can be the projects' "latest" ones.
+    * **What the daemon checks, and what Android does.** `apk.rs` reads
+      the APK Signing Block and every certificate its v2, v3 and v3.1
+      signatures name; the daemon refuses the file unless the package is
+      the store's and every one of those certificates has the pinned
+      SHA-256 (`sha256sum`). It doesn't verify the signature itself:
+      Android's package manager does, against the certificate in the
+      file, at every install, and refuses a file whose signature
+      doesn't hold. For that to be the same certificate, the block is
+      found by Android's own rules (`ApkSigningBlockUtils`: the end
+      record nearest the file's end whose comment ends the file, no
+      zip64 locator, a central directory that ends at that record, the
+      block's magic and its two equal sizes right before it), and a
+      file where it isn't found that way is refused, since Android
+      would fall back to the v1 signature, which the daemon doesn't
+      read. A signer without a certificate, or a second signer with
+      another one in any of the schemes, is refused too.
+    * **The download:** `curl` with `--proto =https --proto-redir
+      =https --fail --location`, 10 minutes and a size limit, into
+      `<cache>/zx-player/stores/<id>.apk`, deleted after the install
+      however it ends. As the user; nothing here needs root.
+    * **Android must be up** (`NotRunning` before anything is
+      downloaded): the install is `InstallApk`'s, with its waits and
+      its freeze afterwards. One store at a time (`Busy`); the task
+      goes on if the caller hangs up.
+    * **Installed** is read from the launcher entries (§6.11), so it
+      costs nothing and is known while Android is off.
+    * **Where a tool is missing** (`curl`, `sha256sum`, found on
+      `PATH`), every store's `reason` says so and `InstallStore` is
+      `Unavailable`.
+    * **Checked** with unit tests (`apk.rs`: signers from v2, v3 and
+      v3.1, each of Android's rules for finding the block, truncated
+      and corrupted files; `stores.rs`: a signed download passing,
+      another signer, a second signer in v3 only, an unsigned file,
+      another package, a web page, a failed download, curl's
+      arguments), with `cargo test -- --ignored the_real`, which
+      downloads all five real files and checks them (passed
+      2026-12-04), and on this machine read-only: the development
+      daemon on a private bus listed the three with F-Droid installed,
+      and refused an install with Android off and an unknown id.
+      **Not checked yet:** an install into a running Android through
+      `InstallStore`, and anything on an image without Google apps
+      (this machine's is GAPPS).
+
 ---
 
 ## 7. Verified on hardware
