@@ -8,6 +8,7 @@
 #include <QLoggingCategory>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
@@ -141,6 +142,91 @@ int WindowPlacement::floatingIn(Kind kind, const QByteArray &answer, qint64 pid,
     return -1;
 }
 
+QString WindowPlacement::addressIn(const QByteArray &answer, qint64 pid)
+{
+    static const QRegularExpression valid(u"^0x[0-9a-fA-F]+$"_s);
+    for (const QJsonValue &value : QJsonDocument::fromJson(answer).array()) {
+        const QJsonObject client = value.toObject();
+        if (pid <= 0 || client.value("pid"_L1).toInteger(-1) != pid)
+            continue;
+        const QString address = client.value("address"_L1).toString();
+        return valid.match(address).hasMatch() ? address : QString();
+    }
+    return { };
+}
+
+QList<QStringList> WindowPlacement::resizeFor(Kind kind, const QString &address, const QSize &size)
+{
+    if (kind != Kind::Hyprland || address.isEmpty() || size.isEmpty())
+        return { };
+    const QString width = QString::number(size.width());
+    const QString height = QString::number(size.height());
+    return {
+        { u"hyprctl"_s, u"dispatch"_s,
+          u"hl.dsp.window.resize({x=%1,y=%2,window=\"address:%3\"})"_s.arg(width, height, address) },
+        { u"hyprctl"_s, u"dispatch"_s, u"resizewindowpixel"_s,
+          u"exact %1 %2,address:%3"_s.arg(width, height, address) },
+    };
+}
+
+WindowPlacement::Kind WindowPlacement::kind()
+{
+    const QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    return kindOf(env.value(u"XDG_CURRENT_DESKTOP"_s),
+                  env.contains(u"HYPRLAND_INSTANCE_SIGNATURE"_s), env.contains(u"SWAYSOCK"_s),
+                  env.contains(u"I3SOCK"_s), env.contains(u"NIRI_SOCKET"_s));
+}
+
+void WindowPlacement::resize(const QSize &size)
+{
+    if (!m_window || size.isEmpty())
+        return;
+    const Kind desktop = kind();
+    if (desktop != Kind::Hyprland) {
+        m_window->resize(size);
+        return;
+    }
+    tryResize(resizeFor(desktop, m_address, size));
+}
+
+void WindowPlacement::tryResize(QList<QStringList> commands)
+{
+    if (commands.isEmpty()) {
+        qCDebug(lc) << "the desktop wouldn't resize the window";
+        emit refused();
+        return;
+    }
+    QStringList command = commands.takeFirst();
+    const QString program = QStandardPaths::findExecutable(command.takeFirst());
+    if (program.isEmpty()) {
+        emit refused();
+        return;
+    }
+    auto *process = new QProcess(this);
+    auto *limit = new QTimer(process);
+    limit->setSingleShot(true);
+    connect(limit, &QTimer::timeout, process, &QProcess::kill);
+    // hyprctl says "ok", and whatever else it says it didn't.
+    connect(process, &QProcess::finished, this,
+            [this, process, commands](int code, QProcess::ExitStatus status) {
+                const bool ok = status == QProcess::NormalExit && code == 0
+                        && process->readAllStandardOutput().trimmed() == "ok";
+                process->deleteLater();
+                if (!ok)
+                    tryResize(commands);
+            });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process](QProcess::ProcessError error) {
+                if (error != QProcess::FailedToStart)
+                    return;
+                process->deleteLater();
+                emit refused();
+            });
+    process->setStandardInputFile(QProcess::nullDevice());
+    process->start(program, command);
+    limit->start(kAnswerMs);
+}
+
 bool WindowPlacement::floatsByItsState() const
 {
     if (!m_window || m_window->visibility() != QWindow::Windowed)
@@ -158,11 +244,7 @@ void WindowPlacement::ask()
 {
     if (m_asking)
         return;
-    const QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    const Kind kind = kindOf(env.value(u"XDG_CURRENT_DESKTOP"_s),
-                             env.contains(u"HYPRLAND_INSTANCE_SIGNATURE"_s),
-                             env.contains(u"SWAYSOCK"_s), env.contains(u"I3SOCK"_s),
-                             env.contains(u"NIRI_SOCKET"_s));
+    const Kind kind = WindowPlacement::kind();
     // Only a window that is neither maximized nor fullscreen can float.
     if (!m_window || m_window->visibility() != QWindow::Windowed || kind == Kind::Unknown) {
         emit answered(false);
@@ -189,9 +271,10 @@ void WindowPlacement::ask()
         if (!m_asking)
             return;
         m_asking = false;
-        const int floating = ran ? floatingIn(kind, process->readAllStandardOutput(),
-                                              QCoreApplication::applicationPid(), windowId)
-                                 : -1;
+        const QByteArray answer = process->readAllStandardOutput();
+        const qint64 pid = QCoreApplication::applicationPid();
+        const int floating = ran ? floatingIn(kind, answer, pid, windowId) : -1;
+        m_address = ran && kind == Kind::Hyprland ? addressIn(answer, pid) : QString();
         if (floating < 0)
             qCDebug(lc) << "the desktop didn't say whether the window floats";
         process->deleteLater();

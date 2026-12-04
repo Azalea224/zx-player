@@ -1,5 +1,6 @@
 #include "windowplacement.h"
 
+#include <QSize>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -49,6 +50,36 @@ private slots:
         QCOMPARE(WindowPlacement::floatingIn(Kind::Hyprland, clients, 50, 0), -1);
         QCOMPARE(WindowPlacement::floatingIn(Kind::Hyprland, "junk", 10, 0), -1);
         QCOMPARE(WindowPlacement::floatingIn(Kind::Unknown, clients, 20, 0), -1);
+    }
+
+    void hyprlandResizesTheOneWindowItNames()
+    {
+        const QByteArray clients = R"([
+            {"address": "0x1", "pid": 10, "floating": false},
+            {"address": "0x55728dcca820", "pid": 20, "floating": true},
+            {"address": "0x3, exec x", "pid": 30, "floating": true}])";
+        QCOMPARE(WindowPlacement::addressIn(clients, 20), u"0x55728dcca820"_s);
+        QCOMPARE(WindowPlacement::addressIn(clients, 50), QString());
+        // Only an address goes into a command.
+        QCOMPARE(WindowPlacement::addressIn(clients, 30), QString());
+        QCOMPARE(WindowPlacement::addressIn("junk", 20), QString());
+
+        const QList<QStringList> commands = WindowPlacement::resizeFor(
+                Kind::Hyprland, u"0x55728dcca820"_s, QSize(1296, 760));
+        QCOMPARE(commands.size(), 2);
+        // 0.57's Lua dispatchers first, then the ones before.
+        QCOMPARE(commands.at(0),
+                 QStringList({ u"hyprctl"_s, u"dispatch"_s,
+                               u"hl.dsp.window.resize({x=1296,y=760,"
+                               "window=\"address:0x55728dcca820\"})"_s }));
+        QCOMPARE(commands.at(1),
+                 QStringList({ u"hyprctl"_s, u"dispatch"_s, u"resizewindowpixel"_s,
+                               u"exact 1296 760,address:0x55728dcca820"_s }));
+        // Never without a window named, and elsewhere the window resizes itself.
+        QVERIFY(WindowPlacement::resizeFor(Kind::Hyprland, QString(), QSize(1296, 760)).isEmpty());
+        QVERIFY(WindowPlacement::resizeFor(Kind::Hyprland, u"0x1"_s, QSize()).isEmpty());
+        QVERIFY(WindowPlacement::resizeFor(Kind::Sway, u"0x1"_s, QSize(1296, 760)).isEmpty());
+        QVERIFY(WindowPlacement::resizeFor(Kind::Stacking, u"0x1"_s, QSize(1296, 760)).isEmpty());
     }
 
     void niriSaysByProcess()

@@ -346,9 +346,9 @@ ApplicationWindow {
 
             const target = window.fitTarget();
             window.fitAsked = target;
-            window.width = target.width;
-            window.height = target.height;
+            placement.resize(target);
         }
+        onRefused: window.fitAsked = Qt.size(0, 0)
     }
 
     Timer {

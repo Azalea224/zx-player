@@ -915,9 +915,24 @@ with the current tab in a rounded outline. Built the same day:
   Each tool is found on `PATH` and given 1.5 s; without it the window
   doesn't fit itself. Checked: `tst_windowplacement` (the table and
   each answer's reading, from made-up answers in the tools' documented
-  shapes). **Not seen on any desktop yet,** Hyprland included: whether
-  Hyprland lets a floating window set its own size this way is the
-  first thing to see.
+  shapes).
+  **The size is the window's to set, except on Hyprland**
+  (2026-12-04, the maintainer: "the floating window doesn't resize
+  itself on hyprland"). Hyprland 0.57.2 keeps a floating window at the
+  size it gave it whatever the window commits: a bare Qt window on an
+  empty workspace that set 700 x 400 believed it had them while
+  `hyprctl clients -j` still said 900 x 800. So there the size is
+  asked of Hyprland, for our own window alone, named by the address
+  its answer gave for our process (`WindowPlacement::resize`,
+  `resizeFor`): `hyprctl dispatch
+  'hl.dsp.window.resize({x=W,y=H,window="address:0x…"})'`, as 0.57's
+  Lua configuration has dispatchers, and if that isn't answered "ok",
+  `hyprctl dispatch resizewindowpixel "exact W H,address:0x…"` as the
+  releases before had. Never without an address, and an address that
+  isn't hex is not used. Hyprland resizes around the window's middle.
+  Seen on the same bare window: the first form resized it and Qt was
+  told. **Not seen in zx-player's own window yet,** and no other
+  desktop has been seen at all.
 * **Keys:** the tab looks at each key before the surface item sends it on
   (`Keys.onPressed`): a key a control uses becomes touches, its
   auto-repeats swallowed, and the rest goes to Android as before. Leaving

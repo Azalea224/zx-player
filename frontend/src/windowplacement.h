@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QObject>
 #include <QPointer>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QWindow>
@@ -62,19 +63,42 @@ public:
     /// 0 for tiled, -1 if it isn't there or the answer can't be read.
     static int floatingIn(Kind kind, const QByteArray &answer, qint64 pid, quint64 windowId);
 
+    /// Hyprland's name for the window of process `pid` in `answer`, its
+    /// `hyprctl clients -j`: "0x…", or empty.
+    static QString addressIn(const QByteArray &answer, qint64 pid);
+    /// The commands that have a desktop of `kind` give the window it
+    /// calls `address` the size `size`, the one to try first first, each
+    /// with its program first. Empty where the window resizes itself.
+    /// Hyprland leaves a floating window at the size it gave it whatever
+    /// the window asks for, so it is asked itself, and only ever for the
+    /// one window named: first as its Lua configuration has dispatchers
+    /// (0.57), then as the releases before had.
+    static QList<QStringList> resizeFor(Kind kind, const QString &address, const QSize &size);
+
     /// Ask the desktop. `answered` follows, with false wherever the window
     /// may not float, or it can't be told.
     Q_INVOKABLE void ask();
+    /// Give the window `size`, after an `answered(true)`: by itself, or
+    /// through the desktop where it only listens to that. `refused`
+    /// follows if the desktop's tool wouldn't.
+    Q_INVOKABLE void resize(const QSize &size);
 
 signals:
     void windowChanged();
     void answered(bool floating);
+    void refused();
 
 private:
     /// Stacking: the window's own state, and on Wayland no edge it is
     /// snapped to.
     bool floatsByItsState() const;
 
+    /// The desktop this process runs on.
+    static Kind kind();
+    void tryResize(QList<QStringList> commands);
+
     QPointer<QWindow> m_window;
+    /// Hyprland's name for the window, from its last answer.
+    QString m_address;
     bool m_asking = false;
 };
