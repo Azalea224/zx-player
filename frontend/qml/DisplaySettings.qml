@@ -76,19 +76,34 @@ ColumnLayout {
             return a - b;
         });
     }
-    // What "Apply" would send: only what differs from what is.
+    // What "Apply" would send: only what differs from what is. Each
+    // answer is one object literal: Qt's QML compiler (6.12) loses a
+    // property set on an object afterwards, in the built app only, where
+    // "Apply" then never had anything to send (seen 2026-12-04; the view
+    // tests run the QML as it is written, and passed).
+    readonly property bool densityPending: pickedDensity >= 0 && pickedDensity !== density
+    readonly property bool reconnectPending: pickedReconnect !== null && pickedReconnect !== reconnect
     readonly property var pending: {
-        const options = {
+        if (densityPending && reconnectPending)
+            return {
+                "density": pickedDensity,
+                "reconnect": pickedReconnect
+            };
+
+        if (densityPending)
+            return {
+                "density": pickedDensity
+            };
+
+        if (reconnectPending)
+            return {
+                "reconnect": pickedReconnect
+            };
+
+        return {
         };
-        if (pickedDensity >= 0 && pickedDensity !== density)
-            options.density = pickedDensity;
-
-        if (pickedReconnect !== null && pickedReconnect !== reconnect)
-            options.reconnect = pickedReconnect;
-
-        return options;
     }
-    readonly property bool hasPending: Object.keys(pending).length > 0
+    readonly property bool hasPending: densityPending || reconnectPending
 
     signal followWindowRequested(bool follow)
     // One of the window's other settings, by its key in the store:
@@ -360,8 +375,8 @@ ColumnLayout {
                     Label {
                         objectName: "reconnectPending"
                         Layout.fillWidth: true
-                        visible: section.pending.reconnect !== undefined && !section.busy
-                        text: section.pending.reconnect ? qsTr("Not on yet: press Apply below.") : qsTr("Not off yet: press Apply below.")
+                        visible: section.reconnectPending && !section.busy
+                        text: section.pickedReconnect ? qsTr("Not on yet: press Apply below.") : qsTr("Not off yet: press Apply below.")
                         color: Theme.warning
                         wrapMode: Text.Wrap
                     }

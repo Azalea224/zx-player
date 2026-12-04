@@ -1209,10 +1209,18 @@ the maintainer's.
   it: QML's numbers are doubles), because applying stops Android and
   asks for the password. A dismissed dialog keeps the picks. With
   following on and the reconnect off where it is known, a line says the
-  one needs the other. A picked reconnect that isn't applied says "Not on
-  yet: press Apply below" under itself, and Apply is highlighted while
-  something waits: the maintainer took the switch for on (2026-12-04;
-  no `SetTuning` had ever run). The device profile isn't offered yet (2.6 waits
+  one needs the other. **"Apply" never enabled in the built app** until 2026-12-04, so
+  nobody could change the density or the reconnect from Settings: the
+  section built what to send by setting properties on an empty object,
+  and Qt's QML compiler (6.12, ahead of time, which the built app runs)
+  writes those to a copy, so there was never anything to send. The view
+  tests run the QML as written and passed. The answer is one object
+  literal per case now, and the test `qml_compiled_object_writes` looks
+  for that write in the compiler's output. Seen in the generated C++
+  and gone from it; **not clicked in the installed window yet.** A
+  picked reconnect that isn't applied also says "Not on yet: press
+  Apply below" under itself, and Apply is highlighted while something
+  waits. The device profile isn't offered yet (2.6 waits
   for hardware to show the properties take). Performance and Apps
   sections come with their first control. `SetTuning` gets 13 min.
   Checked: `tst_tuningmodel` against `MockDaemon`,

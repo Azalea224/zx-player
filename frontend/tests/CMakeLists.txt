@@ -90,3 +90,12 @@ if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
     set_tests_properties(tst_qml_desktop_style PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=org.kde.desktop")
 endif()
+
+# The view tests run the QML as written, the app what Qt's QML compiler made
+# of it, which (6.12) turns a property set on an object literal afterwards
+# into a write to a copy: DisplaySettings' "Apply" had nothing to send in the
+# built app while its test passed. This looks for that write in the
+# compiler's output.
+add_test(NAME qml_compiled_object_writes
+    COMMAND sh -c "! grep -l 'static_cast<const QVariantMap \\*>(.*)\\[QStringLiteral(.*)\\] = ' \"$1\"/*.cpp"
+            sh ${PROJECT_BINARY_DIR}/.rcc/qmlcache)
