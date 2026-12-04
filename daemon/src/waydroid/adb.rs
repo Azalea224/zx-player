@@ -290,9 +290,31 @@ pub fn navbar_commands(shown: bool) -> Vec<Vec<&'static str>> {
     out
 }
 
+/// Android's shell commands that draw every finger on the screen or stop
+/// that: the developer options "Pointer location" (a trail and a
+/// crosshair per finger, with a count along the top) and "Show taps" (a
+/// dot under each). Android keeps both across starts.
+pub fn touches_commands(shown: bool) -> Vec<Vec<&'static str>> {
+    let value = if shown { "1" } else { "0" };
+    ["pointer_location", "show_touches"]
+        .map(|key| vec!["settings", "put", "system", key, value])
+        .to_vec()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn showing_touches_sets_both_of_androids_options() {
+        let on = touches_commands(true);
+        assert_eq!(
+            on[0],
+            ["settings", "put", "system", "pointer_location", "1"]
+        );
+        assert_eq!(on[1], ["settings", "put", "system", "show_touches", "1"]);
+        assert!(touches_commands(false).iter().all(|c| c[4] == "0"));
+    }
 
     #[test]
     fn the_navigation_bars_commands_undo_each_other() {

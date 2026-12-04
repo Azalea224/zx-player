@@ -508,6 +508,11 @@ impl Manager {
         Ok(self.backend.set_navigation_bar(shown).await?)
     }
 
+    /// Every finger drawn on Android's screen, or not.
+    async fn set_show_touches(&self, shown: bool) -> Result<(), ApiError> {
+        Ok(self.backend.set_show_touches(shown).await?)
+    }
+
     async fn get_tuning(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
         Ok(tuning_dict(self.backend.tuning().await?))
     }

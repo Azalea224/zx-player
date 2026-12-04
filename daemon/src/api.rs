@@ -47,6 +47,7 @@ pub trait Manager {
     fn test_adb(&self) -> zbus::Result<String>;
     /// Android's own navigation bar, over the adb channel.
     fn set_navigation_bar(&self, shown: bool) -> zbus::Result<()>;
+    fn set_show_touches(&self, shown: bool) -> zbus::Result<()>;
     fn get_tuning(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     /// Returns once done: Android stops, then the user's password dialog.
     fn set_tuning(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;

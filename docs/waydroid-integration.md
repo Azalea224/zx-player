@@ -1014,6 +1014,10 @@ different `XDG_DATA_HOME`.
       key) the dialog's way runs as before. The client asks the user
       itself when the capability `adb` is there. Seen to work by the
       maintainer on 2026-12-03 (§7).
+    * **Drawing touches** (`SetShowTouches`, 2026-12-04): `settings put
+      system pointer_location 1` and `show_touches 1`, Android's own
+      developer options, to see the fingers an app's controls make.
+      Not run against Android yet.
     * **Android's navigation bar** (`SetNavigationBar`, 2026-12-03,
       asked for by the maintainer). Three things as the shell user,
       each live, none needing root (`navbar_commands`): `cmd overlay

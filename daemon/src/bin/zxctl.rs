@@ -23,6 +23,7 @@
 //!     zxctl translation libndk|libhoudini|remove
 //!     zxctl adb [test]              # the daemon's adb channel (GetAdb, TestAdb)
 //!     zxctl adb navbar-on|navbar-off  # Android's own navigation bar (SetNavigationBar)
+//!     zxctl adb touches-on|touches-off  # every finger drawn on Android's screen (SetShowTouches)
 //!     zxctl tuning                  # Android's properties we set (GetTuning)
 //!     zxctl tuning set [--density <dpi>] [--device <id>] [--reconnect on|off]
 //!                                   # stops Android, downloads the layer, asks for your password
@@ -49,7 +50,7 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      [--vendor-channel <url>] [--nvidia <mode>] [--native-gl on|off] [--update] \
                      | network [block | unblock] | update\n       \
                      zxctl translation [libndk | libhoudini | remove]\n\
-       zxctl adb [test | navbar-on | navbar-off]\n\
+       zxctl adb [test | navbar-on | navbar-off | touches-on | touches-off]\n\
        zxctl tuning [set [--density <dpi, 0 for the image's>] [--device <id, or none>]\n\
                          [--reconnect on|off]]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -243,7 +244,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             change,
             tune,
         }),
-        ("adb", Some(sub)) if ["test", "navbar-on", "navbar-off"].contains(&sub.as_str()) => {
+        ("adb", Some(sub))
+            if [
+                "test",
+                "navbar-on",
+                "navbar-off",
+                "touches-on",
+                "touches-off",
+            ]
+            .contains(&sub.as_str()) =>
+        {
             Ok(Args {
                 cmd,
                 operand,
@@ -761,6 +771,18 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 }
             }
             Some("test") => println!("Android {} answers over adb", proxy.test_adb().await?),
+            Some(sub @ ("touches-on" | "touches-off")) => {
+                let shown = sub == "touches-on";
+                proxy.set_show_touches(shown).await?;
+                println!(
+                    "Android {}",
+                    if shown {
+                        "draws every finger on its screen"
+                    } else {
+                        "no longer draws fingers"
+                    }
+                );
+            }
             Some(sub) => {
                 let shown = sub == "navbar-on";
                 proxy.set_navigation_bar(shown).await?;

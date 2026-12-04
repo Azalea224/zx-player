@@ -557,6 +557,15 @@ impl Backend for WaydroidBackend {
         Ok(())
     }
 
+    async fn set_show_touches(&self, shown: bool) -> Result<()> {
+        let channel = self.inner.adb_channel().await?;
+        for command in adb::touches_commands(shown) {
+            channel.shell(&command, adb::CALL_LIMIT).await?;
+        }
+        info!(shown, "Android's drawing of touches set");
+        Ok(())
+    }
+
     async fn tuning(&self) -> Result<Tuning> {
         let cfg = std::fs::read_to_string(WAYDROID_CFG).ok();
         Ok(props::state(

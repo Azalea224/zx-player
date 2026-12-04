@@ -426,6 +426,13 @@ pub trait Backend: Send + Sync {
         Err(Error::NotSupported)
     }
 
+    /// Draws every finger on Android's screen, or stops that, over the adb
+    /// channel, at once: to see what the controls' touches do. Android
+    /// must be running and awake.
+    async fn set_show_touches(&self, _shown: bool) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+
     /// Android's properties that zx-player sets (capability `tuning`).
     async fn tuning(&self) -> Result<Tuning> {
         Err(Error::NotSupported)
