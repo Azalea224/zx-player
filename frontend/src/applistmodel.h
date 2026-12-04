@@ -44,6 +44,8 @@ class AppListModel : public QAbstractListModel
     /// failure: the list just stays.
     Q_PROPERTY(QString listError READ listError NOTIFY listErrorChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    /// Every package listed, whatever the search hides.
+    Q_PROPERTY(QStringList packages READ packages NOTIFY packagesChanged)
 
 public:
     enum Role {
@@ -88,6 +90,7 @@ public:
     bool loaded() const { return m_loaded; }
     QString listError() const { return m_listError; }
     int count() const { return int(m_rows.size()); }
+    QStringList packages() const;
 
     /// List the apps again.
     Q_INVOKABLE void refresh();
@@ -116,6 +119,7 @@ signals:
     void loadedChanged();
     void listErrorChanged();
     void countChanged();
+    void packagesChanged();
     /// A call failed: LaunchApp for `package`, or ListApps or ListCachedApps,
     /// with no package. `error` is `DaemonClient::Failure::name`.
     void failed(const QString &method, const QString &package, const QString &error,

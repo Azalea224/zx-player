@@ -78,6 +78,10 @@ ApplicationWindow {
     // What the daemon can do (Capabilities): anything else stays hidden.
     readonly property bool canLaunchApps: DaemonClient.capabilities.indexOf("launch") >= 0
     readonly property bool canInstall: DaemonClient.capabilities.indexOf("install") >= 0
+    // Home offers a store while Android has none: no Play Store among the
+    // apps, and none of the stores that can be added (frontend.md,
+    // "Stores"). Until hidden, and not while a search narrows the apps.
+    readonly property bool offerStores: !blocked && canInstall && storeList.available && storeList.loaded && storeList.stores.length > 0 && !storeList.anyInstalled && apps.loaded && apps.packages.indexOf("com.android.vending") < 0 && apps.filterText === "" && Settings.values.offerStores !== false
     // The apps opened this run after the compatibility list's warning.
     property var warned: []
     readonly property bool canRemove: DaemonClient.capabilities.indexOf("remove") >= 0
@@ -524,6 +528,23 @@ ApplicationWindow {
 
                     }
 
+                    StoresOffer {
+                        objectName: "storesOffer"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 20
+                        Layout.rightMargin: 20
+                        Layout.topMargin: 8
+                        visible: window.offerStores
+                        stores: storeList.stores
+                        androidReady: window.situation === "ready"
+                        pending: changes.pendingStores
+                        onInstallRequested: (id, name) => {
+                            changes.installStore(id, name);
+                        }
+                        onDetailsRequested: window.openSettings()
+                        onHideRequested: Settings.set("offerStores", false)
+                    }
+
                     Notice {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -598,6 +619,14 @@ ApplicationWindow {
                 objectName: "settingsPage"
                 gameModeAvailable: gameMode.available
                 navbarAvailable: window.removesSilently
+                storesAvailable: storeList.available && window.canInstall
+                storesLoaded: storeList.loaded
+                stores: storeList.stores
+                androidReady: window.situation === "ready"
+                storesPending: changes.pendingStores
+                onStoreInstallRequested: (id, name) => {
+                    changes.installStore(id, name);
+                }
                 gameModeActive: gameMode.active
             }
 
@@ -682,10 +711,18 @@ ApplicationWindow {
         client: DaemonClient
     }
 
+    StoresModel {
+        id: storeList
+
+        client: DaemonClient
+    }
+
     Connections {
         function onInstalled(packageName: string) {
             window.revealPackage = packageName;
             window.reveal();
+            // A store, maybe: its row says so at once.
+            storeList.refresh();
         }
 
         target: changes

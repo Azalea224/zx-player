@@ -317,10 +317,22 @@ void AppListModel::onClientState()
     m_method = method;
 }
 
+QStringList AppListModel::packages() const
+{
+    QStringList packages;
+    packages.reserve(m_all.size());
+    for (const App &app : m_all)
+        packages << app.package;
+    return packages;
+}
+
 void AppListModel::onListed(const QList<App> &apps)
 {
+    const QStringList before = packages();
     m_all = apps;
     show();
+    if (packages() != before)
+        emit packagesChanged();
     if (!std::exchange(m_loaded, true))
         emit loadedChanged();
 }

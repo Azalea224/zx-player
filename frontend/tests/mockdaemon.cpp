@@ -219,6 +219,28 @@ void MockDaemon::SetTranslation(const QString &layer)
     answer(u"SetTranslation"_s);
 }
 
+QList<QVariantMap> MockDaemon::ListStores()
+{
+    answer(u"ListStores"_s, { QVariant::fromValue(m_stores) });
+    return m_stores;
+}
+
+QString MockDaemon::InstallStore(const QString &id)
+{
+    m_storeInstalls << id;
+    QString package;
+    if (m_replies.value(u"InstallStore"_s).error.isEmpty()) {
+        for (QVariantMap &store : m_stores) {
+            if (store.value(u"id"_s).toString() == id) {
+                store[u"installed"_s] = true;
+                package = store.value(u"package"_s).toString();
+            }
+        }
+    }
+    answer(u"InstallStore"_s, { package });
+    return package;
+}
+
 QVariantMap MockDaemon::GetTuning()
 {
     answer(u"GetTuning"_s, { m_tuning });

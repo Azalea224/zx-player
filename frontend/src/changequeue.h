@@ -23,14 +23,18 @@ class ChangeQueue : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     /// A change is waiting or running.
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    /// The ids of the stores waiting or being installed.
+    Q_PROPERTY(QStringList pendingStores READ pendingStores NOTIFY pendingStoresChanged)
 
 public:
     enum Role {
-        /// "install" or "remove".
+        /// "install", "store" (a store from its project, docs/api.md
+        /// `InstallStore`) or "remove".
         KindRole = Qt::UserRole + 1,
-        /// The APK's path, or the package to remove.
+        /// The APK's path, the store's id, or the package to remove.
         TargetRole,
-        /// What to call it: the APK's file name, or the app's name.
+        /// What to call it: the APK's file name, or the store's or the
+        /// app's name.
         LabelRole,
         /// "waiting", "running", "done", "cancelled" or "failed". `status` in
         /// QML, where `state` is taken on every Item.
@@ -63,9 +67,13 @@ public:
     void setClient(DaemonClient *client);
     int count() const { return int(m_changes.size()); }
     bool active() const;
+    QStringList pendingStores() const;
 
     /// Queue InstallApk for a local file. False for anything else.
     Q_INVOKABLE bool install(const QUrl &file);
+    /// Queue InstallStore for the store `id`, unless it is queued already.
+    /// `name` is the store's.
+    Q_INVOKABLE void installStore(const QString &id, const QString &name);
     /// Queue RemoveApp. `label` is the app's name.
     Q_INVOKABLE void remove(const QString &package, const QString &label);
     /// Forget a finished change.
@@ -75,6 +83,7 @@ signals:
     void clientChanged();
     void countChanged();
     void activeChanged();
+    void pendingStoresChanged();
     /// An install succeeded: the package from the APK's manifest.
     void installed(const QString &package);
     /// A removal succeeded.

@@ -220,6 +220,71 @@ private slots:
         queue.dismiss(5);
     }
 
+    void installsAStoreByItsId()
+    {
+        MockDaemon daemon;
+        daemon.setStores({ {
+                { u"id"_s, u"fdroid"_s },
+                { u"package"_s, u"org.fdroid.fdroid"_s },
+                { u"installed"_s, false },
+        } });
+        daemon.script(u"InstallStore"_s, { .delayMs = 100 });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        ChangeQueue queue;
+        queue.setClient(&client);
+        QSignalSpy installed(&queue, &ChangeQueue::installed);
+        QSignalSpy pending(&queue, &ChangeQueue::pendingStoresChanged);
+
+        queue.installStore(u"fdroid"_s, u"F-Droid"_s);
+        // A second click while it runs queues nothing.
+        queue.installStore(u"fdroid"_s, u"F-Droid"_s);
+        QCOMPARE(queue.count(), 1);
+        QCOMPARE(role(queue, 0, ChangeQueue::KindRole), u"store"_s);
+        QCOMPARE(role(queue, 0, ChangeQueue::LabelRole), u"F-Droid"_s);
+        QCOMPARE(state(queue, 0), u"running"_s);
+        QCOMPARE(queue.pendingStores(), QStringList { u"fdroid"_s });
+        QCOMPARE(pending.count(), 1);
+
+        QTRY_COMPARE(state(queue, 0), u"done"_s);
+        // The package the daemon installed, to show its tile.
+        QCOMPARE(role(queue, 0, ChangeQueue::ResultRole), u"org.fdroid.fdroid"_s);
+        QCOMPARE(installed.count(), 1);
+        QCOMPARE(installed.at(0).at(0).toString(), u"org.fdroid.fdroid"_s);
+        QCOMPARE(daemon.storeInstalls(), QStringList { u"fdroid"_s });
+        QCOMPARE(daemon.callsOf(u"InstallApk"_s), 0);
+        QCOMPARE(queue.pendingStores(), QStringList());
+        QCOMPARE(pending.count(), 2);
+    }
+
+    void aStoreThatFailsSaysWhyAndCanBeAskedAgain()
+    {
+        MockDaemon daemon;
+        const QString why = u"the download from example.org isn't signed with Shop's own "
+                            "certificate, so nothing was installed"_s;
+        daemon.script(u"InstallStore"_s,
+                      { .error = api::errorPrefix() + u"Failed"_s, .message = why });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        ChangeQueue queue;
+        queue.setClient(&client);
+        QSignalSpy installed(&queue, &ChangeQueue::installed);
+
+        queue.installStore(u"shop"_s, QString());
+        // Without a name, its id.
+        QCOMPARE(role(queue, 0, ChangeQueue::LabelRole), u"shop"_s);
+        QTRY_COMPARE(state(queue, 0), u"failed"_s);
+        QCOMPARE(role(queue, 0, ChangeQueue::MessageRole), why);
+        QCOMPARE(installed.count(), 0);
+        QCOMPARE(queue.pendingStores(), QStringList());
+
+        queue.installStore(u"shop"_s, u"Shop"_s);
+        QCOMPARE(queue.count(), 2);
+        QTRY_COMPARE(state(queue, 1), u"failed"_s);
+        queue.installStore(QString(), u"Nothing"_s);
+        QCOMPARE(queue.count(), 2);
+    }
+
     void changesWaitForAClient()
     {
         MockDaemon daemon;

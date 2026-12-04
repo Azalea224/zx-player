@@ -46,6 +46,18 @@ TestCase {
         compare(rowText(panel, 4), "Kept Calculator");
     }
 
+    function test_a_store_is_called_by_its_name() {
+        const panel = makePanel();
+        add("store", "running", "F-Droid");
+        add("store", "waiting", "Aurora Store");
+        add("store", "done", "F-Droid", "", "org.fdroid.fdroid");
+        add("store", "failed", "Obtainium", "the download failed");
+        compare(rowText(panel, 0), "Downloading and installing F-Droid…");
+        compare(rowText(panel, 1), "Waiting to install Aurora Store");
+        compare(rowText(panel, 2), "Installed F-Droid");
+        compare(rowText(panel, 3), "Couldn't install Obtainium: the download failed");
+    }
+
     function test_a_removal_says_where_to_answer() {
         const panel = makePanel();
         add("remove", "running", "Calculator");

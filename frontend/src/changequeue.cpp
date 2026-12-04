@@ -75,6 +75,25 @@ bool ChangeQueue::install(const QUrl &file)
     return true;
 }
 
+QStringList ChangeQueue::pendingStores() const
+{
+    QStringList ids;
+    for (const Change &change : m_changes) {
+        if (change.kind == "store"_L1
+            && (change.state == "waiting"_L1 || change.state == "running"_L1))
+            ids << change.target;
+    }
+    return ids;
+}
+
+void ChangeQueue::installStore(const QString &id, const QString &name)
+{
+    if (id.isEmpty() || pendingStores().contains(id))
+        return;
+    add({ .kind = u"store"_s, .target = id, .label = name.isEmpty() ? id : name });
+    emit pendingStoresChanged();
+}
+
 void ChangeQueue::remove(const QString &package, const QString &label)
 {
     add({ .kind = u"remove"_s, .target = package, .label = label.isEmpty() ? package : label });
@@ -126,10 +145,14 @@ void ChangeQueue::next()
     emit dataChanged(index(row), index(row), { StateRole });
 
     const Change change = *waiting;
-    const bool install = change.kind == "install"_L1;
+    // Both installs answer with the installed package.
+    const bool install = change.kind != "remove"_L1;
+    const QString method = change.kind == "install"_L1 ? u"InstallApk"_s
+            : change.kind == "store"_L1                ? u"InstallStore"_s
+                                                       : u"RemoveApp"_s;
     const QPointer<ChangeQueue> self(this);
     m_client->call(
-            install ? u"InstallApk"_s : u"RemoveApp"_s, { change.target },
+            method, { change.target },
             [self, change, install](const QDBusMessage &reply) {
                 if (!self)
                     return;
@@ -168,6 +191,8 @@ void ChangeQueue::finish(quint64 id, const QString &state, const QString &messag
     change.message = message;
     change.result = result;
     emit dataChanged(index(row), index(row));
+    if (change.kind == "store"_L1)
+        emit pendingStoresChanged();
 }
 
 int ChangeQueue::rowOf(quint64 id) const

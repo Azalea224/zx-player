@@ -82,6 +82,11 @@ public:
     void setTranslation(const QVariantMap &translation) { m_translation = translation; }
     /// The layers SetTranslation was called with, in order.
     QStringList translationChanges() const { return m_translationChanges; }
+    /// What ListStores answers (docs/api.md). InstallStore marks the store
+    /// installed and answers with its `package`, unless scripted to fail.
+    void setStores(const QList<QVariantMap> &stores) { m_stores = stores; }
+    /// The ids InstallStore was called with, in order.
+    QStringList storeInstalls() const { return m_storeInstalls; }
     /// What GetTuning answers (docs/api.md). SetTuning changes the options
     /// it is given unless scripted to fail.
     void setTuning(const QVariantMap &tuning) { m_tuning = tuning; }
@@ -118,6 +123,8 @@ public slots:
     void SetQuicBlocked(bool blocked);
     QVariantMap GetTranslation();
     void SetTranslation(const QString &layer);
+    QList<QVariantMap> ListStores();
+    QString InstallStore(const QString &id);
     QVariantMap GetTuning();
     void SetTuning(const QVariantMap &options);
     void SetNavigationBar(bool shown);
@@ -151,6 +158,8 @@ private:
     QList<bool> m_quicChanges;
     QVariantMap m_translation;
     QStringList m_translationChanges;
+    QList<QVariantMap> m_stores;
+    QStringList m_storeInstalls;
     QVariantMap m_tuning;
     QList<QVariantMap> m_tuningChanges;
     QList<bool> m_navigationBarCalls;

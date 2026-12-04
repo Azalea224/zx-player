@@ -46,6 +46,7 @@ qt_add_qml_module(zxplayer_core
         src/installhints.h src/installhints.cpp
         src/networkmodel.h src/networkmodel.cpp
         src/settings.h src/settings.cpp
+        src/storesmodel.h src/storesmodel.cpp
         src/touchmapper.h src/touchmapper.cpp
         src/updatemodel.h src/updatemodel.cpp
         src/translationmodel.h src/translationmodel.cpp
@@ -127,6 +128,8 @@ qt_add_qml_module(zx-player
         qml/PerformanceSettings.qml
         qml/UpdateSettings.qml
         qml/TranslationSettings.qml
+        qml/StoresSettings.qml
+        qml/StoresOffer.qml
         qml/SettingsPage.qml
 )
 target_link_libraries(zx-player PRIVATE Qt6::DBus Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Widgets

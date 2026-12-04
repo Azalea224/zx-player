@@ -136,8 +136,13 @@ private slots:
         model.setClient(&client);
         QTRY_VERIFY(model.loaded());
 
+        QSignalSpy packages(&model, &AppListModel::packagesChanged);
         model.setFilterText(u"cl"_s);
         QCOMPARE(names(model), (QStringList { u"Clock"_s }));
+        // Every package is still known, as Home's offer of a store needs.
+        QCOMPARE(model.packages().size(), 3);
+        QVERIFY(model.packages().contains(u"org.fdroid.fdroid"_s));
+        QCOMPARE(packages.count(), 0);
         // The package counts too, in any case.
         model.setFilterText(u" ANDROID "_s);
         QCOMPARE(names(model), (QStringList { u"Calculator"_s, u"Clock"_s }));

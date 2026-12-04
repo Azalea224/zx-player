@@ -47,7 +47,30 @@ int main(int argc, char *argv[])
                  { u"Gpu"_s, u"software"_s },
                  { u"Capabilities"_s,
                    QStringList { u"launch"_s, u"install"_s, u"remove"_s, u"cached-list"_s,
-                                 u"tuning"_s } } });
+                                 u"tuning"_s, u"stores"_s } } });
+    // As on an image without Google apps: stores to add, none installed.
+    const auto store = [](const QString &id, const QString &name, const QString &summary,
+                          const QString &source) {
+        return QVariantMap {
+            { u"id"_s, id },
+            { u"name"_s, name },
+            { u"package"_s, u"store."_s + id },
+            { u"summary"_s, summary },
+            { u"source"_s, source },
+            { u"installed"_s, false },
+            { u"reason"_s, QString() },
+            { u"job"_s, QString() },
+        };
+    };
+    daemon.setStores({
+            store(u"fdroid"_s, u"F-Droid"_s, u"Free and open source apps"_s, u"f-droid.org"_s),
+            store(u"aurora"_s, u"Aurora Store"_s, u"Google Play's apps, without a Google account"_s,
+                  u"auroraoss.com"_s),
+            store(u"obtainium"_s, u"Obtainium"_s,
+                  u"Apps straight from their projects' release pages"_s,
+                  u"github.com/ImranR98/Obtainium"_s),
+    });
+    daemon.script(u"InstallStore"_s, { .delayMs = 3000 });
     daemon.setTuning({ { u"supported"_s, true },
                        { u"reason"_s, QString() },
                        { u"density"_s, QVariant::fromValue(240U) },

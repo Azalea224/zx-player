@@ -51,6 +51,14 @@ ListView {
                 return qsTr("Installed %1").arg(view.appName(result));
             case "install/failed":
                 return qsTr("Couldn't install %1: %2").arg(label).arg(message);
+            case "store/waiting":
+                return qsTr("Waiting to install %1").arg(label);
+            case "store/running":
+                return qsTr("Downloading and installing %1…").arg(label);
+            case "store/done":
+                return qsTr("Installed %1").arg(label);
+            case "store/failed":
+                return qsTr("Couldn't install %1: %2").arg(label).arg(message);
             case "remove/waiting":
                 return qsTr("Waiting to uninstall %1").arg(label);
             case "remove/running":

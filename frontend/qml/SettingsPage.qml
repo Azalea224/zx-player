@@ -6,7 +6,8 @@ import ZxPlayer.Style
 // The Settings tab (docs/frontend.md, F9): Android's images, through an
 // ImagesModel, which asks the update servers once the tab first shows; and
 // Android's network, through a NetworkModel; ARM translation, through a
-// TranslationModel; the display, through the settings' store and a
+// TranslationModel; the stores to add, through a StoresModel and the
+// window's change queue; the display, through the settings' store and a
 // TuningModel; and zx-player's own updates, through an UpdateModel, which
 // asks once, as the tab first shows.
 ImagesSettings {
@@ -17,6 +18,15 @@ ImagesSettings {
     property bool gameModeActive: false
     // The daemon can take Android's navigation bar away (capability `adb`).
     property bool navbarAvailable: false
+    // The stores to add (Main.qml's StoresModel), whether Android can
+    // take an install now, and the ones the window is installing.
+    property bool storesAvailable: false
+    property bool storesLoaded: false
+    property var stores: []
+    property bool androidReady: false
+    property var storesPending: []
+
+    signal storeInstallRequested(string id, string name)
 
     supported: images.supported
     loaded: images.loaded
@@ -159,6 +169,17 @@ ImagesSettings {
             error: translation.error
             onChangeRequested: (layer) => {
                 translation.set(layer);
+            }
+        },
+        StoresSettings {
+            Layout.fillWidth: true
+            available: settings.storesAvailable
+            loaded: settings.storesLoaded
+            stores: settings.stores
+            androidReady: settings.androidReady
+            pending: settings.storesPending
+            onInstallRequested: (id, name) => {
+                settings.storeInstallRequested(id, name);
             }
         },
         UpdateSettings {
