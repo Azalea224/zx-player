@@ -877,8 +877,8 @@ with the current tab in a rounded outline. Built the same day:
   asked otherwise (the setting `screenShape`: `16:9`, the default, or
   `window`; `AndroidDisplay.renderSize`'s third argument; Settings,
   Display, "Android's screen shape"): the largest 16:9 that fits the
-  stage, or exactly 1280×720, 1920×1080 or 2560×1440 with a fixed
-  resolution, scaled to the window with bars where the window is
+  stage, or exactly 1280×720, 1600×900, 1920×1080, 2560×1440 or
+  3840×2160 with a fixed resolution (named so in the picker), scaled to the window with bars where the window is
   another shape. A game then sees the shape it was made for, and one
   shape for good, so controls hold; with a fixed resolution nothing of
   Android's screen changes at all, and following the window has

@@ -87,6 +87,11 @@ private slots:
         QCOMPARE(AndroidDisplay::renderSize(QSize(1000, 2000), u"720"_s, u"16:9"_s),
                  QSize(1280, 720));
         QCOMPARE(AndroidDisplay::renderSize(stage, u"1080"_s, u"window"_s), QSize(1944, 1080));
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"900"_s, u"16:9"_s), QSize(1600, 900));
+        QCOMPARE(AndroidDisplay::renderSize(stage, u"2160"_s, u"16:9"_s), QSize(3840, 2160));
+        // And whatever the window becomes: nothing for a resize to change.
+        QCOMPARE(AndroidDisplay::renderSize(QSize(640, 400), u"1440"_s, u"16:9"_s),
+                 QSize(2560, 1440));
         QCOMPARE(AndroidDisplay::renderSize(QSize(), QString(), u"16:9"_s), QSize());
 
         // Fixing the screen still evens it and keeps it at least 640×360.

@@ -66,6 +66,11 @@ int AndroidDisplay::refreshFor(qreal screenHz, int cap)
     return qRound(hz * 1000);
 }
 
+namespace {
+// The fixed resolutions on offer, by their height.
+const QStringList fixedHeights { u"720"_s, u"900"_s, u"1080"_s, u"1440"_s, u"2160"_s };
+} // namespace
+
 QSize AndroidDisplay::renderSize(const QSize &whole, const QString &mode, const QString &shape)
 {
     if (whole.isEmpty())
@@ -74,14 +79,14 @@ QSize AndroidDisplay::renderSize(const QSize &whole, const QString &mode, const 
     if (shape == "16:9"_L1) {
         // The largest 16:9 in the stage; a fixed height is exactly 16:9.
         stage = QSize(16, 9).scaled(whole, Qt::KeepAspectRatio);
-        if (mode == "720"_L1 || mode == "1080"_L1 || mode == "1440"_L1)
+        if (fixedHeights.contains(mode))
             return { mode.toInt() * 16 / 9, mode.toInt() };
     }
     if (mode == "75"_L1 || mode == "50"_L1) {
         const int percent = mode.toInt();
         return { stage.width() * percent / 100, stage.height() * percent / 100 };
     }
-    if (mode == "720"_L1 || mode == "1080"_L1 || mode == "1440"_L1) {
+    if (fixedHeights.contains(mode)) {
         const int height = mode.toInt();
         return { qRound(qreal(height) * stage.width() / stage.height()), height };
     }

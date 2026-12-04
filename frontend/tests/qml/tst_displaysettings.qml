@@ -57,8 +57,14 @@ TestCase {
         compare(settingSpy.signalArguments[0][0], "renderSize");
         compare(settingSpy.signalArguments[0][1], "720");
         // What the store has shows, also a value it doesn't know.
+        // On a 16:9 screen a fixed resolution is named whole.
         section.renderMode = "720";
-        compare(render.currentText, "720p");
+        compare(render.currentText, "1280 × 720");
+        section.renderMode = "2160";
+        compare(render.currentText, "3840 × 2160 (4K)");
+        section.screenShape = "window";
+        compare(render.currentText, "2160p (4K)");
+        section.screenShape = "16:9";
         section.renderMode = "junk";
         compare(render.currentText, "The window's size");
         // The screen's shape: 16:9 unless the window's is asked for.

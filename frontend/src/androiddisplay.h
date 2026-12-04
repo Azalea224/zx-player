@@ -84,11 +84,12 @@ public:
     /// Android's screen for a stage of `stage` pixels and the setting
     /// `mode`: the stage itself ("" or anything unknown), a share of it
     /// ("75", "50": percent of each side), or a fixed height with the
-    /// stage's shape ("720", "1080", "1440"). Fewer pixels are less work
+    /// stage's shape ("720", "900", "1080", "1440", "2160"). Fewer pixels are less work
     /// for the graphics card; the window scales the picture to fit.
     /// `shape` is the screen's: "16:9", whatever the stage's (the largest
-    /// that fits in it, shares of that, or 1280×720, 1920×1080 and
-    /// 2560×1440 exactly), or anything else for the stage's own. A game
+    /// that fits in it, shares of that, or 1280×720, 1600×900,
+    /// 1920×1080, 2560×1440 and 3840×2160 exactly, which no resize of the
+    /// window changes), or anything else for the stage's own. A game
     /// lays its buttons out by the screen's shape, and an app's controls
     /// are placed on them: with one shape they hold whatever the window
     /// does.

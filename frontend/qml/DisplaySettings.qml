@@ -23,6 +23,8 @@ ColumnLayout {
     readonly property bool wide: screenShape !== "window"
     property int fpsCap: 0
     property bool showFps: false
+    // A fixed resolution is exactly that on a 16:9 screen, and that high
+    // with the window's shape otherwise.
     readonly property var renderModes: [{
         "mode": "",
         "name": qsTr("The window's size")
@@ -33,14 +35,20 @@ ColumnLayout {
         "mode": "50",
         "name": qsTr("50 % of the window")
     }, {
+        "mode": "2160",
+        "name": wide ? qsTr("3840 × 2160 (4K)") : qsTr("2160p (4K)")
+    }, {
         "mode": "1440",
-        "name": qsTr("1440p")
+        "name": wide ? qsTr("2560 × 1440") : qsTr("1440p")
     }, {
         "mode": "1080",
-        "name": qsTr("1080p")
+        "name": wide ? qsTr("1920 × 1080") : qsTr("1080p")
+    }, {
+        "mode": "900",
+        "name": wide ? qsTr("1600 × 900") : qsTr("900p")
     }, {
         "mode": "720",
-        "name": qsTr("720p")
+        "name": wide ? qsTr("1280 × 720") : qsTr("720p")
     }]
     readonly property var fpsCaps: [0, 120, 90, 60, 30]
     // The daemon has Android's properties (capability `tuning`), and has
@@ -241,7 +249,7 @@ ColumnLayout {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Fewer pixels are less work for the graphics card, so games run faster; the picture is scaled to the window. From Android's next start.")
+                        text: qsTr("A fixed resolution stays whatever the window does: the picture is scaled to fit it. Fewer pixels are less work for the graphics card, so games run faster. From Android's next start.")
                         color: Theme.subtext
                         wrapMode: Text.Wrap
                     }
