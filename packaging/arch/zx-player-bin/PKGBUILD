@@ -7,7 +7,7 @@
 # pkgrel.
 
 pkgname=zx-player-bin
-pkgver=0.4.0
+pkgver=0.4.1
 pkgrel=1
 # The Qt the binary was built with. The window uses Qt Wayland Compositor's
 # private API (frontend/src/viewporter.h), which is only right with that Qt;

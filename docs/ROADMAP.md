@@ -220,7 +220,7 @@ Rules, not features: the whole cost of other systems until job 3.
   with PUBG Mobile and Call of Duty Mobile as not supported. The list,
   its mark on tiles and the warning before opening are built; it has
   those two entries and gets more only from runs that were seen.
-- [x] **2.10** (after 0.4.0's tag, for the next version) Stores:
+- [x] **2.10** (0.4.1) Stores:
   `ListStores`, `InstallStore`, pinned by signing certificate; F-Droid,
   Aurora Store, Obtainium. In the window (the maintainer, 2026-12-04):
   an "App stores" section in Settings on every image, and an offer on

@@ -88,8 +88,8 @@ like).
 
 ### There is no Play Store. Where do I get apps?
 
-The image without Google apps (Vanilla) has no store at all. From the
-version after 0.4.0, zx-player can add one for you: Settings, **App
+The image without Google apps (Vanilla) has no store at all. Since
+0.4.1, zx-player can add one for you: Settings, **App
 stores**, or the offer at the top of Home, with Android running.
 
 - **F-Droid:** free and open source apps.

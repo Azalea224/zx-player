@@ -3,6 +3,28 @@
 Each version's section is its GitHub release's notes
 (`.github/workflows/release.yml`, docs/packaging.md).
 
+## 0.4.1 (2026-12-04)
+
+App stores for Android without the Play Store.
+
+* **F-Droid, Aurora Store and Obtainium with one button:** Settings,
+  "App stores", on every image, and an offer at the top of Home while
+  Android has neither the Play Store nor one of them. Android has to be
+  running. Each store is downloaded from its own project over HTTPS and
+  installed only if every signer it names has that project's published
+  certificate; anything else is refused with the reason, and nothing is
+  installed.
+* From a terminal: `zxctl stores` lists them, `zxctl stores <id>`
+  installs one.
+* For other programs: `ListStores` and `InstallStore`, with the
+  capability `stores`, see docs/api.md.
+
+Seen on one machine, with Android running in the window: Obtainium by
+`zxctl`, Aurora Store by the button in Settings, both opening
+afterwards. Not proven yet: the offer on Home against a real Android
+(the machine's image has the Play Store, so it was seen against a
+stand-in only), and an image without Google apps.
+
 ## 0.4.0 (2026-12-04)
 
 Mapped controls that stay on a game's buttons: seen in Honkai: Star

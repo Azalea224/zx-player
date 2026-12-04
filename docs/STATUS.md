@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-04: **0.4.0 is tagged** (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
@@ -83,8 +83,7 @@ stand-in daemon; the real APKs refused under another certificate, and
 Android refusing one with a byte changed (frontend.md, "Stores").
 **Not seen:** the offer against the real daemon (this machine's image
 is GAPPS) and an image without Google apps. Aurora Store and Obtainium
-are installed in the machine's Android since. Needs a changelog entry
-at the next version. `cargo test -- --ignored the_real` asks the
+are installed in the machine's Android since. Released as 0.4.1 the same day (a patch number by the maintainer's choice: 0.5.0 is job 4's). `cargo test -- --ignored the_real` asks the
 projects' servers again, for when a store moves its APK or changes its
 certificate.
 

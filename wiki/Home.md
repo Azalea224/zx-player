@@ -52,7 +52,7 @@ rather than repeat it.
 
 ## Where things stand
 
-The newest release is 0.4.0 (4 December 2026). It is young software,
+The newest release is 0.4.1 (4 December 2026). It is young software,
 tested on one machine: Arch Linux, Hyprland, an RTX 3090 Ti with
 waydroid-nvidia, Waydroid 1.6.3 with the Android 13 image. Where these
 pages say something has not been seen on hardware, that is meant
