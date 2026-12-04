@@ -5,7 +5,7 @@ BlueStacks-style Android manager for Linux, built on Waydroid.
 ## Install
 
 zx-player needs [Waydroid](https://waydro.id) set up first (on Arch, from
-the AUR). It is made and tested on Arch Linux, and packaged for Arch
+the `extra` repository). It is made and tested on Arch Linux, and packaged for Arch
 only; on anything else, [build it from source](#build-from-source). From the
 [releases](https://github.com/Azalea224/zx-player/releases), take
 `zx-player-*-x86_64.pkg.tar.gz` and install it with `sudo pacman -U
@@ -22,6 +22,10 @@ They aren't in the AUR yet. The window uses Qt's private API, so rebuild
 `zx-player` or `zx-player-git` after a Qt update (pacman reminds you); the
 release's build is rebuilt for Arch's Qt by itself. Settings tells you
 when a newer zx-player is out.
+
+Setting up Waydroid, Nvidia cards, ARM translation, key mapping, which
+apps work and what to do when something doesn't: the
+[wiki](https://github.com/Azalea224/zx-player/wiki).
 
 The package starts zx-player's service on demand. How the package is
 made: [docs/packaging.md](docs/packaging.md).
