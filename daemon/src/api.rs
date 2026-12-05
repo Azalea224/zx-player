@@ -52,6 +52,10 @@ pub trait Manager {
     /// Android's own navigation bar, over the adb channel.
     fn set_navigation_bar(&self, shown: bool) -> zbus::Result<()>;
     fn set_show_touches(&self, shown: bool) -> zbus::Result<()>;
+    /// Android's density as it says it is, over the adb channel.
+    fn get_density(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    /// Android's density at once, over the adb channel; 0 for its own.
+    fn set_density(&self, dpi: u32) -> zbus::Result<()>;
     fn get_tuning(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     /// Returns once done: Android stops, then the user's password dialog.
     fn set_tuning(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;

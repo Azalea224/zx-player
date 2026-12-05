@@ -336,6 +336,82 @@ pub fn touches_commands(shown: bool) -> Vec<Vec<&'static str>> {
         .to_vec()
 }
 
+/// What Android says its screen's density is (`wm density`): the one it
+/// booted with, and the one set over it at run time, 0 for none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Density {
+    pub physical: u32,
+    pub forced: u32,
+}
+
+impl Density {
+    /// The one Android draws with.
+    pub fn effective(&self) -> u32 {
+        if self.forced != 0 {
+            self.forced
+        } else {
+            self.physical
+        }
+    }
+}
+
+/// `wm density`'s answer: a line `Physical density: <dpi>` and, with one
+/// set at run time, `Override density: <dpi>`. `None` for anything else.
+pub fn parse_density(said: &str) -> Option<Density> {
+    let number = |label: &str| {
+        said.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            if name.trim().eq_ignore_ascii_case(label) {
+                value.trim().parse::<u32>().ok()
+            } else {
+                None
+            }
+        })
+    };
+    Some(Density {
+        physical: number("Physical density")?,
+        forced: number("Override density").unwrap_or(0),
+    })
+}
+
+/// Android's density as it is now.
+pub async fn density(channel: &Channel) -> Result<Density> {
+    let said = channel.shell(&["wm", "density"], CALL_LIMIT).await?;
+    parse_density(&said).ok_or_else(|| {
+        Error::Failed(format!(
+            "Android's answer about its density wasn't understood: {}",
+            said.trim()
+        ))
+    })
+}
+
+/// Sets the density Android draws with, at once (integration doc §6.25):
+/// `wm density <dpi>`, or `wm density reset` for 0, which leaves the one
+/// Android booted with. Android keeps it across starts, and it wins over
+/// the property `ro.sf.lcd_density`. Nothing is sent when Android already
+/// has it; returns whether something was. Afterwards Android is asked
+/// again: a density it says it hasn't taken is `Failed`.
+pub async fn set_density(channel: &Channel, dpi: u32) -> Result<bool> {
+    let fits = |d: &Density| d.forced == dpi;
+    // An answer that isn't understood doesn't stop the change.
+    if density(channel).await.is_ok_and(|d| fits(&d)) {
+        return Ok(false);
+    }
+    let value = dpi.to_string();
+    let wanted = if dpi == 0 { "reset" } else { value.as_str() };
+    channel
+        .shell(&["wm", "density", wanted], CALL_LIMIT)
+        .await?;
+    match density(channel).await {
+        Ok(now) if !fits(&now) => Err(Error::Failed(format!(
+            "Android didn't take the density: it says {} dpi{}",
+            now.effective(),
+            if now.forced == 0 { ", its own" } else { "" }
+        ))),
+        _ => Ok(true),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,7 +465,10 @@ mod tests {
 
     /// An adb that logs its arguments and the key it was given, makes a
     /// key on `keygen`, sleeps as a server, and answers `get-state` with
-    /// `state`.
+    /// `state`. Its Android boots at 240 dpi and keeps a density set at
+    /// run time in the file `forced`, except 999, which it ignores; with
+    /// `mute` for a state it is a device whose `wm density` says nothing
+    /// that can be read.
     fn fake_adb(dir: &Path, state: &str) -> PathBuf {
         let log = dir.join("log");
         script(
@@ -401,7 +480,7 @@ mod tests {
                  keygen*) echo private > \"$2\"; echo 'AAAAkey zx@host' > \"$2.pub\" ;;\n\
                  *'server nodaemon') echo \"key=$ADB_VENDOR_KEYS\" >> '{log}'; exec sleep 30 ;;\n\
                  *connect*) echo \"connected to $4\" ;;\n\
-                 *get-state) echo {state} ;;\n\
+                 *get-state) echo {get_state} ;;\n\
                  *'shell getprop ro.x') echo value ;;\n\
                  *'shell getprop ro.product.cpu.abilist') echo 'x86_64,x86,arm64-v8a' ;;\n\
                  *install-multiple*refused*) echo 'adb: failed to finalize session' >&2;\
@@ -409,8 +488,20 @@ mod tests {
                  *install-multiple*) echo Success ;;\n\
                  *' push '*) echo '1 file pushed' ;;\n\
                  *'shell false') echo 'no such thing' >&2; exit 1 ;;\n\
+                 *'shell wm density reset') rm -f '{forced}' ;;\n\
+                 *'shell wm density 999') : ;;\n\
+                 *'shell wm density '*) for last; do :; done; echo \"$last\" > '{forced}' ;;\n\
+                 *'shell wm density') {density_answer}\n\
+                   [ ! -f '{forced}' ] || echo \"Override density: $(cat '{forced}')\" ;;\n\
                  esac",
-                log = log.display()
+                log = log.display(),
+                get_state = if state == "mute" { "device" } else { state },
+                forced = dir.join("forced").display(),
+                density_answer = if state == "mute" {
+                    "echo 'wm: nothing to say'"
+                } else {
+                    "echo 'Physical density: 240'"
+                },
             ),
         )
     }
@@ -536,6 +627,106 @@ mod tests {
                 "{to}push /s/0.obb /sdcard/Android/obb/org.x/main.1.org.x.obb\n"
             )),
             "{log}"
+        );
+    }
+
+    #[test]
+    fn androids_answer_about_its_density_is_read() {
+        assert_eq!(
+            parse_density("Physical density: 240\n"),
+            Some(Density {
+                physical: 240,
+                forced: 0
+            })
+        );
+        let both = parse_density("Physical density: 240\r\nOverride density: 320\r\n").unwrap();
+        assert_eq!(
+            (both.physical, both.forced, both.effective()),
+            (240, 320, 320)
+        );
+        assert_eq!(
+            parse_density("Physical density: 240").unwrap().effective(),
+            240
+        );
+        assert_eq!(parse_density(""), None);
+        assert_eq!(parse_density("Override density: 320"), None);
+        assert_eq!(parse_density("Physical density: high"), None);
+    }
+
+    /// The `wm density` calls in the stand-in adb's log, without the
+    /// channel's port and serial.
+    fn density_calls(dir: &Path) -> Vec<String> {
+        std::fs::read_to_string(dir.join("log"))
+            .unwrap()
+            .lines()
+            .filter_map(|l| {
+                l.split_once("shell wm density")
+                    .map(|(_, rest)| rest.trim().to_owned())
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn the_density_is_set_at_once_and_only_when_it_differs() {
+        let dir = tempfile::tempdir().unwrap();
+        let adb = fake_adb(dir.path(), "device");
+        let channel = Channel::open(&adb, &dir.path().join("adbkey"), "192.0.2.7")
+            .await
+            .unwrap();
+        assert_eq!(density(&channel).await.unwrap().effective(), 240);
+        assert!(set_density(&channel, 320).await.unwrap());
+        let now = density(&channel).await.unwrap();
+        assert_eq!((now.physical, now.forced), (240, 320));
+        // This test's question, then: asked, set, asked again; and this
+        // test's second question.
+        assert_eq!(density_calls(dir.path()), ["", "", "320", "", ""]);
+        // The same again sends nothing but the question.
+        assert!(!set_density(&channel, 320).await.unwrap());
+        assert_eq!(density_calls(dir.path()).len(), 6);
+        // The density Android booted with, set at run time, is still one
+        // set at run time: the property may change under it.
+        assert!(set_density(&channel, 240).await.unwrap());
+        assert_eq!(density(&channel).await.unwrap().forced, 240);
+        // 0 takes it away, once.
+        assert!(set_density(&channel, 0).await.unwrap());
+        assert_eq!(density(&channel).await.unwrap().forced, 0);
+        assert!(!set_density(&channel, 0).await.unwrap());
+        assert_eq!(
+            density_calls(dir.path())
+                .iter()
+                .filter(|c| *c == "reset")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_density_android_doesnt_take_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let adb = fake_adb(dir.path(), "device");
+        let channel = Channel::open(&adb, &dir.path().join("adbkey"), "192.0.2.7")
+            .await
+            .unwrap();
+        match set_density(&channel, 999).await {
+            Err(Error::Failed(why)) => assert!(why.contains("240 dpi, its own"), "{why}"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_cant_be_read_doesnt_stop_the_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let adb = fake_adb(dir.path(), "mute");
+        let channel = Channel::open(&adb, &dir.path().join("adbkey"), "192.0.2.7")
+            .await
+            .unwrap();
+        assert!(matches!(density(&channel).await, Err(Error::Failed(_))));
+        assert!(set_density(&channel, 320).await.unwrap());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("forced"))
+                .unwrap()
+                .trim(),
+            "320"
         );
     }
 

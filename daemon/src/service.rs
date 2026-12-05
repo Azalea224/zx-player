@@ -17,8 +17,8 @@ use zbus::{interface, Connection};
 
 use crate::api::OBJECT_PATH;
 use crate::backend::{
-    self, Adb, AppInfo, Backend, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent, Network,
-    State, Status, Store, Translation, Tuning, TuningChange, DISPLAY_DETAIL, GPU_DETAIL,
+    self, Adb, AppInfo, Backend, Density, ImageBuild, ImageChange, ImageOffer, Images, ImagesEvent,
+    Network, State, Status, Store, Translation, Tuning, TuningChange, DISPLAY_DETAIL, GPU_DETAIL,
 };
 use crate::update::{self, Update};
 use crate::waydroid::Curl;
@@ -257,6 +257,14 @@ fn adb_dict(a: Adb) -> HashMap<String, OwnedValue> {
         ("reason".to_owned(), ov(a.reason)),
         ("address".to_owned(), ov(a.address)),
         ("authorized".to_owned(), ov(a.authorized)),
+    ])
+}
+
+/// `GetDensity`'s reply (docs/api.md).
+fn density_dict(d: Density) -> HashMap<String, OwnedValue> {
+    HashMap::from([
+        ("physical".to_owned(), ov(d.physical)),
+        ("override".to_owned(), ov(d.forced)),
     ])
 }
 
@@ -537,6 +545,17 @@ impl Manager {
     /// Every finger drawn on Android's screen, or not.
     async fn set_show_touches(&self, shown: bool) -> Result<(), ApiError> {
         Ok(self.backend.set_show_touches(shown).await?)
+    }
+
+    /// Android's density as it says it is now, over the adb channel.
+    async fn get_density(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
+        Ok(density_dict(self.backend.density().await?))
+    }
+
+    /// Android's density, set at once over the adb channel; 0 for the one
+    /// it booted with.
+    async fn set_density(&self, dpi: u32) -> Result<(), ApiError> {
+        Ok(self.backend.set_density(dpi).await?)
     }
 
     async fn get_tuning(&self) -> Result<HashMap<String, OwnedValue>, ApiError> {
@@ -826,6 +845,16 @@ mod tests {
         for key in ["supported", "reason", "address", "authorized"] {
             assert!(a.contains_key(key), "GetAdb lacks {key}");
         }
+    }
+
+    #[test]
+    fn density_replies_have_every_key() {
+        let d = density_dict(Density {
+            physical: 240,
+            forced: 320,
+        });
+        assert_eq!(d["physical"].downcast_ref::<u32>().unwrap(), 240);
+        assert_eq!(d["override"].downcast_ref::<u32>().unwrap(), 320);
     }
 
     #[test]

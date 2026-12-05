@@ -27,6 +27,8 @@
 //!     zxctl adb [test]              # the daemon's adb channel (GetAdb, TestAdb)
 //!     zxctl adb navbar-on|navbar-off  # Android's own navigation bar (SetNavigationBar)
 //!     zxctl adb touches-on|touches-off  # every finger drawn on Android's screen (SetShowTouches)
+//!     zxctl adb density             # Android's density as it says it is (GetDensity)
+//!     zxctl adb density <dpi>       # set at once, 0 for Android's own again (SetDensity)
 //!     zxctl tuning                  # Android's properties we set (GetTuning)
 //!     zxctl tuning set [--density <dpi>] [--device <id>] [--reconnect on|off]
 //!                                   # stops Android, downloads the layer, asks for your password
@@ -54,7 +56,8 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
                      | network [block | unblock] | update\n       \
                      zxctl translation [libndk | libhoudini | remove]\n\
        zxctl stores [<id>]\n\
-       zxctl adb [test | navbar-on | navbar-off | touches-on | touches-off]\n\
+       zxctl adb [test | navbar-on | navbar-off | touches-on | touches-off\n\
+                  | density [<dpi, 0 for Android's own>]]\n\
        zxctl tuning [set [--density <dpi, 0 for the image's>] [--device <id, or none>]\n\
                          [--reconnect on|off]]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -74,6 +77,8 @@ struct Args {
     change: ImageOpts,
     /// `tuning set`'s options.
     tune: TuneOpts,
+    /// `adb density`'s density to set, 0 for Android's own.
+    density: Option<u32>,
 }
 
 /// `tuning set`'s options, as SetTuning takes them.
@@ -209,8 +214,17 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut words = words.into_iter();
     let cmd = words.next().ok_or("missing command")?;
     let operand = words.next();
+    // Only `adb density` takes a word more: the density to set.
+    let mut density = None;
     if let Some(extra) = words.next() {
-        return Err(format!("unexpected argument {extra}"));
+        if cmd != "adb" || operand.as_deref() != Some("density") || words.next().is_some() {
+            return Err(format!("unexpected argument {extra}"));
+        }
+        density = Some(
+            extra
+                .parse()
+                .map_err(|_| format!("adb density: a number of dpi or 0, not {extra}"))?,
+        );
     }
     if display.is_some() && cmd != "start" {
         return Err("--display goes with start only".into());
@@ -247,6 +261,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             display,
             change,
             tune,
+            density,
         }),
         ("adb", Some(sub))
             if [
@@ -255,6 +270,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 "navbar-off",
                 "touches-on",
                 "touches-off",
+                "density",
             ]
             .contains(&sub.as_str()) =>
         {
@@ -267,6 +283,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 display,
                 change,
                 tune,
+                density,
             })
         }
         ("adb", Some(sub)) => Err(format!("unknown adb command {sub}")),
@@ -279,6 +296,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             display,
             change,
             tune,
+            density,
         }),
         ("tuning", Some(sub)) if sub == "set" => Ok(Args {
             cmd,
@@ -289,6 +307,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             display,
             change,
             tune,
+            density,
         }),
         ("tuning", Some(sub)) => Err(format!("unknown tuning command {sub}")),
         (
@@ -306,6 +325,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             display,
             change,
             tune,
+            density,
         }),
         ("images", Some(sub)) if ["check", "change", "cancel"].contains(&sub.as_str()) => {
             Ok(Args {
@@ -317,6 +337,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 display,
                 change,
                 tune,
+                density,
             })
         }
         ("images", Some(sub)) => Err(format!("unknown images command {sub}")),
@@ -329,6 +350,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             display,
             change,
             tune,
+            density,
         }),
         ("network", Some(sub)) => Err(format!("unknown network command {sub}")),
         ("translation", Some(sub))
@@ -343,6 +365,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 display,
                 change,
                 tune,
+                density,
             })
         }
         ("translation", Some(sub)) => Err(format!("unknown translation layer {sub}")),
@@ -354,6 +377,24 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             Err(format!("unexpected argument {extra}"))
         }
         (other, _) => Err(format!("unknown command {other}")),
+    }
+}
+
+/// `GetDensity`'s reply, as `adb density` prints it.
+fn format_density(reply: &HashMap<String, OwnedValue>) -> String {
+    let number = |key: &str| {
+        reply
+            .get(key)
+            .and_then(|v| v.downcast_ref::<u32>().ok())
+            .unwrap_or(0)
+    };
+    let (physical, forced) = (number("physical"), number("override"));
+    if forced == 0 {
+        format!("Android draws at {physical} dpi, the density it booted with\n")
+    } else {
+        format!(
+            "Android draws at {forced} dpi, set at run time over the {physical} dpi it booted with\n"
+        )
     }
 }
 
@@ -823,6 +864,12 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 }
             }
             Some("test") => println!("Android {} answers over adb", proxy.test_adb().await?),
+            Some("density") => {
+                if let Some(dpi) = args.density {
+                    proxy.set_density(dpi).await?;
+                }
+                print!("{}", format_density(&proxy.get_density().await?));
+            }
             Some(sub @ ("touches-on" | "touches-off")) => {
                 let shown = sub == "touches-on";
                 proxy.set_show_touches(shown).await?;
@@ -961,6 +1008,40 @@ mod tests {
             Some("test")
         );
         assert!(args(&["adb", "shell"]).is_err());
+    }
+
+    #[test]
+    fn parses_adb_density() {
+        let read = args(&["adb", "density"]).unwrap();
+        assert_eq!(
+            (read.operand.as_deref(), read.density),
+            (Some("density"), None)
+        );
+        assert_eq!(args(&["adb", "density", "320"]).unwrap().density, Some(320));
+        assert_eq!(args(&["adb", "density", "0"]).unwrap().density, Some(0));
+        assert!(args(&["adb", "density", "high"]).is_err());
+        assert!(args(&["adb", "density", "320", "240"]).is_err());
+        // No other command takes a word more.
+        assert!(args(&["adb", "test", "320"]).is_err());
+        assert!(args(&["tuning", "set", "320"]).is_err());
+    }
+
+    #[test]
+    fn prints_the_density_android_has() {
+        let reply = |physical: u32, forced: u32| -> HashMap<String, OwnedValue> {
+            HashMap::from([
+                ("physical".to_owned(), OwnedValue::from(physical)),
+                ("override".to_owned(), OwnedValue::from(forced)),
+            ])
+        };
+        assert_eq!(
+            format_density(&reply(240, 0)),
+            "Android draws at 240 dpi, the density it booted with\n"
+        );
+        assert_eq!(
+            format_density(&reply(240, 320)),
+            "Android draws at 320 dpi, set at run time over the 240 dpi it booted with\n"
+        );
     }
 
     #[test]

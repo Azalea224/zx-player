@@ -200,6 +200,15 @@ pub struct Adb {
     pub authorized: bool,
 }
 
+/// Android's density as it says it is (`GetDensity`, docs/api.md).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Density {
+    /// The one Android booted with, in dpi.
+    pub physical: u32,
+    /// The one set over it at run time, 0 for none.
+    pub forced: u32,
+}
+
 /// A phone Android can say it is (`GetTuning`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TuningDevice {
@@ -465,6 +474,20 @@ pub trait Backend: Send + Sync {
     /// channel, at once: to see what the controls' touches do. Android
     /// must be running and awake.
     async fn set_show_touches(&self, _shown: bool) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+
+    /// Android's density as it says it is now, asked over the adb
+    /// channel. Android must be running and awake.
+    async fn density(&self) -> Result<Density> {
+        Err(Error::NotSupported)
+    }
+
+    /// Sets the density Android draws with, over the adb channel, at
+    /// once: `dpi`, or with 0 the one it booted with again. Android keeps
+    /// it across starts, and it wins over `set_tuning`'s density. Android
+    /// must be running and awake.
+    async fn set_density(&self, _dpi: u32) -> Result<()> {
         Err(Error::NotSupported)
     }
 

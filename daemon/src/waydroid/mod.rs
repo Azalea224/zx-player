@@ -43,8 +43,8 @@ use zbus::zvariant::Value;
 use zbus::Connection;
 
 use crate::backend::{
-    Adb, AppInfo, Backend, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network, Result,
-    State, Status, Store, Translation, Tuning, TuningChange, DISPLAY_DETAIL,
+    Adb, AppInfo, Backend, Density, Error, ImageChange, ImageOffer, Images, ImagesEvent, Network,
+    Result, State, Status, Store, Translation, Tuning, TuningChange, DISPLAY_DETAIL,
 };
 use proxies::*;
 use readiness::{
@@ -577,6 +577,30 @@ impl Backend for WaydroidBackend {
             channel.shell(&command, adb::CALL_LIMIT).await?;
         }
         info!(shown, "Android's drawing of touches set");
+        Ok(())
+    }
+
+    async fn density(&self) -> Result<Density> {
+        let channel = self.inner.adb_channel().await?;
+        let now = adb::density(&channel).await?;
+        Ok(Density {
+            physical: now.physical,
+            forced: now.forced,
+        })
+    }
+
+    async fn set_density(&self, dpi: u32) -> Result<()> {
+        if dpi != 0 && !props::DENSITIES.contains(&dpi) {
+            return Err(Error::InvalidArgument(format!(
+                "density must be 0 or {} to {}",
+                props::DENSITIES.start(),
+                props::DENSITIES.end()
+            )));
+        }
+        let channel = self.inner.adb_channel().await?;
+        if adb::set_density(&channel, dpi).await? {
+            info!(dpi, "Android's density set at run time");
+        }
         Ok(())
     }
 
