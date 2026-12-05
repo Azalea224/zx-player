@@ -1121,8 +1121,8 @@ through the installed daemon and `zxctl`, the window headless:
   `0`: Android drew larger at once (Calculator, in a screenshot) and
   read back 320 over the 180 it booted with; `50` is `InvalidArgument`.
   In the window, Settings' row says "It changes at once while Android
-  runs". Picking a value there was not seen: Android had died first
-  (below).
+  runs", and picking 240 dpi there set it (read back with `zxctl adb
+  density`), and "Android's own" reset it.
 - **Bundles (2.11):** an XAPK made of 3DMark's own five APKs (the base
   and four splits, pulled from this Android) and a 20-byte OBB:
   `zxctl install` put all five in with `install-multiple` and the OBB
@@ -1135,10 +1135,16 @@ through the installed daemon and `zxctl`, the window headless:
   meanwhile; `frozen` froze the container (`state frozen`,
   `frozen=1`) and ^C thawed it; `zxctl launch` into a frozen Android
   woke it, ended the level and launched.
-- **Not seen:** the window's own timing (mute after a minute, freeze
-  after five) against Android, a game's sound, a game after a thaw, the
-  device profile (it needs Apply, which stops Android and asks for the
-  password), and all of it on the visible desktop.
+- **The background mode in the window:** with the setting on and the
+  waits shortened to 5 s and 12 s in a scratch settings file, an app
+  open and another window given the focus: muted after 5 s, frozen
+  after 12 s (`volume=4`, `frozen=1` in the state file), and a click
+  back in the window woke Android and gave the volume back within a
+  second; the click after it reached the app.
+- **Not seen:** the waits at their real lengths, a game's sound, a
+  game after a thaw, the device profile (it needs Apply, which stops
+  Android and asks for the password), and all of it on the visible
+  desktop.
 - **Found on the way:** the window that Android draws into was ended
   with a signal while Android ran, and the next app launched from a
   new window took Android's display service down for good
