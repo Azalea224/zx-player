@@ -164,11 +164,13 @@ Rules, not features: the whole cost of other systems until job 3.
 - [ ] **0.3** (0.4.0; moved out of 0.3.0 by the maintainer, 2026-12-03) The same on hardware: a density, a device profile
   and the reconnect each set and read back by Android. Needs the
   password. *The reconnect is set on the maintainer's machine and
-  Android's screen follows the window with it (2026-12-04); a density
-  and a device profile are still to be set and read back. Both have
-  controls in Settings since 2026-12-05 (2.4, 2.6), so this is now a
-  matter of picking each, pressing Apply, and `getprop
-  ro.sf.lcd_density` and `ro.product.model` inside Android.*
+  Android's screen follows the window with it (2026-12-04); a device
+  profile was set and read back on 2026-12-05 (`zxctl tuning set
+  --device`, then `ro.product.model` inside Android, and the image's
+  own again after the reset). Only the density at boot is left:
+  `zxctl tuning set --density <dpi>`, a start, and `getprop
+  ro.sf.lcd_density`. The density at run time (2.4) is another path,
+  and was seen.*
 - [x] **0.4** (0.3.0) The daemon's adb channel: `GetAdb`, `TestAdb`,
   `zxctl adb` (`eb77e9d`; unit tests against a stand-in adb).
 - [x] **0.5** (0.3.0) The same on hardware: `zxctl adb test` against a

@@ -170,7 +170,7 @@ display on a new size** (see [[Nvidia]]).
 How large Android draws everything: a lower number fits more on the
 screen, a higher one makes everything bigger.
 
-Since the version after 0.4.1, with adb installed (the package
+Since 0.4.2, with adb installed (the package
 `android-tools`) a pick takes effect at once while Android runs,
 without your password, and Android keeps it; picked while Android is
 off, it takes when Android next comes up. **Android's own** takes the
@@ -189,7 +189,7 @@ tested against stand-ins only.
 
 ### Device profile
 
-Since the version after 0.4.1. The phone Android says it is: **The
+Since 0.4.2. The phone Android says it is: **The
 image's own**, or one of a few recent flagships (a Pixel 7 Pro, a
 Galaxy S23 Ultra, a OnePlus 11, a ROG Phone 7). Some games offer their
 higher graphics settings, or 90 and 120 frames a second, only on models
@@ -214,14 +214,14 @@ its work. It takes effect at once and needs adb (the package
 - **GameMode while an app is open** (Settings, Performance): asks
   [GameMode](https://github.com/FeralInteractive/gamemode), where it is
   installed, to keep the processor at full speed while an Android app is
-  open. Off unless you turn it on. Since the version after 0.4.1 it has
+  open. Off unless you turn it on. Since 0.4.2 it has
   been tried against the real GameMode service: zx-player registers
   while an app is open and leaves again. GameMode itself changes the
   processor's settings only for users in the group `gamemode`
   (`sudo usermod -aG gamemode $USER`, then log in again); the row in
   Settings says so when you are not in it.
 - **Rest Android while this window isn't in use** (Settings,
-  Performance, since the version after 0.4.1): with an app open and
+  Performance, since 0.4.2): with an app open and
   another window in front, Android's sound is muted after a minute and
   Android is frozen after five, so it uses no processor. Coming back to
   the window thaws it and brings the sound back, in that order. Off

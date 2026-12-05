@@ -3,6 +3,49 @@
 Each version's section is its GitHub release's notes
 (`.github/workflows/release.yml`, docs/packaging.md).
 
+## 0.4.2 (2026-12-05)
+
+Games that come as several files, Android's size and model without a
+restart of everything, a rest for Android while its window isn't in
+use, and an AppImage for systems other than Arch.
+
+* **XAPK, APKS and APKM files install**, with their OBB data: "Install
+  app…" and a file dropped on the window take them like an APK. It
+  needs adb (`android-tools`). Splits for a processor Android doesn't
+  have are left out.
+* **Screen density changes at once:** Settings, Display, "Screen
+  density", while Android runs and adb is there; without adb it is set
+  with Apply as before. `zxctl adb density [<dpi>]`.
+* **Device profile:** Settings, Display: the phone Android says it is
+  (Pixel 7 Pro, Galaxy S23 Ultra, OnePlus 11, ROG Phone 7, or the
+  image's own), for games that offer more on models they know. With
+  Apply, from Android's next start.
+* **Rest Android while this window isn't in use:** Settings,
+  Performance, off unless you turn it on. With an app open and another
+  window in use, Android is muted after a minute and frozen after five,
+  and woken, then audible again, when you come back. Without adb it
+  only freezes. `zxctl background [off|muted|frozen]`.
+* **GameMode's row says when it can't do much:** GameMode registers
+  without the group `gamemode`, but changes nothing that needs it.
+* **An AppImage**, `zx-player-0.4.2-x86_64.AppImage`, for systems other
+  than Arch: Qt 6.12 and zx-player's service inside, needing glibc 2.39
+  and no libfuse2. The release carries it only when it started in a
+  container of Ubuntu 24.04, Debian 13, Fedora 44 and Arch.
+* For other programs: `GetDensity`, `SetDensity`, `SetBackground`, the
+  property `Background`, the capability `background`, and `InstallApk`
+  taking the bundles, see docs/api.md.
+
+Seen on one machine (Arch, waydroid-nvidia in venus mode), in a
+headless window and with `zxctl`: a five-APK XAPK with an OBB installed;
+the density changed from Settings and read back; a device profile set
+and read back as an ASUS ROG Phone 7, and the image's own again; Android
+muted, frozen and woken by the window with shortened waits. The
+AppImage's window ran an Android app there with software rendering.
+Not proven yet: a game's sound and a game after five frozen minutes;
+whether any game offers more for a device profile; the AppImage with
+hardware rendering, with its own service against Android, and on any
+desktop that isn't Arch's.
+
 ## 0.4.1 (2026-12-04)
 
 App stores for Android without the Play Store.

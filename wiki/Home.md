@@ -29,7 +29,7 @@ rather than repeat it.
 - **A Wayland desktop** and systemd's user session.
 - polkit (`pkexec`, for the password dialogs) and curl.
 - Optional: `android-tools` (adb: uninstalling without Android's dialog,
-  hiding Android's navigation bar, and since the version after 0.4.1
+  hiding Android's navigation bar, and since 0.4.2
   XAPK, APKS and APKM files), `nftables` (faster Play Store
   downloads), `gamemode`, the Rubik font (`ttf-rubik-vf`).
 - **On an Nvidia card:** waydroid-nvidia, or Android draws on the CPU
@@ -53,7 +53,7 @@ rather than repeat it.
 
 ## Where things stand
 
-The newest release is 0.4.1 (4 December 2026). It is young software,
+The newest release is 0.4.2 (5 December 2026). It is young software,
 tested on one machine: Arch Linux, Hyprland, an RTX 3090 Ti with
 waydroid-nvidia, Waydroid 1.6.3 with the Android 13 image. Where these
 pages say something has not been seen on hardware, that is meant

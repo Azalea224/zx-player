@@ -205,7 +205,7 @@ the header then says "booting" until `Ready`.
 * An "Install app…" button opens a `FileDialog` for `*.apk`, `*.xapk`,
   `*.apks` and `*.apkm` files, or such files are dropped on the window.
   Several at once are queued. The last three are one app in several APKs
-  (since the version after 0.4.1), and go through `InstallApk` like an
+  (since 0.4.2), and go through `InstallApk` like an
   APK: the daemon tells them apart by content and installs them over
   adb (api.md). Which names the window takes is `ChangeQueue`'s
   `installable(url)`, and the dialog's filter its

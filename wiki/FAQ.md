@@ -28,7 +28,9 @@ Arch Linux and systems based on it. That is the only base the
 maintainer can test, so it is the only one supported and packaged. It
 can be built from source elsewhere ([[Installation]]), without support.
 SteamOS is planned to join once its stable kernel has binder; other
-systems are planned to get one AppImage later, and nothing else.
+systems get one AppImage, in releases from 0.4.2 on when it passed its
+automated start (see the README), and nothing else. It has only been
+started in containers and on Arch, never on another system's desktop.
 
 ### Is it in the AUR?
 
@@ -110,7 +112,7 @@ Google apps in Settings, **Android** ([[Waydroid setup|Waydroid-setup]]).
 **Install app** on Home (**Install APK** up to 0.4.1), or drag the
 file onto the window.
 
-Since the version after 0.4.1 that also takes apps that come as several
+Since 0.4.2 that also takes apps that come as several
 APKs in one file: `.xapk`, `.apks` and `.apkm`, with the game data
 (OBB) an XAPK may carry. These are installed over adb, so they need
 `android-tools` installed; without it the message at the bottom left

@@ -7,7 +7,7 @@
 # filled in.
 
 pkgname=zx-player
-pkgver=0.4.1
+pkgver=0.4.2
 pkgrel=1
 pkgdesc='Android app manager for Linux, built on Waydroid'
 arch=('x86_64')

@@ -36,7 +36,7 @@ apps work and what to do when something doesn't: the
 
 The package starts zx-player's service on demand.
 
-**Everywhere else: the AppImage.** Releases after 0.4.1 carry
+**Everywhere else: the AppImage.** Releases from 0.4.2 on carry
 `zx-player-*-x86_64.AppImage`, when it passed its automated start. Make
 it executable and run it:
 
