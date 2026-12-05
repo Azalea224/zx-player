@@ -5,8 +5,15 @@ BlueStacks-style Android manager for Linux, built on Waydroid.
 ## Install
 
 zx-player needs [Waydroid](https://waydro.id) set up first (on Arch, from
-the `extra` repository). It is made and tested on Arch Linux, and packaged for Arch
-only; on anything else, [build it from source](#build-from-source). From the
+the `extra` repository). How far each system is supported:
+
+| System | What it gets | How far |
+|---|---|---|
+| Arch and what is built on it (CachyOS, EndeavourOS…) | the packages below | **Supported.** Made and tested here, on hardware; bugs are ours |
+| Debian, Ubuntu, Linux Mint, Fedora, Bazzite | the AppImage | **Untested.** A machine starts the AppImage in a container of Ubuntu 24.04, Debian 13 and Fedora 44 before each release, so it starts; nobody has run Android in it there. A bug is looked at only with someone who can reproduce it and try the fix |
+| Anything else | the AppImage, or [a build from source](#build-from-source) | It may work. No reports are taken |
+
+**On Arch.** From the
 [releases](https://github.com/Azalea224/zx-player/releases), take
 `zx-player-*-x86_64.pkg.tar.gz` and install it with `sudo pacman -U
 zx-player-*.pkg.tar.gz`, or build it yourself with `makepkg -si` from one
@@ -27,14 +34,35 @@ Setting up Waydroid, Nvidia cards, ARM translation, key mapping, which
 apps work and what to do when something doesn't: the
 [wiki](https://github.com/Azalea224/zx-player/wiki).
 
-The package starts zx-player's service on demand. How the package is
-made: [docs/packaging.md](docs/packaging.md).
+The package starts zx-player's service on demand.
+
+**Everywhere else: the AppImage.** Releases after 0.4.1 carry
+`zx-player-*-x86_64.AppImage`, when it passed its automated start. Make
+it executable and run it:
+
+```sh
+chmod +x zx-player-*-x86_64.AppImage
+./zx-player-*-x86_64.AppImage
+```
+
+It needs glibc 2.39 or newer (Ubuntu 24.04, Linux Mint 22, Debian 13,
+Fedora 43 and newer), and no libfuse2. It carries its own Qt 6.12, fonts
+and zx-player's service, which it runs while the window is open, unless
+an installed zx-player's already runs. Waydroid stays yours to install.
+`./zx-player-*.AppImage zxctl status` is the service's command line. It
+doesn't update itself: Settings says when a newer one is out, and you
+download that. Where the AppImage can't mount itself,
+`--appimage-extract-and-run` after its name unpacks it to run. It runs on
+Arch too, where it has been started but hasn't run Android yet.
+
+How the packages and the AppImage are made:
+[docs/packaging.md](docs/packaging.md).
 
 ## Build from source
 
-This is how zx-player gets onto a system that isn't Arch. It is tested on
-Arch only: elsewhere it should work where the requirements are met, and
-nobody has tried it for you.
+For a system the AppImage doesn't suit. It is tested on Arch only:
+elsewhere it should work where the requirements are met, and nobody has
+tried it for you.
 
 What the system needs:
 
@@ -43,7 +71,7 @@ What the system needs:
 | To run | Waydroid, initialized, on a kernel with binder; a Wayland desktop; systemd's user session; polkit (`pkexec`); curl |
 | To build | Rust 1.80 or newer with cargo; CMake 3.21 or newer and a C++ compiler; ninja if you have it |
 | Qt | 6.8 or newer: Base, Declarative and Wayland Compositor, **with their private headers**, and Qt SVG to run. Tested with 6.12 only, and how Android draws with the GPU was built on 6.12 |
-| Optional | `adb` (android-tools), nftables, the Rubik font |
+| Optional | `adb` (android-tools), nftables, the Rubik font (the AppImage has it inside) |
 
 Qt decides where this works. Debian 13, Ubuntu 26.04 and Fedora 43 and
 newer have a new enough one; Ubuntu 24.04 and Linux Mint 22 (Qt 6.4)

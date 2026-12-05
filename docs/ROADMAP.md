@@ -138,11 +138,18 @@ Rules, not features: the whole cost of other systems until job 3.
   (`/var/lib/waydroid`, `waydroid-extra`), systemd's unit directories
   with Debian's `/lib`, and `/bin/sh`; the daemon reads `XDG_*` with
   `HOME` as the fallback.
-- [ ] **−1.6** (with 3.2) Left open, on purpose: Rubik isn't in the
-  binary (the window falls back to the system's font, so nothing
-  breaks; putting a font file in the repository is the maintainer's
-  call), and "it needs adb (android-tools)" names Arch's and Fedora's
-  package, not Debian's `adb` (done with 3.5: it names no package now).
+- [x] **−1.6** (with 3.2) Left open, on purpose, until 2026-12-05:
+  Rubik wasn't in the binary (the window falls back to the system's
+  font, so nothing broke; putting a font file in the repository is the
+  maintainer's call), and "it needs adb (android-tools)" named Arch's
+  and Fedora's package, not Debian's `adb` (done with 3.5: it names no
+  package now). **Done for the AppImage, without a font file in the
+  repository:** its build fetches Rubik and PromptFont from their
+  projects, pinned by checksum, and puts them inside the window's binary
+  with their licences beside it (both SIL OFL 1.1; packaging.md, "The
+  AppImage"). The Arch packages are as before: Rubik from the system or
+  none. Seen: the window in the AppImage says both are inside it, in
+  each base's container, with no font installed there.
 - [x] **−1.4** (0.3.0) The README says how to build from source:
   requirements, packages per base (Arch's known, the others untried),
   `packaging/build.sh` into `/usr/local`. Checked on Arch into a staging
@@ -290,24 +297,40 @@ After the games run on Arch, and before SteamOS's stable kernel makes it
 urgent. Time-boxed: each item says what happens if it doesn't work, and
 none blocks an Arch release.
 
-- [ ] **3.1** (0.4.0) Prove the AppImage builds with Qt's private API:
+- [x] **3.1** (0.4.0) Prove the AppImage builds with Qt's private API:
   Qt 6.12 from Qt's own builds with Qt Wayland Compositor's private
   headers, `viewporter.cpp` against it. If not within the box: the
   viewporter becomes a build option, the AppImage ships Qt's own, and
   its notes say a second app can end Android's display with
-  waydroid-nvidia.
-- [ ] **3.2** (0.4.0) Bring back `packaging/appimage` and its workflow
+  waydroid-nvidia. **It holds** (2026-12-05): Qt 6.12.1 from Qt's server
+  through aqtinstall has the private headers, `viewporter.cpp` compiles
+  unchanged in an Ubuntu 24.04 container, and the AppImage's window says
+  "Qt's viewporter hidden from clients" at its start. No fallback. What
+  the viewporter then does for a second app is 3.3's to see.
+- [x] **3.2** (0.4.0) Bring back `packaging/appimage` and its workflow
   job (removed in `c867fcf`): built against glibc 2.39, a runtime that
   needs no libfuse2, the daemon inside and started by `AppRun` only
   where none runs, Rubik and PromptFont as files (−1.6), and
-  QtSvg.
+  QtSvg. Built 2026-12-05 (packaging.md, "The AppImage"), about 50 MB,
+  without linuxdeploy. Seen: built in an `ubuntu:24.04` container;
+  started on this Arch machine mounted and unpacked, offscreen, and
+  drawn in the headless sway against the stand-in daemon (Home,
+  Settings, the install dialog, every icon); `AppRun` both ways in the
+  containers of 3.4. **Not seen:** Android in it (3.3), the workflow's
+  job on GitHub, and `AppRun` beside an installed zx-player (its
+  questions to the bus were asked by hand here, and each saw the
+  installed one).
 - [ ] **3.3** (0.4.0) The AppImage run on the maintainer's Arch machine
   against Android: tier 1's check, and the one that stands in for
   SteamOS.
-- [ ] **3.4** (0.4.0) The automated start: the release workflow runs the
+- [x] **3.4** (0.4.0) The automated start: the release workflow runs the
   AppImage offscreen against `zx-fake-daemon`, and the daemon's tests,
   in a container each of Ubuntu 24.04, Debian 13, Fedora 44 and Arch. A
-  failure there holds the AppImage back, not the Arch packages.
+  failure there holds the AppImage back, not the Arch packages. Built
+  2026-12-05 (`packaging/appimage/test.sh`, the workflow's
+  `appimage-start`), and **run by hand with podman in those four
+  images, where it passed in each** (STATUS.md). The workflow itself
+  has never run: nothing is pushed.
 - [x] **3.5** (0.4.0) "Waydroid isn't installed": the notice names the
   command for this system from one table keyed by `/etc/os-release`
   (`pacman`, the waydro.id repository, `dnf`, `rpm-ostree`, Bazzite's
@@ -315,9 +338,10 @@ none blocks an Arch release.
   its project, not by a package, so it needs no table. Built ahead of
   the rest of job 3, since it needs no AppImage; the lines for systems
   other than Arch are untried.
-- [ ] **3.6** (0.4.0) The README and packaging.md say the tiers as they
+- [x] **3.6** (0.4.0) The README and packaging.md say the tiers as they
   are; the update section and "Qt version mismatch" get the AppImage's
-  case.
+  case. Written 2026-12-05, with what isn't known said as such: the
+  AppImage has started, and hasn't run Android anywhere.
 - [ ] **3.7** (when it happens) A stable SteamOS with binder: run the
   AppImage on a Steam Deck, by a tester or the maintainer, and move
   SteamOS to tier 1 in "Targets".
@@ -457,7 +481,7 @@ Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
 - `install.fish` needs fish. The daemon's unit hardcodes
   `%h/.cargo/bin/zx-playerd`.
 - Rubik comes from an Arch package; other systems name it differently or
-  lack it.
+  lack it. (The AppImage has it inside since 2026-12-05.)
 - The icon-only buttons need a symbolic icon theme (`desktopstyle.cpp`
   looks for Adwaita, Papirus, breeze).
 

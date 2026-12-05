@@ -234,6 +234,61 @@ zx-player's own window (start it floating and name it by address);
 never open helper windows on a workspace with theirs, and never run a
 window command without a window named.
 
+**The AppImage, 2026-12-05, after 0.4.1's tag** (roadmap job 3: 3.1,
+3.2, 3.4, 3.6 and −1.6; packaging.md, "The AppImage"). One AppImage for
+every system but Arch is back in `packaging/appimage`, and the release
+workflow builds it and holds it back unless it starts on every base.
+**Qt's private API held:** Qt 6.12.1 from Qt's own builds (aqtinstall)
+has Qt Wayland Compositor's private headers, so the viewporter is in it
+as on Arch and the roadmap's fallback wasn't needed. Built in an
+`ubuntu:24.04` container (glibc 2.39), about 50 MB, with the AppImage
+project's static runtime (no libfuse2), the daemon inside (`AppRun`
+starts it only where none runs or can be started), Qt SVG, and Rubik and
+PromptFont inside the window's binary. **No font file is in the
+repository:** the build fetches both from their projects, pinned by
+sha256, with their licences (SIL OFL 1.1); the maintainer may still
+choose to put them in the tree instead. The Arch packages are unchanged.
+**Seen**, all by hand with `packaging/appimage/podman.sh` on this
+machine, from a clean export of the commit:
+
+| Container | glibc | Libraries all found | Window beside the stand-in daemon | `AppRun` starts the daemon inside, `zxctl` reaches it | Daemon's tests |
+|---|---|---|---|---|---|
+| `ubuntu:24.04` | 2.39 | yes | starts, stays up | yes | pass |
+| `debian:13` | 2.41 | yes | starts, stays up | yes | pass |
+| `fedora:44` | 2.43 | yes | starts, stays up | yes | pass |
+| `archlinux:latest` | 2.44 | yes | starts, stays up | yes | pass |
+
+Each start is offscreen and unpacked (no FUSE in a container), with no
+font installed, and the window says Rubik and PromptFont are inside it
+and "Qt's viewporter hidden from clients". On this Arch machine itself,
+on a private bus against the stand-in daemon and never on the real one:
+the AppImage mounted through FUSE (`fusermount3`) and unpacked, both
+offscreen, and drawn in the headless sway, where Home, Settings and the
+install dialog (Qt's own, no portal on that bus) showed with every icon.
+`AppRun`'s three ways of asking the bus (`busctl`, `dbus-send`, `gdbus`)
+each saw this machine's installed zx-player when asked by hand.
+**NOT seen, and so unproven:** Android in the AppImage, anywhere (3.3:
+GPU buffers through its Qt, the viewporter with a second app, the daemon
+inside starting the session unit, a password dialog from it); the
+release workflow's jobs on GitHub (nothing is pushed; they call the same
+scripts); a real desktop session of Debian, Ubuntu or Fedora, their
+Wayland, X11 or portal; `AppRun` started beside an installed zx-player.
+First thing to try by hand, with no zx-player window open (Android
+starts and stops with it):
+
+```fish
+/path/to/zx-player-0.4.1-x86_64.AppImage --launch com.android.calculator2
+```
+
+With the installed zx-player's service running or activatable, as on
+this machine, that is the AppImage's window against the **installed**
+daemon. For the daemon inside as well, the installed one must be out of
+the way first (`systemctl --user stop zx-playerd` isn't enough while
+its D-Bus activation file is installed). Needs a changelog entry at the
+next version. Also noticed: `clang-format --dry-run` reports
+`src/windowplacement.cpp` and `tests/tst_controls.cpp`, from before this
+work.
+
 ## Where things are
 
 - `daemon/`: Rust daemon `zx-playerd` and test client `zxctl` (one crate, lib

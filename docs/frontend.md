@@ -1213,7 +1213,11 @@ has its own, after Material You, Catppuccin and Luciole
   App tiles are cards.
 * **Type** is Rubik where it is installed (`ttf-rubik-vf` on Arch, an
   optional dependency), before the system's font
-  (`desktopstyle::fontFamilies`).
+  (`desktopstyle::fontFamilies`). A build given `-DZX_FONTS_DIR` has the
+  directory's fonts inside the binary, at `:/fonts`, and loads them
+  first (`desktopstyle::addFonts`): the AppImage's Rubik and PromptFont
+  (docs/packaging.md, 2026-12-05). `QT_LOGGING_RULES=zxplayer.fonts.debug=true`
+  prints which.
 * **The style module** is `ZxPlayer.Style`, a static QML plugin linked into
   the binary, with Qt's Basic style under it for the controls it has no
   file for. `main.cpp` sets it unless `QT_QUICK_CONTROLS_STYLE` names
@@ -1328,13 +1332,16 @@ Asked for on 2026-12-03, with the Arch packages (docs/packaging.md).
   no repository (2026-12-04); an AppImage: its release page;
   otherwise the source tree, built and installed again), with a "Release
   notes" button that opens the release's page in the browser. Nothing
-  is downloaded or installed: an updater is for AppImages, later. The
+  is downloaded or installed: the AppImage (back since 2026-12-05) has
+  no updater either, its new file is downloaded by hand. The
   window doesn't ask on its own at start.
 * **Another Qt:** the window's viewporter uses Qt's private API
   (`src/viewporter.h`), so with a Qt other than the one it was built with
   (`AndroidDisplay.qtMismatch`, the two version strings compared) it
   isn't created, Qt's own stays, and the top bar shows a "Qt version
-  mismatch" pill beside the GPU's, whose tooltip says to rebuild.
+  mismatch" pill beside the GPU's, whose tooltip says to rebuild. The
+  AppImage runs with the Qt inside it, so there the two are always the
+  same and the pill never shows (docs/packaging.md, "The AppImage").
 * **Checked** with unit and view tests against the mock daemon, and the
   daemon's `CheckUpdate` against GitHub (`zxctl update`). Not seen in the
   window against the real daemon, and the mismatch path can't run
