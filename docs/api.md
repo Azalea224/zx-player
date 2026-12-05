@@ -287,9 +287,9 @@ Waydroid implementation:
   or gone from `app list`, asked only while `running`). Then it freezes again
   like an install (integration doc §6.15).
 * **set_background** (`daemon/src/waydroid/background.rs`): one change
-  at a time. `muted`: the adb channel, `media volume --stream 3 --get`,
-  the answer written to `<data home>/zx-player/background`, then `media
-  volume --stream 3 --set 0`. `frozen`: `ContainerManager.Freeze`
+  at a time. `muted`: the adb channel, `cmd media_session volume --stream 3 --get`,
+  the answer written to `<data home>/zx-player/background`, then `cmd
+  media_session volume --stream 3 --set 0`. `frozen`: `ContainerManager.Freeze`
   (`no_autostart`, only while the container name is owned), refused
   while the change queue is held, a store's job runs, a `launch_app` is
   underway or Android isn't `running` and Ready. `""`:

@@ -248,9 +248,13 @@ Rules, not features: the whole cost of other systems until job 3.
   window isn't in use" in Settings, off by default) and seen in a
   headless window against the stand-in daemon. **Not proven:**
   anything against a running Android, which could not start that day:
-  the mute over adb (`media volume`, written from memory), the freeze
-  with an app open, and what a game does after the thaw. Ticked as
-  built, not as working. CPU and memory limits: there is no way
+  the mute over adb, the freeze
+  with an app open, and what a game does after the thaw. *Seen later
+  that day through `zxctl` (venus): the mute, once it asked `cmd
+  media_session volume` (this image has no `media`), the freeze, and
+  a launch that wakes a frozen Android. The window's own timing
+  against Android, and a game after a thaw, are still unseen
+  (STATUS.md).* CPU and memory limits: there is no way
   without root (the container is root's LXC in a root-owned cgroup,
   and Waydroid's container service offers no limit), so nothing is
   built (integration doc §6.26).

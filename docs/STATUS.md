@@ -167,7 +167,7 @@ daemon has `SetBackground` (`""`, `"muted"`, `"frozen"`) and the
 property `Background`, capability `background` (`zxctl background
 [off|muted|frozen]`; api.md, integration doc §6.26). Muted is Android's
 media volume read, remembered and set to 0 over the adb channel
-(`media volume --stream 3`); frozen is Waydroid's own `Freeze`, on top
+(`cmd media_session volume --stream 3`); frozen is Waydroid's own `Freeze`, on top
 of the mute where adb is there. What was changed is written to
 `<XDG_DATA_HOME>/zx-player/background`, so a daemon that restarts, or
 an Android that comes up again, gets its volume back. The level ends
@@ -1111,3 +1111,40 @@ user to it) and take `Cancelled` as a normal answer, and warn on
   then confirm itself). A pull request with it (both patch files) might land
   sooner, but it would be a contribution from the maintainer's account, so
   it's their call.
+
+## Seen on a real Android, 2026-12-05 (waydroid-nvidia in venus mode)
+
+What the three items built that day did once Android could start again,
+through the installed daemon and `zxctl`, the window headless:
+
+- **Density at run time (2.4):** `zxctl adb density 320` and back to
+  `0`: Android drew larger at once (Calculator, in a screenshot) and
+  read back 320 over the 180 it booted with; `50` is `InvalidArgument`.
+  In the window, Settings' row says "It changes at once while Android
+  runs". Picking a value there was not seen: Android had died first
+  (below).
+- **Bundles (2.11):** an XAPK made of 3DMark's own five APKs (the base
+  and four splits, pulled from this Android) and a 20-byte OBB:
+  `zxctl install` put all five in with `install-multiple` and the OBB
+  under `/sdcard/Android/obb/<package>/`. No split was left out: the
+  app has one ABI split only, so the narrowing by ABI is still unseen.
+- **The background mode (2.8), the daemon's side:** the mute failed
+  first, this image has no `media` command; with `cmd media_session
+  volume` (fixed that day) `zxctl background muted` took the volume
+  from 4 to 0 and ^C gave 4 back, with `volume=4` in the state file
+  meanwhile; `frozen` froze the container (`state frozen`,
+  `frozen=1`) and ^C thawed it; `zxctl launch` into a frozen Android
+  woke it, ended the level and launched.
+- **Not seen:** the window's own timing (mute after a minute, freeze
+  after five) against Android, a game's sound, a game after a thaw, the
+  device profile (it needs Apply, which stops Android and asks for the
+  password), and all of it on the visible desktop.
+- **Found on the way:** the window that Android draws into was ended
+  with a signal while Android ran, and the next app launched from a
+  new window took Android's display service down for good
+  (surfaceflinger aborts on a dead hwcomposer, `DEAD_OBJECT`, and
+  never comes back; apps die with `DeadSystemException`). The daemon
+  still said `running` and `ready`. Only stopping Android and starting
+  it again mends it. Open: whether the daemon can tell, and whether a
+  window that finds Android "running outside this window" should
+  launch anything.

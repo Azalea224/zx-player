@@ -1329,12 +1329,17 @@ different `XDG_DATA_HOME`.
       remembers, which it then does for good. Android's: the adb
       channel (§6.21) is there already, with its capability and its
       reason, and one command sets the volume for everything Android
-      plays as media. So: **`media volume --stream 3 --get`** (stream 3
+      plays as media. So: **`cmd media_session volume --stream 3 --get`** (stream 3
       is `AudioManager.STREAM_MUSIC`, what games, music and video play
       on), whose answer ends in a line `volume is <index> in range
-      [<min>..<max>]`, and **`media volume --stream 3 --set <index>`**,
-      0 to mute. Both are Android's own `media` shell command, which
-      its shell user may call. **This is Android as its source is
+      [<min>..<max>]`, and **`cmd media_session volume --stream 3 --set <index>`**,
+      0 to mute. Both are the media session service's own shell
+      command, which Android's shell user may call. It is asked
+      through `cmd`: the `media` wrapper script other Androids have
+      isn't in Waydroid's image (`media: inaccessible or not found`,
+      seen 2026-12-05, when the first form written here, `media
+      volume`, failed). The answer seen that day: `[V] volume is 4 in
+      range [0..15]`. **This is Android as its source is
       remembered, written down without the source at hand and without
       a run, as §6.25's: nothing of it has been seen on Waydroid's
       image.** Ringtones, alarms and notifications are other streams
