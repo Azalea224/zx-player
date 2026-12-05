@@ -571,7 +571,7 @@ ColumnLayout {
                     Label {
                         objectName: "deviceNote"
                         Layout.fillWidth: true
-                        text: qsTr("The phone Android says it is. Some games offer their higher graphics settings, or 90 and 120 frames a second, only on models they know. Only the brand, the maker and the model change. From Android's next start, with Apply below. New: not yet seen to take on a real machine.")
+                        text: qsTr("The phone Android says it is. Some games offer their higher graphics settings, or 90 and 120 frames a second, only on models they know. Only the brand, the maker and the model change. From Android's next start, with Apply below.")
                         color: Theme.subtext
                         wrapMode: Text.Wrap
                     }

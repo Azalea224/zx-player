@@ -267,7 +267,7 @@ TestCase {
         compare(box.currentText, "The image's own");
         // What it is for, when it holds, and that nobody has seen it take.
         const note = child(section, "deviceNote").text;
-        verify(note.indexOf("games") >= 0 && note.indexOf("next start") >= 0 && note.indexOf("not yet seen") >= 0);
+        verify(note.indexOf("games") >= 0 && note.indexOf("next start") >= 0);
         // Picking changes nothing yet.
         box.activated(2);
         compare(box.currentText, "ASUS ROG Phone 7");
