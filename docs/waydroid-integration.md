@@ -945,7 +945,8 @@ different `XDG_DATA_HOME`.
       image's own. The session passes the host's value on only when it
       isn't `0` (`tools/helpers/images.py:153-155`), and the hwcomposer
       otherwise takes 180 times the output's scale (§6.16), so a value
-      here decides.
+      here decides what Android boots with. A density set at run time
+      over adb (§6.25) sits on top of it and wins while it is set.
     * **Device profile:** `ro.product.brand`, `ro.product.manufacturer`
       and `ro.product.model` of one of a few recent phones
       (`props.rs`, `DEVICES`), because games offer their higher
@@ -953,7 +954,9 @@ different `XDG_DATA_HOME`.
       name (`ro.product.device`, `ro.product.name`) and the
       fingerprint stay the image's: Google's registration of an
       uncertified device goes by them. Values someone set by hand read
-      as `custom`, and a profile replaces them.
+      as `custom`, and a profile replaces them. Settings offers the
+      profiles since 2026-12-05 (frontend.md, Display), still without
+      one having been set on hardware: see "Not checked yet" below.
     * **Reconnect:** `ro.vendor.composer.safe_primary_reconnect`, which
       waydroid-nvidia's hwcomposer wants before it re-plugs its
       display at a new size (§7, 2026-12-03). Offered where
@@ -1233,6 +1236,63 @@ different `XDG_DATA_HOME`.
       `../evil.apk`, a bundletool set and a text file named `.xapk`
       each refused with their words, and a well-formed one with
       `NotRunning`, nothing unpacked.
+
+25. **The density at run time** (`daemon/src/waydroid/adb.rs`,
+    `density` and `set_density`; api.md, `GetDensity` and `SetDensity`;
+    the roadmap's 2.4, built 2026-12-05). §6.20's density is a property
+    Android reads as it boots, so changing it stops Android and needs
+    the password. Android also takes a density while it runs, from its
+    window manager's shell command, which the shell user may call, so
+    the daemon's adb channel (§6.21) can.
+    * **What is relied on,** all of it Android's own and none of it
+      Waydroid's (`refs/` has nothing on it):
+      `wm density <dpi>` sets a density over the one Android booted
+      with, `wm density reset` takes it away, and `wm density` alone
+      prints `Physical density: <dpi>` and, with one set, a second
+      line `Override density: <dpi>`. Android's window manager stores
+      the override in its own data (the secure setting
+      `display_density_forced`, and its display settings file), so it
+      holds across restarts and is there before the first app draws;
+      and it refuses a density under 72. **This is Android as its
+      source and documentation are remembered, written down without
+      the source at hand and without a run: nothing in this section
+      has been seen on Waydroid's image.**
+    * **The two ways and who wins.** The property decides the
+      "physical" density, the override sits on top, and Android draws
+      with the override while there is one. So a `SetTuning` density
+      shows no effect under an override, and "Android's own" means
+      both gone: `wm density reset`, and the property out of
+      `waydroid.cfg`. The daemon keeps the two apart and says so in
+      the API; putting them together is the client's (frontend.md,
+      Display).
+    * **Asked first, asked again.** `set_density` reads `wm density`
+      and sends nothing when the override already is what is wanted
+      (0: none), so the window can tell Android its density each time
+      it comes up, as it does the navigation bar, at the cost of one
+      call. After a change it reads again, and a density Android
+      doesn't report back is `Failed` with what it says instead. An
+      answer that can't be parsed stops neither: the change is sent,
+      and taken on trust.
+    * **The range** is the property's, 72 to 640, checked before the
+      channel opens.
+    * **Only while Android is up,** as everything over the channel:
+      `NotRunning` otherwise, and nothing here starts or thaws it.
+    * **Checked** with unit tests against the stand-in `adb` script
+      (the exact words sent, nothing sent for the same density again,
+      the reset, a density that didn't take, an answer that can't be
+      read, the parser on both forms and with `\r\n`), and through the
+      development daemon on a private bus with Android off:
+      `GetDensity` and `SetDensity` answer `NotRunning`, and a density
+      of 5 `InvalidArgument`. **Not checked, any of it against
+      Android:** that the shell user may call `wm density` on this
+      image, what it prints there (the two labels are from memory),
+      that adb's exit status carries a refusal, that the picture and
+      the apps follow at once in zx-player's window (Android's display
+      there is the window's own compositor, §6.16) and whether a
+      running game copes, that the override survives a restart of
+      Android, that `reset` falls back to the property's density, and
+      that telling Android the density it already has disturbs
+      nothing.
 
 ---
 

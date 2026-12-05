@@ -158,7 +158,10 @@ Rules, not features: the whole cost of other systems until job 3.
   and the reconnect each set and read back by Android. Needs the
   password. *The reconnect is set on the maintainer's machine and
   Android's screen follows the window with it (2026-12-04); a density
-  and a device profile are still to be set and read back.*
+  and a device profile are still to be set and read back. Both have
+  controls in Settings since 2026-12-05 (2.4, 2.6), so this is now a
+  matter of picking each, pressing Apply, and `getprop
+  ro.sf.lcd_density` and `ro.product.model` inside Android.*
 - [x] **0.4** (0.3.0) The daemon's adb channel: `GetAdb`, `TestAdb`,
   `zxctl adb` (`eb77e9d`; unit tests against a stand-in adb).
 - [x] **0.5** (0.3.0) The same on hardware: `zxctl adb test` against a
@@ -207,14 +210,30 @@ Rules, not features: the whole cost of other systems until job 3.
 - [x] **2.3** (0.4.0) The monitor's refresh rate instead of a fixed
   60 Hz, with a cap of 30, 60, 90 or 120. Seen holding Android to 60 on
   a 165 Hz monitor (2026-12-03, frontend.md).
-- [ ] **2.4** (0.4.0) DPI presets (run time over adb, or the property).
-  The property's way is in Display (2.1); open: `zxctl tuning set` on
-  hardware, then the run-time way over adb.
+- [x] **2.4** (after 0.4.1) DPI presets (run time over adb, or the
+  property). Both ways are built behind one control in Display: with
+  adb a pick takes at once (`SetDensity`, `zxctl adb density <dpi>`:
+  `wm density` over the daemon's channel, no password, Android not
+  stopped), without it the property with "Apply" as in 2.1
+  (integration doc §6.25; frontend.md, "One density control"). Built
+  and unit-tested on both sides on 2026-12-05. **Unproven, both ways,
+  against Android:** no density has been set on hardware yet, by the
+  property (that is 0.3, still open) or over adb, so that `wm density`
+  may be called by the shell user on this image, what it prints, that
+  the window's picture follows at once, and that Android keeps it
+  across a restart are as written, not as seen.
 - [x] **2.5** (0.4.0) An fps counter in the rail. Seen right against a
   page that measures itself (2026-12-03, frontend.md); not yet with a
   game, since none runs here.
-- [ ] **2.6** (0.4.0) Device profile in Settings, after 0.3 showed the
-  properties take.
+- [x] **2.6** (after 0.4.1) Device profile in Settings: "Device
+  profile" in Display, from the daemon's list, applied with the other
+  picks (`SetTuning`'s `device`). Built and unit-tested on 2026-12-05.
+  **Built ahead of its condition:** 0.3 has *not* shown that the
+  properties take; no profile has been set on hardware. Whether
+  Waydroid's `[properties]` win over the image's `ro.product.*`, and
+  whether any game then offers more, is unknown, and the control's own
+  text says it hasn't been seen to take. Ticked as built, not as
+  working: 0.3 stays open and decides it.
 - [ ] **2.7** (0.4.0) A GPU-name override per game for Mesa, only if 1.2
   or a tester shows the need.
 - [ ] **2.8** (0.4.0) GameMode while an app's tab is open; a background

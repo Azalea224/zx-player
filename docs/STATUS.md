@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-05 (XAPK, APKS, APKM and OBB installs built after 0.4.1, not yet tried against Android: see its paragraph below). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-05 (the density over adb and the device profile in Settings, and before them XAPK, APKS, APKM and OBB installs, all built after 0.4.1 and none yet tried against Android: see their paragraphs below). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
@@ -114,6 +114,43 @@ XAPK, APKS or APKM file (the tests' archives are synthetic). Nor the
 dialog and a drop in the window. First thing to try by hand: `zxctl
 install <some>.xapk` with Android up, then the game. Needs a changelog
 entry at the next version.
+
+**The density at run time, and the device profile, 2026-12-05, after
+0.4.1's tag** (roadmap 2.4 and 2.6). The daemon has `GetDensity` and
+`SetDensity`: `wm density` over its adb channel, at once, no password,
+Android not stopped (`zxctl adb density [<dpi>]`, 0 for Android's own;
+integration doc §6.25). Settings' "Screen density" is one control over
+both ways: with adb a pick is the setting `androidDensity`, told to
+Android at once and each time it comes up, as the navigation bar is;
+without adb it is the property with "Apply", as before. The override
+wins over the property inside Android, so "Android's own" resets the
+override at once and offers the property's removal through Apply
+(frontend.md, "One density control, two ways"). And Display has a
+"Device profile" list from the daemon's four profiles, applied with
+the other picks through `SetTuning`. **Seen:** unit tests on both sides
+(the stand-in adb: the words sent, nothing sent for the same density
+again, a reset, a density that didn't take, an unreadable answer; the
+view: at once with adb, pending without, Android's own both ways, the
+profiles, one set by hand; the client's `SetDensity`), the generated
+C++ of "Apply"'s three picks, and through the development daemon on a
+private bus with Android off: `zxctl adb density` and `adb density
+320` say `NotRunning`, `adb density 5` `InvalidArgument`, `zxctl
+tuning` lists the four profiles. **NOT seen, and so unproven:**
+anything against a running Android, and anything in a window. That is
+`wm density` over the channel at all (whether the shell user may call
+it here, and what it prints: the daemon reads two labels written from
+memory of Android's source), the picture following at once in
+zx-player's window and what a running game makes of it, the override
+surviving a restart of Android, `reset` falling back to the property's
+density, and telling Android again at each start disturbing nothing.
+For the device profile nothing at all is known beyond the file being
+written: **the roadmap's 0.3 is still open**, no profile and no density
+has been set by the property on hardware, so whether Waydroid's
+`[properties]` win over the image's `ro.product.*` is a guess, and the
+control's own text says it hasn't been seen to take. First things to
+try with Android up: `zxctl adb density`, then `zxctl adb density 320`
+and back with `0`; then Settings, Display. Needs a changelog entry at
+the next version.
 
 **Known and open:**
 * After a daemon restart the session started with `StartOn` is adopted

@@ -1353,7 +1353,9 @@ them stand on.
   out, so the default applies again. A file that can't be read counts as
   empty, and one that can't be written is reported in `Settings.error`
   while the value holds for the run. Nothing reads it yet: the themes,
-  the display settings and the shortcuts will.
+  the display settings and the shortcuts will. (Its keys since:
+  among them `androidNavbar` and, from 2026-12-05, `androidDensity`,
+  the two that `Main.qml` tells Android over adb.)
 * **One window** (`src/windowinstance.*`, the QML singleton
   `WindowInstance`). Two windows would be two displays for one Android,
   each stopping the other's session, so the first zx-player takes the
@@ -1432,12 +1434,78 @@ the maintainer's.
   and gone from it; **not clicked in the installed window yet.** A
   picked reconnect that isn't applied also says "Not on yet: press
   Apply below" under itself, and Apply is highlighted while something
-  waits. The device profile isn't offered yet (2.6 waits
-  for hardware to show the properties take). Performance and Apps
+  waits. Performance and Apps
   sections come with their first control. `SetTuning` gets 13 min.
   Checked: `tst_tuningmodel` against `MockDaemon`,
   `tst_displaysettings.qml`, and a look at the section rendered
   offscreen.
+* **One density control, two ways** (2.4, 2026-12-05). Android has two
+  densities: the property it boots with (`SetTuning`, the password,
+  Android stopped) and an override set while it runs (`SetDensity`
+  over adb, at once), which wins (integration doc §6.25). "Screen
+  density" is one list all the same, and which way a pick goes is
+  decided by the daemon's capability `adb` (`densityLive`):
+  * **With adb** a pick is the window's setting `androidDensity` (a
+    number of dpi, 0 for Android's own, absent while never picked),
+    and nothing waits for "Apply". `Main.qml` tells the daemon
+    (`DaemonClient.setDensity`) when it changes and each time Android
+    comes up, exactly as the navigation bar is told; the daemon asks
+    Android first and sends nothing when it has that density already.
+    Picked while Android is off, it takes when Android next comes up,
+    still without the password. The list shows the setting where it is
+    above 0 and the property's density otherwise, which is what
+    Android will draw with as far as the window knows. A density set
+    with `zxctl adb density` or `wm density` behind the window's back
+    isn't read: the window tells its own again at the next start, as
+    with the navigation bar.
+  * **"Android's own" takes both out.** It sets `androidDensity` to 0
+    (`wm density reset`, at once) and, where the properties also set a
+    density, leaves the pick of 0 pending with a line saying so
+    ("Android's properties still set 240 dpi: press Apply below to
+    take that out too"). Not applied, the list goes back to showing
+    the property's density, since that is then what holds.
+  * **Without adb** it is the property's way as before: picked, then
+    "Apply". The line under the title says adb would make it instant.
+    A density set over adb earlier (`androidDensity` above 0) still
+    wins inside Android and can't be undone from here; a line says so.
+  * A refusal (`DaemonClient.densityError`: adb's or Android's words)
+    shows under the control until a later call works. `NotRunning` is
+    not shown, since the window asks again at the next start. The
+    call gets 80 s: 15 for the channel, three calls of up to 20.
+  * Why the setting and not Android's own word: the override is in
+    Android's data and can only be asked while Android runs, and the
+    control has to show something while it doesn't.
+* **The device profile** (2.6, 2026-12-05): "Device profile" under the
+  density, shown when `GetTuning` lists profiles: "The image's own",
+  then the daemon's `devices` by their `device_names` (nothing about
+  them is in the QML), then "Set by hand" where `device` is `custom`,
+  which can be seen and not picked. It is picked and sent with the
+  other pending picks by "Apply" (`SetTuning` with `device`, an empty
+  string for the image's own), so it stops Android and asks for the
+  password, and holds from Android's next start. The line under it
+  says what it is for (some games offer their higher graphics
+  settings, or 90 and 120 frames a second, only on models they know),
+  that only the brand, the maker and the model change, and **that it
+  hasn't been seen to take on a real machine**. That is the plain
+  state: the roadmap's 0.3 (a profile set with the password and read
+  back from Android) hasn't been done, so nobody knows yet whether
+  Waydroid's `[properties]` win over the image's own `ro.product.*`,
+  let alone whether a game then offers more. The control is there so
+  that this can be tried, not because it is known to work.
+* **"Apply" with three picks** is still one object literal per case
+  (seven of them and the empty one, the fuller first), for the
+  compiler's bug above; `Object.fromEntries` would have been shorter
+  and QML's engine doesn't have it. Read in the generated C++
+  (`build/.rcc/qmlcache/zx-player_qml_DisplaySettings_qml.cpp`): each
+  case builds its map whole, and `qml_compiled_object_writes` passes.
+  Checked: `tst_displaysettings.qml` (the density asked for at once
+  and nothing pending, Android's own with and without a property
+  behind it, a refusal, the note without adb, the profiles from the
+  daemon's list, a profile with a density in one change, one set by
+  hand), `tst_daemonclient` (`SetDensity` with a `u`, a failure's
+  words, `NotRunning` kept quiet) against `MockDaemon`. **Not seen:**
+  any of it in a window, built or headless, and nothing against
+  Android (STATUS, 2026-12-05).
 * **Android's resolution** (2.2). The setting `renderSize` (the window's
   size, 75 % or 50 % of it, or 1440p, 1080p, 720p with the stage's
   shape; `AndroidDisplay.renderSize`) decides the size Android's screen

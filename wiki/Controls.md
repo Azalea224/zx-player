@@ -168,9 +168,39 @@ display on a new size** (see [[Nvidia]]).
 ### Screen density
 
 How large Android draws everything: a lower number fits more on the
-screen, a higher one makes everything bigger. Changing it stops Android
-and asks for your password. It has not been confirmed on hardware that
-Android takes the value.
+screen, a higher one makes everything bigger.
+
+Since the version after 0.4.1, with adb installed (the package
+`android-tools`) a pick takes effect at once while Android runs,
+without your password, and Android keeps it; picked while Android is
+off, it takes when Android next comes up. **Android's own** takes the
+density out again. If a density was also set the older way (below), a
+line under the control says so and **Apply** takes that one out too.
+From a terminal: `zxctl adb density 320`, `zxctl adb density 0` for
+Android's own, and `zxctl adb density` to see what Android has.
+
+Without adb, and in 0.4.1 and before, the pick waits for **Apply**,
+which stops Android and asks for your password; it holds from
+Android's next start. A density set over adb wins over one set this
+way.
+
+Neither way has been confirmed on hardware yet: both are built and
+tested against stand-ins only.
+
+### Device profile
+
+Since the version after 0.4.1. The phone Android says it is: **The
+image's own**, or one of a few recent flagships (a Pixel 7 Pro, a
+Galaxy S23 Ultra, a OnePlus 11, a ROG Phone 7). Some games offer their
+higher graphics settings, or 90 and 120 frames a second, only on models
+they know. Only the brand, the maker and the model's name change; the
+rest of what Android says about itself stays the image's.
+
+It is applied with **Apply**, which stops Android and asks for your
+password, and holds from Android's next start. **It has not been
+confirmed on hardware that Android takes the profile, or that any game
+then offers more**. **The image's own** takes it out again, the same
+way.
 
 ### Android's navigation bar
 
