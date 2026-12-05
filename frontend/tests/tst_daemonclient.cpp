@@ -294,6 +294,36 @@ private slots:
         QTRY_COMPARE(apps.count(), 1);
     }
 
+    void setsTheDensityAndSaysWhyNot()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QTRY_VERIFY(client.available());
+        QSignalSpy errors(&client, &DaemonClient::densityErrorChanged);
+        client.setDensity(320);
+        client.setDensity(0);
+        // Nothing below 0 is a density.
+        client.setDensity(-1);
+        QTRY_COMPARE(daemon.densityCalls(), (QList<uint> { 320, 0 }));
+        QCOMPARE(daemon.callsOf(u"SetDensity"_s), 2);
+        QVERIFY(client.densityError().isEmpty());
+        QCOMPARE(errors.count(), 0);
+
+        daemon.script(u"SetDensity"_s,
+                      { .error = api::errorPrefix() + u"Failed"_s,
+                        .message = u"Android didn't take the density"_s });
+        client.setDensity(480);
+        QTRY_COMPARE(client.densityError(), u"Android didn't take the density"_s);
+        // Android not being up is no error: it is asked again when it is.
+        daemon.script(u"SetDensity"_s,
+                      { .error = api::errorPrefix() + u"NotRunning"_s,
+                        .message = u"Android isn't up"_s });
+        client.setDensity(480);
+        QTRY_VERIFY(client.densityError().isEmpty());
+        QCOMPARE(daemon.densityCalls().size(), 4);
+    }
+
     void timeoutsCoverTheDaemonsOwnLimits()
     {
         // docs/frontend.md: Start gives up after 90 s, Stop after about 75 s,
@@ -311,6 +341,8 @@ private slots:
         // GitHub gets 25 s from the daemon.
         QCOMPARE(DaemonClient::timeoutFor(u"CheckUpdate"_s), 40'000);
         QCOMPARE(DaemonClient::timeoutFor(u"SetTranslation"_s), 45 * 60'000);
+        // The adb channel may take 15 s to open, and three calls follow.
+        QVERIFY(DaemonClient::timeoutFor(u"SetDensity"_s) >= 75'000);
         // And more than libdbus's default of 25 s for everything else.
         QVERIFY(DaemonClient::timeoutFor(u"GetAll"_s) > 25'000);
     }

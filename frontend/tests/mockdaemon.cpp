@@ -261,6 +261,12 @@ void MockDaemon::SetNavigationBar(bool shown)
     answer(u"SetNavigationBar"_s);
 }
 
+void MockDaemon::SetDensity(uint dpi)
+{
+    m_densityCalls << dpi;
+    answer(u"SetDensity"_s);
+}
+
 QVariantMap MockDaemon::CheckUpdate()
 {
     answer(u"CheckUpdate"_s, { m_update });

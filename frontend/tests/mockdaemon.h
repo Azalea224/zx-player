@@ -94,6 +94,8 @@ public:
     QList<QVariantMap> tuningChanges() const { return m_tuningChanges; }
     /// What SetNavigationBar was called with, in order.
     QList<bool> navigationBarCalls() const { return m_navigationBarCalls; }
+    /// The densities SetDensity was called with, in order.
+    QList<uint> densityCalls() const { return m_densityCalls; }
     /// What CheckUpdate answers (docs/api.md), unless scripted to fail.
     void setUpdate(const QVariantMap &update) { m_update = update; }
 
@@ -128,6 +130,7 @@ public slots:
     QVariantMap GetTuning();
     void SetTuning(const QVariantMap &options);
     void SetNavigationBar(bool shown);
+    void SetDensity(uint dpi);
     QVariantMap CheckUpdate();
 
 signals:
@@ -163,5 +166,6 @@ private:
     QVariantMap m_tuning;
     QList<QVariantMap> m_tuningChanges;
     QList<bool> m_navigationBarCalls;
+    QList<uint> m_densityCalls;
     QVariantMap m_update;
 };

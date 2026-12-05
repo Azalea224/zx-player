@@ -71,15 +71,16 @@ int main(int argc, char *argv[])
                   u"github.com/ImranR98/Obtainium"_s),
     });
     daemon.script(u"InstallStore"_s, { .delayMs = 3000 });
-    daemon.setTuning({ { u"supported"_s, true },
-                       { u"reason"_s, QString() },
-                       { u"density"_s, QVariant::fromValue(240U) },
-                       { u"device"_s, QString() },
-                       { u"devices"_s, QStringList() },
-                       { u"device_names"_s, QStringList() },
-                       { u"reconnect"_s, false },
-                       { u"reconnect_known"_s, true },
-                       { u"busy"_s, false } });
+    daemon.setTuning(
+            { { u"supported"_s, true },
+              { u"reason"_s, QString() },
+              { u"density"_s, QVariant::fromValue(240U) },
+              { u"device"_s, QString() },
+              { u"devices"_s, QStringList { u"pixel-7-pro"_s, u"rog-phone-7"_s } },
+              { u"device_names"_s, QStringList { u"Google Pixel 7 Pro"_s, u"ASUS ROG Phone 7"_s } },
+              { u"reconnect"_s, false },
+              { u"reconnect_known"_s, true },
+              { u"busy"_s, false } });
     daemon.setApps(apps);
     daemon.setCachedApps(apps);
     if (!daemon.up()) {
