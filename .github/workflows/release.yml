@@ -1,8 +1,10 @@
 # zx-player's Arch package, built from the source tarball and published as
 # a GitHub release when a version tag is pushed (docs/packaging.md), with
 # zx-player-bin's PKGBUILD for that build and the Qt it was built with,
-# which rebuild.yml watches. Run it by hand (Actions, Release, Run
-# workflow) to build the package without releasing it.
+# which rebuild.yml watches. And the AppImage for every other system,
+# which joins the release only if it starts in a container of each base;
+# the Arch package doesn't wait for that. Run it by hand (Actions, Release,
+# Run workflow) to build both without releasing them.
 name: Release
 
 on:
@@ -60,10 +62,72 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  appimage:
+    name: AppImage
+    needs: source
+    runs-on: ubuntu-24.04
+    # The oldest glibc the AppImage runs with is this container's (2.39).
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build tools, the libraries Qt's own need, and Rust
+        run: |
+          sh packaging/appimage/hosts.sh build
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Qt from Qt's own builds, the fonts and the packer
+        run: sh packaging/appimage/fetch.sh "$RUNNER_TEMP/deps"
+      - name: Build
+        run: >-
+          sh packaging/appimage/build.sh "${{ needs.source.outputs.version }}"
+          "$RUNNER_TEMP/deps" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage-test
+          path: dist/zx-fake-daemon
+          if-no-files-found: error
+
+  # The automated start (packaging/appimage/test.sh): offscreen, against
+  # the tests' stand-in daemon and with the daemon inside, and the daemon's
+  # own tests. A failure here keeps the AppImage out of the release.
+  appimage-start:
+    name: AppImage starts on ${{ matrix.base }}
+    needs: appimage
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.base }}
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["ubuntu:24.04", "debian:13", "fedora:44", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: What a desktop has, a session bus, and Rust
+        run: |
+          sh packaging/appimage/hosts.sh start
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: appimage*
+          path: dist
+          merge-multiple: true
+      - name: The AppImage starts
+        run: |
+          chmod +x dist/zx-player-*.AppImage dist/zx-fake-daemon
+          sh packaging/appimage/test.sh dist/zx-player-*.AppImage dist/zx-fake-daemon
+      - name: The daemon's tests
+        run: cargo test --locked --manifest-path daemon/Cargo.toml
+
   release:
     name: GitHub release
-    needs: [source, arch]
-    if: github.ref_type == 'tag'
+    needs: [source, arch, appimage-start]
+    # With or without the AppImage: only the Arch package holds a release.
+    if: >-
+      ${{ !cancelled() && github.ref_type == 'tag' && needs.source.result == 'success'
+      && needs.arch.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -71,8 +135,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: source
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: arch
+          path: dist
+      - name: The AppImage, if it started on every base
+        if: needs.appimage-start.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: appimage
+          path: dist
       - name: Checksums
         run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: Release notes from CHANGELOG.md
