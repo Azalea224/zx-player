@@ -1,0 +1,66 @@
+#!/bin/sh
+# zx-player's AppImage starts here (docs/packaging.md): the window, with the
+# daemon it talks to.
+#
+#   zx-player-*.AppImage            the window
+#   zx-player-*.AppImage zxctl …    the daemon's command line
+#
+# The Arch packages register the daemon for D-Bus activation; an AppImage
+# can't, so it runs the daemon inside it while the window is open, but only
+# where none runs: not when a daemon already serves the session bus, nor
+# when an installed one can be started there. (Started beside one that
+# runs, the daemon would refuse the name and leave: daemon/src/main.rs.)
+# Nothing of the environment is changed for either: the binaries find the
+# Qt inside by their own paths, so what the daemon starts (waydroid, curl,
+# pkexec) sees the system as it is.
+here=$(dirname "$(readlink -f "$0")")
+name=io.github.Azalea224.ZxPlayer
+
+if [ "${1-}" = zxctl ]; then
+    shift
+    exec "$here/usr/bin/zxctl" "$@"
+fi
+
+# Whether the session bus has a zx-playerd, or can start one: asked with
+# whichever of systemd's, D-Bus's and GLib's tools is on PATH. With none
+# of them the answer is no, and the daemon inside finds out by itself.
+daemon_on_bus() {
+    bus=org.freedesktop.DBus
+    if command -v busctl >/dev/null 2>&1; then
+        call="busctl --user call $bus /org/freedesktop/DBus $bus"
+        $call NameHasOwner s "$name" 2>/dev/null | grep -q true ||
+            $call ListActivatableNames 2>/dev/null | grep -q "\"$name\""
+    elif command -v dbus-send >/dev/null 2>&1; then
+        call="dbus-send --session --print-reply --dest=$bus /org/freedesktop/DBus $bus"
+        $call.NameHasOwner "string:$name" 2>/dev/null | grep -q 'boolean true' ||
+            $call.ListActivatableNames 2>/dev/null | grep -q "\"$name\""
+    elif command -v gdbus >/dev/null 2>&1; then
+        call="gdbus call --session --dest $bus --object-path /org/freedesktop/DBus --method $bus"
+        $call.NameHasOwner "$name" 2>/dev/null | grep -q true ||
+            $call.ListActivatableNames 2>/dev/null | grep -q "'$name'"
+    else
+        return 1
+    fi
+}
+
+daemon=
+if ! daemon_on_bus; then
+    "$here/usr/bin/zx-playerd" &
+    daemon=$!
+fi
+"$here/usr/bin/zx-player" "$@" &
+window=$!
+# Ending the AppImage ends the window, and the daemon after it.
+trap 'kill "$window" 2>/dev/null' TERM INT HUP
+wait "$window"
+status=$?
+# A signal ends that wait early: wait again for the window itself.
+if kill -0 "$window" 2>/dev/null; then
+    wait "$window"
+    status=$?
+fi
+if [ -n "$daemon" ]; then
+    kill "$daemon" 2>/dev/null
+    wait "$daemon" 2>/dev/null
+fi
+exit "$status"
