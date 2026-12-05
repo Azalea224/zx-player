@@ -17,6 +17,12 @@ ImagesSettings {
     property bool gameModeAvailable: false
     property bool gameModeActive: false
     property bool gameModeLacksGroup: false
+    // The background mode as the window has it (Main.qml).
+    property bool backgroundAvailable: false
+    property bool backgroundCanMute: false
+    property string backgroundLevel: ""
+    property int muteSeconds: 60
+    property int freezeSeconds: 300
     // The daemon can take Android's navigation bar away (capability `adb`).
     property bool navbarAvailable: false
     // And set Android's density at once (the same capability).
@@ -144,6 +150,12 @@ ImagesSettings {
             gameModeAvailable: settings.gameModeAvailable
             gameModeActive: settings.gameModeActive
             gameModeLacksGroup: settings.gameModeLacksGroup
+            backgroundMode: Settings.values.backgroundMode === true
+            backgroundAvailable: settings.backgroundAvailable
+            backgroundCanMute: settings.backgroundCanMute
+            backgroundLevel: settings.backgroundLevel
+            muteSeconds: settings.muteSeconds
+            freezeSeconds: settings.freezeSeconds
             onSettingRequested: (key, value) => {
                 Settings.set(key, value);
             }

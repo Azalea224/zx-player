@@ -51,6 +51,9 @@ class DaemonClient : public QObject
     /// update of the package, which restarts no user service), `newer`
     /// (this window did), or empty when they match or there is no daemon.
     Q_PROPERTY(QString versionState READ versionState NOTIFY versionStateChanged)
+    /// How far Android is put to rest for the background (`Background`):
+    /// empty, `muted` or `frozen`. Empty with a daemon older than it.
+    Q_PROPERTY(QString background READ background NOTIFY backgroundChanged)
     /// Why Android didn't take the density last asked for with
     /// setDensity(), or empty.
     Q_PROPERTY(QString densityError READ densityError NOTIFY densityErrorChanged)
@@ -81,6 +84,7 @@ public:
     QString lastError() const { return m_lastError; }
     QString gpu() const { return m_gpu; }
     QString display() const { return m_display; }
+    QString background() const { return m_background; }
     QString ownDisplay() const { return m_ownDisplay; }
     void setOwnDisplay(const QString &display);
     bool busy() const { return m_busy > 0; }
@@ -135,6 +139,7 @@ signals:
     void lastErrorChanged();
     void gpuChanged();
     void displayChanged();
+    void backgroundChanged();
     void ownDisplayChanged();
     void busyChanged();
     void versionChanged();
@@ -185,6 +190,7 @@ private:
     QString m_lastError;
     QString m_gpu;
     QString m_display;
+    QString m_background;
     QString m_ownDisplay;
     QString m_version;
     QString m_densityError;

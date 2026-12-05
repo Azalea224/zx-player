@@ -143,6 +143,11 @@ ApplicationWindow {
     // one shape for the screen, which the window doesn't change. The size
     // asked for last, and the size after the last fit.
     readonly property bool fitsScreen: Settings.values.fitWindow !== false && (Settings.values.screenShape ?? "16:9") === "16:9" && appTabCurrent && AndroidDisplay.screenFixed && visibility !== Window.FullScreen && visibility !== Window.Minimized && visibility !== Window.Hidden
+    // The background mode's two waits, in seconds (Settings,
+    // Performance): a minute and five unless the settings' file says
+    // otherwise (`backgroundMuteAfter`, `backgroundFreezeAfter`).
+    readonly property int muteSeconds: typeof Settings.values.backgroundMuteAfter === "number" && Settings.values.backgroundMuteAfter >= 1 ? Math.round(Settings.values.backgroundMuteAfter) : 60
+    readonly property int freezeSeconds: typeof Settings.values.backgroundFreezeAfter === "number" && Settings.values.backgroundFreezeAfter >= 1 ? Math.round(Settings.values.backgroundFreezeAfter) : 300
     property size fitAsked: Qt.size(0, 0)
     property size fitLast: Qt.size(0, 0)
     property bool wasFullScreen: false
@@ -641,6 +646,11 @@ ApplicationWindow {
                 }
                 gameModeActive: gameMode.active
                 gameModeLacksGroup: gameMode.lacksGroup
+                backgroundAvailable: rest.available
+                backgroundCanMute: rest.canMute
+                backgroundLevel: rest.level
+                muteSeconds: window.muteSeconds
+                freezeSeconds: window.freezeSeconds
             }
 
         }
@@ -782,11 +792,28 @@ ApplicationWindow {
     }
 
     // GameMode for as long as an app is open here, where it is asked for
-    // (Settings, Performance).
+    // (Settings, Performance), and not for an Android that is frozen.
     GameMode {
         id: gameMode
 
-        wanted: Settings.values.gameMode === true && androidWindows.count > 0
+        wanted: Settings.values.gameMode === true && androidWindows.count > 0 && rest.level !== "frozen"
+    }
+
+    // The background mode (Settings, Performance): with an app open here
+    // and none of zx-player's windows the active one, Android is muted,
+    // then frozen, and woken when the window is used again. Never frozen
+    // while the window installs or removes something.
+    BackgroundMode {
+        id: rest
+
+        objectName: "background"
+        client: DaemonClient
+        enabled: Settings.values.backgroundMode === true
+        used: Application.state === Qt.ApplicationActive
+        eligible: window.androidHere && window.situation === "ready" && androidWindows.count > 0
+        busy: changes.active
+        muteAfter: window.muteSeconds * 1000
+        freezeAfter: window.freezeSeconds * 1000
     }
 
     // Whether this machine's hwcomposer follows a resize (GetTuning),

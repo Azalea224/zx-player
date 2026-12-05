@@ -34,6 +34,7 @@ qt_add_qml_module(zxplayer_core
         src/androiddisplay.h src/androiddisplay.cpp
         src/androidwindows.h src/androidwindows.cpp
         src/applistmodel.h src/applistmodel.cpp
+        src/backgroundmode.h src/backgroundmode.cpp
         src/changequeue.h src/changequeue.cpp
         src/compatlist.h src/compatlist.cpp
         src/controlpresets.h src/controlpresets.cpp

@@ -179,6 +179,9 @@ void DaemonClient::refresh()
                 // A daemon from before `Version` must not keep the last one's.
                 if (!props.contains(u"Version"_s))
                     apply(u"Version"_s, QString());
+                // Nor a level a daemon that is gone had.
+                if (!props.contains(u"Background"_s))
+                    apply(u"Background"_s, QString());
                 for (auto it = props.cbegin(); it != props.cend(); ++it)
                     apply(it.key(), it.value());
                 setAvailable(true);
@@ -218,14 +221,15 @@ int DaemonClient::timeoutFor(const QString &method)
     // for up to 10 min, then installs as InstallApk does. InstallApk with
     // an app in several files unpacks it, installs it over adb for up to
     // 10 min and copies each of its data files for up to 20. SetDensity
-    // waits up to 15 s for the adb channel, then makes three calls.
+    // waits up to 15 s for the adb channel, then makes three calls, and
+    // SetBackground unfreezes within 10 s before it does the same.
     using namespace std::chrono_literals;
     static const QHash<QString, std::chrono::milliseconds> timeouts = {
         { u"Start"_s, 2min },         { u"StartOn"_s, 2min },         { u"Stop"_s, 2min },
         { u"ListApps"_s, 2min },      { u"LaunchApp"_s, 2min },       { u"InstallApk"_s, 90min },
         { u"RemoveApp"_s, 15min },    { u"CheckImages"_s, 3min },     { u"SetQuicBlocked"_s, 6min },
         { u"CheckUpdate"_s, 40s },    { u"SetTranslation"_s, 45min }, { u"SetTuning"_s, 13min },
-        { u"InstallStore"_s, 21min }, { u"SetDensity"_s, 80s },
+        { u"InstallStore"_s, 21min }, { u"SetDensity"_s, 80s },       { u"SetBackground"_s, 90s },
     };
     return int(timeouts.value(method, 30s).count());
 }
@@ -324,6 +328,8 @@ void DaemonClient::apply(const QString &name, const QVariant &raw)
         update(m_gpu, value.toString(), &DaemonClient::gpuChanged);
     else if (name == "Display"_L1)
         update(m_display, value.toString(), &DaemonClient::displayChanged);
+    else if (name == "Background"_L1)
+        update(m_background, value.toString(), &DaemonClient::backgroundChanged);
     else if (name == "Version"_L1) {
         const QString before = versionState();
         update(m_version, value.toString(), &DaemonClient::versionChanged);
@@ -351,6 +357,10 @@ void DaemonClient::setOwnDisplay(const QString &display)
 void DaemonClient::setAvailable(bool available)
 {
     const QString before = versionState();
+    // A daemon that is gone holds no level: the next one undoes what it
+    // left (docs/api.md, `SetBackground`).
+    if (!available)
+        update(m_background, QString(), &DaemonClient::backgroundChanged);
     update(m_available, available, &DaemonClient::availableChanged);
     if (versionState() != before)
         emit versionStateChanged();
