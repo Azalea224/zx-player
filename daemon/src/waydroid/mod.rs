@@ -8,6 +8,7 @@ mod adb;
 mod apk;
 mod apps;
 mod apps_changed;
+mod bundle;
 mod cli;
 mod entries;
 mod gpu;
@@ -88,6 +89,11 @@ const APP_LIST_TIMEOUT: Duration = Duration::from_secs(15);
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
 /// `waydroid app install`: the copy plus Android's own install.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
+/// `adb install-multiple`: the APKs of an app in several files, streamed
+/// into Android and installed there.
+const BUNDLE_INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
+/// `adb push` of one expansion file, which may be a few GiB.
+const PUSH_TIMEOUT: Duration = Duration::from_secs(1200);
 /// How long InstallApk looks for evidence that Android installed the APK.
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(30);
 const CONFIRM_POLL: Duration = Duration::from_secs(1);
@@ -125,6 +131,8 @@ const APP_TIMING: apps::Timing = apps::Timing {
     list: APP_LIST_TIMEOUT,
     launch: LAUNCH_TIMEOUT,
     install: INSTALL_TIMEOUT,
+    bundle: BUNDLE_INSTALL_TIMEOUT,
+    push: PUSH_TIMEOUT,
     confirm: CONFIRM_TIMEOUT,
     confirm_poll: CONFIRM_POLL,
     settle: SETTLE,
@@ -826,6 +834,20 @@ impl apps::Host for Inner {
                 None
             }
         }
+    }
+
+    fn bundle_scratch(&self) -> Result<PathBuf> {
+        if adb::find_adb().is_none() {
+            return Err(Error::Unavailable(
+                "an app that comes as several APKs (XAPK, APKS, APKM) is installed                  over adb: it needs adb (Android's platform tools)"
+                    .into(),
+            ));
+        }
+        Ok(cache_dir()?.join("bundles"))
+    }
+
+    async fn adb(&self) -> Result<Box<dyn apps::Adb + '_>> {
+        Ok(Box::new(self.adb_channel().await?))
     }
 }
 

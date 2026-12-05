@@ -6,6 +6,9 @@
 //! un-namespaced `package` attribute of the root `<manifest>` element. Only what
 //! that needs is parsed, and every offset is bounds-checked, so a malformed file
 //! is an error and never a panic.
+//!
+//! The same zip reader lists and unpacks the members of an archive that
+//! holds several APKs (`bundle.rs`), and reads which split an APK is.
 
 use std::fs::File;
 use std::os::unix::fs::FileExt;
@@ -130,20 +133,157 @@ impl Source for &[u8] {
 
 /// The package name declared in the APK at `path`.
 pub fn package_name(path: &Path) -> Result<String, ApkError> {
+    package_name_from(&open(path)?)
+}
+
+fn package_name_from(src: &dyn Source) -> Result<String, ApkError> {
+    manifest_package(&read_entry(src, MANIFEST)?)
+}
+
+/// The package an APK declares, and the split it is of that package: `None`
+/// for a base APK, the manifest's `split` attribute (such as
+/// `config.arm64_v8a`) for a split.
+pub fn identity(path: &Path) -> Result<(String, Option<String>), ApkError> {
+    let src = open(path)?;
+    let xml = read_entry(&src, MANIFEST)?;
+    Ok((manifest_package(&xml)?, manifest_attribute(&xml, "split")?))
+}
+
+fn open(path: &Path) -> Result<FileSource, ApkError> {
     // stat before open: opening a FIFO for reading would block.
     let meta = std::fs::metadata(path).map_err(ApkError::Io)?;
     if !meta.is_file() {
         return Err(ApkError::NotAFile);
     }
     let file = File::open(path).map_err(ApkError::Io)?;
-    package_name_from(&FileSource {
+    Ok(FileSource {
         file,
         size: meta.len(),
     })
 }
 
-fn package_name_from(src: &dyn Source) -> Result<String, ApkError> {
-    manifest_package(&read_entry(src, MANIFEST)?)
+/// A member of a zip archive, as its central directory describes it: for
+/// the archives that hold several APKs (`bundle.rs`).
+#[derive(Debug, Clone)]
+pub struct Member {
+    /// As the archive spells it. Never used as a path.
+    pub name: Vec<u8>,
+    /// Its size once unpacked, as the archive says.
+    pub size: u64,
+    entry: Entry,
+}
+
+/// The members of the zip archive at `path`, in the central directory's
+/// order, and no more than `most` of them.
+pub fn members(path: &Path, most: usize) -> Result<Vec<Member>, ApkError> {
+    members_from(&open(path)?, most)
+}
+
+fn members_from(src: &dyn Source, most: usize) -> Result<Vec<Member>, ApkError> {
+    let mut all = Vec::new();
+    walk_entries(src, |name, entry| {
+        if all.len() >= most {
+            return Err(invalid("the archive holds too many files"));
+        }
+        let entry = entry()?;
+        all.push(Member {
+            name: name.to_vec(),
+            size: entry.uncompressed,
+            entry,
+        });
+        Ok(None::<()>)
+    })?;
+    Ok(all)
+}
+
+/// Unpacks `member` of the archive at `path` into the new file `to`,
+/// which must not exist. Exactly the size the archive says: a member that
+/// unpacks to more or less is an error, so nothing grows past what was
+/// counted. The checksum isn't compared.
+pub fn extract(path: &Path, member: &Member, to: &Path) -> Result<(), ApkError> {
+    let src = open(path)?;
+    let mut out = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)
+        .map_err(ApkError::Io)?;
+    extract_from(&src, member, &mut out)
+}
+
+const CHUNK: usize = 256 << 10;
+
+fn extract_from(
+    src: &dyn Source,
+    member: &Member,
+    out: &mut dyn std::io::Write,
+) -> Result<(), ApkError> {
+    use miniz_oxide::inflate::stream::{inflate, InflateState};
+    use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
+
+    let entry = &member.entry;
+    if entry.flags & 1 != 0 {
+        return Err(invalid("a file in the archive is encrypted"));
+    }
+    if !matches!(entry.method, 0 | 8) {
+        return Err(invalid(format!(
+            "a file in the archive uses unsupported compression method {}",
+            entry.method
+        )));
+    }
+    let wrong_size = || invalid("a file in the archive isn't the size the archive says");
+    if entry.method == 0 && entry.compressed != entry.uncompressed {
+        return Err(wrong_size());
+    }
+    let mut at = data_offset(src, entry)?;
+    let mut left = entry.compressed;
+    let mut written = 0u64;
+    let mut state = (entry.method == 8).then(|| InflateState::new_boxed(DataFormat::Raw));
+    let mut buf = vec![0u8; CHUNK];
+    let mut ended = state.is_none();
+    while left > 0 {
+        let chunk = src.read_at(at, left.min(CHUNK as u64) as usize)?;
+        at += chunk.len() as u64;
+        left -= chunk.len() as u64;
+        let Some(state) = state.as_mut() else {
+            out.write_all(&chunk).map_err(ApkError::Io)?;
+            written += chunk.len() as u64;
+            continue;
+        };
+        let mut input = &chunk[..];
+        while !ended {
+            let step = inflate(state, input, &mut buf, MZFlush::None);
+            input = &input[step.bytes_consumed..];
+            written += step.bytes_written as u64;
+            if written > entry.uncompressed {
+                return Err(wrong_size());
+            }
+            out.write_all(&buf[..step.bytes_written])
+                .map_err(ApkError::Io)?;
+            match step.status {
+                Ok(MZStatus::StreamEnd) => ended = true,
+                // Buf: no progress was possible, which is told apart below.
+                Ok(_) | Err(MZError::Buf) => {}
+                Err(_) => return Err(invalid("a file in the archive is corrupt")),
+            }
+            if step.bytes_consumed == 0 && step.bytes_written == 0 && !ended {
+                if input.is_empty() {
+                    // It wants the next chunk.
+                    break;
+                }
+                return Err(invalid("a file in the archive is corrupt"));
+            }
+        }
+        if ended {
+            break;
+        }
+    }
+    if !ended {
+        return Err(invalid("a file in the archive is cut short"));
+    }
+    if written != entry.uncompressed {
+        return Err(wrong_size());
+    }
+    out.flush().map_err(ApkError::Io)
 }
 
 // The APK Signing Block (source.android.com, "APK Signature Scheme v2").
@@ -341,6 +481,7 @@ fn central_dir(src: &dyn Source) -> Result<CentralDir, ApkError> {
     Ok(dir)
 }
 
+#[derive(Debug, Clone)]
 struct Entry {
     flags: u16,
     method: u16,
@@ -349,7 +490,12 @@ struct Entry {
     local_offset: u64,
 }
 
-fn find_entry(src: &dyn Source, name: &[u8]) -> Result<Entry, ApkError> {
+/// Every entry of the central directory, in its order, until `each`
+/// returns something.
+fn walk_entries<T>(
+    src: &dyn Source,
+    mut each: impl FnMut(&[u8], &dyn Fn() -> Result<Entry, ApkError>) -> Result<Option<T>, ApkError>,
+) -> Result<Option<T>, ApkError> {
     let dir = central_dir(src)?;
     if dir.size > MAX_CENTRAL_DIR {
         return Err(invalid("zip central directory is too large"));
@@ -373,7 +519,8 @@ fn find_entry(src: &dyn Source, name: &[u8]) -> Result<Entry, ApkError> {
         let comment_len = usize::from(cd.u16_at(p + 32).or_invalid(corrupt)?);
         let name_at = p + CENTRAL_LEN;
         let extra_at = name_at + name_len;
-        if cd.get(name_at..extra_at) == Some(name) {
+        let name = cd.get(name_at..extra_at).or_invalid(corrupt)?;
+        let entry = || {
             let mut entry = Entry {
                 flags: cd.u16_at(p + 8).or_invalid(corrupt)?,
                 method: cd.u16_at(p + 10).or_invalid(corrupt)?,
@@ -383,11 +530,25 @@ fn find_entry(src: &dyn Source, name: &[u8]) -> Result<Entry, ApkError> {
             };
             let extra = cd.get(extra_at..extra_at + extra_len).or_invalid(corrupt)?;
             apply_zip64_extra(&mut entry, extra);
-            return Ok(entry);
+            Ok(entry)
+        };
+        if let Some(found) = each(name, &entry)? {
+            return Ok(Some(found));
         }
         p = extra_at + extra_len + comment_len;
     }
-    Err(invalid("no AndroidManifest.xml"))
+    Ok(None)
+}
+
+fn find_entry(src: &dyn Source, name: &[u8]) -> Result<Entry, ApkError> {
+    walk_entries(src, |entry_name, entry| {
+        if entry_name == name {
+            entry().map(Some)
+        } else {
+            Ok(None)
+        }
+    })?
+    .or_invalid("no AndroidManifest.xml")
 }
 
 /// The zip64 extra field holds the real value of each saturated field, in this
@@ -417,6 +578,20 @@ fn apply_zip64_extra(entry: &mut Entry, mut extra: &[u8]) {
     }
 }
 
+/// Where an entry's data starts: behind its local header.
+fn data_offset(src: &dyn Source, entry: &Entry) -> Result<u64, ApkError> {
+    let local = src.read_at(entry.local_offset, LOCAL_LEN)?;
+    if local.u32_at(0) != Some(LOCAL_SIG) {
+        return Err(invalid("corrupt zip local header"));
+    }
+    let name_len = local.u16_at(26).or_invalid("corrupt zip local header")?;
+    let extra_len = local.u16_at(28).or_invalid("corrupt zip local header")?;
+    entry
+        .local_offset
+        .checked_add(LOCAL_LEN as u64 + u64::from(name_len) + u64::from(extra_len))
+        .or_invalid("corrupt zip local header")
+}
+
 fn read_entry(src: &dyn Source, name: &[u8]) -> Result<Vec<u8>, ApkError> {
     let entry = find_entry(src, name)?;
     if entry.flags & 1 != 0 {
@@ -425,15 +600,7 @@ fn read_entry(src: &dyn Source, name: &[u8]) -> Result<Vec<u8>, ApkError> {
     if entry.compressed > MAX_MANIFEST as u64 || entry.uncompressed > MAX_MANIFEST as u64 {
         return Err(invalid("AndroidManifest.xml is too large"));
     }
-    let local = src.read_at(entry.local_offset, LOCAL_LEN)?;
-    if local.u32_at(0) != Some(LOCAL_SIG) {
-        return Err(invalid("corrupt zip local header"));
-    }
-    let name_len = local.u16_at(26).or_invalid("corrupt zip local header")?;
-    let extra_len = local.u16_at(28).or_invalid("corrupt zip local header")?;
-    let data_at =
-        entry.local_offset + (LOCAL_LEN as u64) + u64::from(name_len) + u64::from(extra_len);
-    let data = src.read_at(data_at, entry.compressed as usize)?;
+    let data = src.read_at(data_offset(src, &entry)?, entry.compressed as usize)?;
     match entry.method {
         0 => Ok(data),
         8 => miniz_oxide::inflate::decompress_to_vec_with_limit(&data, MAX_MANIFEST)
@@ -521,6 +688,12 @@ fn utf16_len(s: &[u8]) -> Option<(usize, usize)> {
 
 /// The `package` attribute of the root `<manifest>` element of a binary XML document.
 fn manifest_package(xml: &[u8]) -> Result<String, ApkError> {
+    manifest_attribute(xml, "package")?.or_invalid("the manifest has no package attribute")
+}
+
+/// An un-namespaced string attribute of the root `<manifest>` element of a
+/// binary XML document, or `None` where it has none of that name.
+fn manifest_attribute(xml: &[u8], wanted: &str) -> Result<Option<String>, ApkError> {
     let corrupt = "corrupt AndroidManifest.xml";
     if xml.u16_at(0) != Some(RES_XML_TYPE) {
         return Err(invalid("AndroidManifest.xml is not binary XML"));
@@ -552,7 +725,7 @@ fn manifest_package(xml: &[u8]) -> Result<String, ApkError> {
                 let pool = pool
                     .as_ref()
                     .or_invalid("AndroidManifest.xml has no string pool")?;
-                return root_package(&chunk[chunk_header..], pool);
+                return root_attribute(&chunk[chunk_header..], pool, wanted);
             }
             _ => {}
         }
@@ -562,7 +735,7 @@ fn manifest_package(xml: &[u8]) -> Result<String, ApkError> {
 }
 
 /// `ext` is the root element's `ResXMLTree_attrExt` followed by its attributes.
-fn root_package(ext: &[u8], pool: &StringPool) -> Result<String, ApkError> {
+fn root_attribute(ext: &[u8], pool: &StringPool, wanted: &str) -> Result<Option<String>, ApkError> {
     let corrupt = "corrupt AndroidManifest.xml";
     let name = ext.u32_at(4).or_invalid(corrupt)?;
     if pool.get(name).as_deref() != Some("manifest") {
@@ -579,7 +752,7 @@ fn root_package(ext: &[u8], pool: &StringPool) -> Result<String, ApkError> {
         let attr = ext.get(at..at + ATTRIBUTE_LEN).or_invalid(corrupt)?;
         let ns = attr.u32_at(0).or_invalid(corrupt)?;
         let name = attr.u32_at(4).or_invalid(corrupt)?;
-        if ns != NO_INDEX || pool.get(name).as_deref() != Some("package") {
+        if ns != NO_INDEX || pool.get(name).as_deref() != Some(wanted) {
             continue;
         }
         // The raw string value, else a typed string value.
@@ -593,9 +766,10 @@ fn root_package(ext: &[u8], pool: &StringPool) -> Result<String, ApkError> {
         };
         return value
             .filter(|v| !v.is_empty())
-            .or_invalid("the manifest's package attribute is not a string");
+            .map(Some)
+            .ok_or_else(|| invalid(format!("the manifest's {wanted} attribute is not a string")));
     }
-    Err(invalid("the manifest has no package attribute"))
+    Ok(None)
 }
 
 /// Builders for synthetic APKs, shared with the app-operation tests.
@@ -673,10 +847,30 @@ pub(crate) mod testutil {
     /// `<manifest xmlns:android=… android:versionCode="1" package="…">` as
     /// binary XML, laid out the way aapt2 does: resource map, namespace, element.
     pub fn manifest_xml(root: &str, package: Option<&str>, utf8: bool) -> Vec<u8> {
+        manifest_xml_of(root, package, None, utf8)
+    }
+
+    /// The same, with a `split="…"` attribute where `split` is given.
+    pub fn manifest_xml_of(
+        root: &str,
+        package: Option<&str>,
+        split: Option<&str>,
+        utf8: bool,
+    ) -> Vec<u8> {
         const URI: &str = "http://schemas.android.com/apk/res/android";
         let pkg = package.unwrap_or("");
-        let strings = ["versionCode", "package", "android", URI, root, pkg];
+        let strings = [
+            "versionCode",
+            "package",
+            "android",
+            URI,
+            root,
+            pkg,
+            "split",
+            split.unwrap_or(""),
+        ];
         let (version_code, package_attr, prefix, uri, root_name, value) = (0, 1, 2, 3, 4, 5);
+        let (split_attr, split_value) = (6, 7);
 
         let mut body = string_pool(&strings, utf8);
         // Resource map: versionCode's attribute id.
@@ -693,7 +887,7 @@ pub(crate) mod testutil {
         push32(&mut body, prefix);
         push32(&mut body, uri);
         // Start element.
-        let attrs = if package.is_some() { 2 } else { 1 };
+        let attrs = 1 + usize::from(package.is_some()) + usize::from(split.is_some());
         push16(&mut body, RES_XML_START_ELEMENT_TYPE);
         push16(&mut body, 16);
         push32(&mut body, (16 + 20 + ATTRIBUTE_LEN * attrs) as u32);
@@ -710,6 +904,16 @@ pub(crate) mod testutil {
         attribute(&mut body, uri, version_code, NO_INDEX, 0x10, 1);
         if package.is_some() {
             attribute(&mut body, NO_INDEX, package_attr, value, TYPE_STRING, value);
+        }
+        if split.is_some() {
+            attribute(
+                &mut body,
+                NO_INDEX,
+                split_attr,
+                split_value,
+                TYPE_STRING,
+                split_value,
+            );
         }
 
         let mut xml = Vec::new();
@@ -841,6 +1045,18 @@ pub(crate) mod testutil {
                 (SIG_V2, &scheme(&[&[cert]], false)),
                 (SIG_V3, &scheme(&[&[cert]], true)),
             ],
+        )
+    }
+
+    /// A minimal split APK of `package`, the split `split`.
+    pub fn split_apk(package: &str, split: &str) -> Vec<u8> {
+        zip(
+            &[(
+                "AndroidManifest.xml",
+                &manifest_xml_of("manifest", Some(package), Some(split), false),
+                true,
+            )],
+            b"",
         )
     }
 
@@ -1122,6 +1338,92 @@ mod tests {
                 let _ = certs_of(&bad);
             }
         }
+    }
+
+    #[test]
+    fn a_split_names_its_package_and_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("base.apk");
+        let split = dir.path().join("split.apk");
+        std::fs::write(&base, apk("org.example.app")).unwrap();
+        std::fs::write(&split, split_apk("org.example.app", "config.arm64_v8a")).unwrap();
+        assert_eq!(identity(&base).unwrap(), ("org.example.app".into(), None));
+        assert_eq!(
+            identity(&split).unwrap(),
+            ("org.example.app".into(), Some("config.arm64_v8a".into()))
+        );
+        assert!(identity(dir.path()).is_err());
+    }
+
+    fn unpacked(archive: &[u8], member: &Member) -> Result<Vec<u8>, ApkError> {
+        let mut out = Vec::new();
+        extract_from(&archive, member, &mut out).map(|()| out)
+    }
+
+    #[test]
+    fn members_unpack_stored_and_deflated_across_chunks() {
+        // Larger than a chunk both ways, and not all the same byte.
+        let big: Vec<u8> = (0..3 * CHUNK + 17).map(|i| (i * 7 % 251) as u8).collect();
+        let archive = zip(
+            &[
+                ("a/stored.bin", &big, false),
+                ("deflated.bin", &big, true),
+                ("empty", b"", false),
+            ],
+            b"comment",
+        );
+        let all = members_from(&&archive[..], 10).unwrap();
+        let names: Vec<_> = all.iter().map(|m| m.name.as_slice()).collect();
+        assert_eq!(names, [&b"a/stored.bin"[..], b"deflated.bin", b"empty"]);
+        assert_eq!(all[0].size, big.len() as u64);
+        assert_eq!(unpacked(&archive, &all[0]).unwrap(), big);
+        assert_eq!(unpacked(&archive, &all[1]).unwrap(), big);
+        assert_eq!(unpacked(&archive, &all[2]).unwrap(), b"");
+        assert!(matches!(
+            members_from(&&archive[..], 2),
+            Err(ApkError::Invalid(why)) if why.contains("too many")
+        ));
+    }
+
+    #[test]
+    fn a_member_that_isnt_the_size_it_says_is_refused() {
+        let data = vec![7u8; 4096];
+        let archive = zip(&[("x", &data, true)], b"");
+        let honest = members_from(&&archive[..], 10).unwrap().remove(0);
+        // A zip bomb: more comes out than the directory says.
+        let mut small = honest.clone();
+        small.entry.uncompressed = 100;
+        assert!(unpacked(&archive, &small).is_err());
+        let mut large = honest.clone();
+        large.entry.uncompressed = 5000;
+        assert!(unpacked(&archive, &large).is_err());
+        // Cut short, garbage, encrypted, another method.
+        let mut short = honest.clone();
+        short.entry.compressed -= 4;
+        assert!(unpacked(&archive, &short).is_err());
+        let garbage = zip(&[("x", &[0xFFu8; 64], false)], b"");
+        let mut lying = members_from(&&garbage[..], 10).unwrap().remove(0);
+        lying.entry.method = 8;
+        assert!(unpacked(&garbage, &lying).is_err());
+        let mut encrypted = honest.clone();
+        encrypted.entry.flags = 1;
+        assert!(unpacked(&archive, &encrypted).is_err());
+        let mut other = honest.clone();
+        other.entry.method = 12;
+        assert!(unpacked(&archive, &other).is_err());
+        assert_eq!(unpacked(&archive, &honest).unwrap(), data);
+    }
+
+    #[test]
+    fn extract_writes_a_new_file_and_never_over_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bundle.zip");
+        std::fs::write(&path, zip(&[("in/side.txt", b"hello", true)], b"")).unwrap();
+        let member = members(&path, 10).unwrap().remove(0);
+        let to = dir.path().join("out");
+        extract(&path, &member, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"hello");
+        assert!(matches!(extract(&path, &member, &to), Err(ApkError::Io(_))));
     }
 
     #[test]

@@ -373,7 +373,8 @@ pub trait Backend: Send + Sync {
     async fn launch_app(&self, _package: &str) -> Result<()> {
         Err(Error::NotSupported)
     }
-    /// Returns the installed package's name.
+    /// An APK, or an archive of one app's APKs (XAPK, APKS, APKM). Returns
+    /// the installed package's name.
     async fn install_apk(&self, _path: &Path) -> Result<String> {
         Err(Error::NotSupported)
     }

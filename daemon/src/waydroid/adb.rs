@@ -252,6 +252,41 @@ impl Channel {
     }
 }
 
+/// An app in several files (apps.rs, integration doc §6.24).
+#[async_trait::async_trait]
+impl super::apps::Adb for Channel {
+    async fn abis(&self) -> Result<Vec<String>> {
+        let said = self
+            .shell(&["getprop", "ro.product.cpu.abilist"], CALL_LIMIT)
+            .await?;
+        Ok(said
+            .trim()
+            .split(',')
+            .map(str::trim)
+            .filter(|abi| !abi.is_empty())
+            .map(str::to_owned)
+            .collect())
+    }
+
+    async fn install(&self, apks: &[&Path], limit: Duration) -> Result<String> {
+        // `-r`: over an installed version, as `waydroid app install` does.
+        let mut args = vec!["install-multiple", "-r"];
+        for apk in apks {
+            args.push(utf8(apk)?);
+        }
+        self.run(&args, limit).await
+    }
+
+    async fn push(&self, file: &Path, to: &str, limit: Duration) -> Result<()> {
+        self.run(&["push", utf8(file)?, to], limit).await.map(drop)
+    }
+}
+
+fn utf8(path: &Path) -> Result<&str> {
+    path.to_str()
+        .ok_or_else(|| Error::Failed(format!("{} is not valid UTF-8", path.display())))
+}
+
 /// Android's shell commands that take its navigation bar away or put it
 /// back (integration doc §6.21), each a list of words. Away: gesture
 /// navigation, whose bar LineageOS shrinks to nothing once its hint is
@@ -368,6 +403,11 @@ mod tests {
                  *connect*) echo \"connected to $4\" ;;\n\
                  *get-state) echo {state} ;;\n\
                  *'shell getprop ro.x') echo value ;;\n\
+                 *'shell getprop ro.product.cpu.abilist') echo 'x86_64,x86,arm64-v8a' ;;\n\
+                 *install-multiple*refused*) echo 'adb: failed to finalize session' >&2;\
+                   echo 'Failure [INSTALL_FAILED_NO_MATCHING_ABIS]' >&2; exit 1 ;;\n\
+                 *install-multiple*) echo Success ;;\n\
+                 *' push '*) echo '1 file pushed' ;;\n\
                  *'shell false') echo 'no such thing' >&2; exit 1 ;;\n\
                  esac",
                 log = log.display()
@@ -450,6 +490,53 @@ mod tests {
         for line in log.lines().filter(|l| !l.starts_with("key=")) {
             assert!(line.starts_with(&format!("-P {port} ")), "{line}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_app_in_several_files_goes_through_the_channel() {
+        use crate::waydroid::apps::Adb;
+        let dir = tempfile::tempdir().unwrap();
+        let adb = fake_adb(dir.path(), "device");
+        let key = dir.path().join("adbkey");
+        let channel = Channel::open(&adb, &key, "192.0.2.7").await.unwrap();
+        assert_eq!(
+            channel.abis().await.unwrap(),
+            ["x86_64", "x86", "arm64-v8a"]
+        );
+        let (base, split) = (Path::new("/s/0.apk"), Path::new("/s/1.apk"));
+        let said = channel.install(&[base, split], CALL_LIMIT).await.unwrap();
+        assert!(said.contains("Success"), "{said}");
+        // Android's own words, where it refuses.
+        match channel
+            .install(&[Path::new("/s/refused.apk")], CALL_LIMIT)
+            .await
+        {
+            Err(Error::Failed(why)) => {
+                assert_eq!(why, "adb: Failure [INSTALL_FAILED_NO_MATCHING_ABIS]")
+            }
+            other => panic!("{other:?}"),
+        }
+        channel
+            .push(
+                Path::new("/s/0.obb"),
+                "/sdcard/Android/obb/org.x/main.1.org.x.obb",
+                CALL_LIMIT,
+            )
+            .await
+            .unwrap();
+        let log = std::fs::read_to_string(dir.path().join("log")).unwrap();
+        let port = &channel.port;
+        let to = format!("-P {port} -s 192.0.2.7:5555 ");
+        assert!(
+            log.contains(&format!("{to}install-multiple -r /s/0.apk /s/1.apk\n")),
+            "{log}"
+        );
+        assert!(
+            log.contains(&format!(
+                "{to}push /s/0.obb /sdcard/Android/obb/org.x/main.1.org.x.obb\n"
+            )),
+            "{log}"
+        );
     }
 
     #[tokio::test]

@@ -7,7 +7,8 @@
 //!     zxctl stop
 //!     zxctl apps [--json] [--cached]  # --cached: from the launcher entries, never waking Android
 //!     zxctl launch <package>
-//!     zxctl install <apk>           # relative paths are made absolute here
+//!     zxctl install <apk>           # relative paths are made absolute here; also an
+//!                                   # XAPK, APKS or APKM file (several APKs, over adb)
 //!     zxctl remove <package>        # waits for the answer in Android's uninstall dialog
 //!     zxctl watch                   # property changes and AppsChanged, until ^C
 //!     zxctl images                  # Android's images (GetImages)
@@ -346,7 +347,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         }
         ("translation", Some(sub)) => Err(format!("unknown translation layer {sub}")),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
-        ("install", None) => Err("install needs the path of an APK".into()),
+        ("install", None) => {
+            Err("install needs the path of an APK, or of an XAPK, APKS or APKM file".into())
+        }
         ("status" | "start" | "stop" | "apps" | "watch" | "update", Some(extra)) => {
             Err(format!("unexpected argument {extra}"))
         }

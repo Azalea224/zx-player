@@ -21,6 +21,7 @@ use tokio::time::{sleep, Instant};
 use tracing::{debug, info, warn};
 
 use super::apk;
+use super::bundle;
 use super::cli::{self, CliOutput};
 use super::procs::Dialog;
 use crate::backend::{AppInfo, Error, Result, State, Status};
@@ -59,6 +60,26 @@ pub trait Host: Send + Sync {
     /// `None` where that channel can't be used: no adb on this machine, or
     /// Android doesn't take its key.
     async fn adb_uninstall(&self, package: &str) -> Option<String>;
+    /// A directory of the daemon's own to unpack an app's archive in
+    /// (integration doc §6.24), which need not exist. `Unavailable` where
+    /// such an app can't be installed at all: it goes in over adb, so
+    /// without adb on this machine.
+    fn bundle_scratch(&self) -> Result<PathBuf>;
+    /// The daemon's adb channel into a running, awake Android (§6.21),
+    /// opened for one change. `Unavailable` where it can't be.
+    async fn adb(&self) -> Result<Box<dyn Adb + '_>>;
+}
+
+/// What an install in several files needs of Android, over adb.
+#[async_trait]
+pub trait Adb: Send + Sync {
+    /// The ABIs Android runs, best first (`ro.product.cpu.abilist`).
+    async fn abis(&self) -> Result<Vec<String>>;
+    /// `adb install-multiple`: the APKs as one app, in one session of
+    /// Android's package manager. Its words: `Success` when it took them.
+    async fn install(&self, apks: &[&Path], limit: Duration) -> Result<String>;
+    /// `adb push`: a file into Android, at the path `to`.
+    async fn push(&self, file: &Path, to: &str, limit: Duration) -> Result<()>;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -74,6 +95,10 @@ pub struct Timing {
     pub launch: Duration,
     /// Timeout of `waydroid app install` (copy + Android's install).
     pub install: Duration,
+    /// Timeout of `adb install-multiple`: an app in several files.
+    pub bundle: Duration,
+    /// Timeout of `adb push` for one expansion file.
+    pub push: Duration,
     /// How long to look for evidence of an install afterwards.
     pub confirm: Duration,
     /// How often to look for evidence of an install, or of a removal once
@@ -274,7 +299,8 @@ pub async fn launch(host: &dyn Host, shared: &Shared, package: &str, t: &Timing)
     Ok(())
 }
 
-/// `InstallApk`. Returns the package name declared in the APK.
+/// `InstallApk`. Returns the package name declared in the APK. An archive
+/// of one app's APKs goes to `install_bundle`.
 pub async fn install(host: &dyn Host, shared: &Shared, path: &Path, t: &Timing) -> Result<String> {
     let bad =
         |why: &str| Error::InvalidArgument(format!("cannot install {}: {why}", path.display()));
@@ -283,6 +309,9 @@ pub async fn install(host: &dyn Host, shared: &Shared, path: &Path, t: &Timing) 
         .ok_or_else(|| bad("the path is not valid UTF-8"))?;
     if !path.is_absolute() {
         return Err(bad("the path must be absolute"));
+    }
+    if let Some(found) = read_bundle(path).await.map_err(|why| bad(&why))? {
+        return install_bundle(host, shared, path, found, t).await;
     }
     let package = read_package(path).await.map_err(|why| bad(&why))?;
 
@@ -326,6 +355,129 @@ async fn install_on(
         })?;
     let entry = entry.map(|path| (path, entry_before));
     confirm_install(host, env, package, before.as_ref(), entry, t).await
+}
+
+/// What the archive at `path` holds, if it is an app in several files,
+/// read off the async runtime.
+async fn read_bundle(path: &Path) -> std::result::Result<Option<bundle::Bundle>, String> {
+    let owned = path.to_owned();
+    tokio::task::spawn_blocking(move || bundle::read(&owned))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The directory an archive is unpacked in, gone again with this.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    /// A fresh, private `unpacked` under `root`. One at a time, under the
+    /// change queue, so what a daemon that died left there goes first.
+    fn new(root: &Path) -> Result<Scratch> {
+        use std::os::unix::fs::DirBuilderExt;
+        let fail = |e: std::io::Error| Error::Failed(format!("making room to unpack: {e}"));
+        let dir = root.join("unpacked");
+        if dir.symlink_metadata().is_ok() {
+            std::fs::remove_dir_all(&dir).map_err(fail)?;
+        }
+        std::fs::create_dir_all(root).map_err(fail)?;
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .map_err(fail)?;
+        Ok(Scratch(dir))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.0) {
+            warn!("could not remove {}: {e}", self.0.display());
+        }
+    }
+}
+
+/// Where Android keeps an app's expansion files, for its shell user.
+const OBB_ROOT: &str = "/sdcard/Android/obb";
+
+/// `InstallApk` for an app in several files: XAPK, APKS, APKM
+/// (integration doc §6.24). Unpacked into the daemon's cache, installed as
+/// one app over adb, its expansion files copied after it, and the unpacked
+/// files removed however it ends.
+async fn install_bundle(
+    host: &dyn Host,
+    shared: &Shared,
+    path: &Path,
+    found: bundle::Bundle,
+    t: &Timing,
+) -> Result<String> {
+    let root = host.bundle_scratch()?;
+    let _turn = shared.queue.lock().await;
+    // Before anything is unpacked: that may take a while.
+    let st = host.status().await;
+    if !st.state.is_up() {
+        return Err(not_running(&st));
+    }
+    let scratch = Scratch::new(&root)?;
+    let (archive, dir) = (path.to_owned(), scratch.0.clone());
+    let app = tokio::task::spawn_blocking(move || bundle::unpack(&archive, &found, &dir))
+        .await
+        .map_err(|e| Error::Failed(format!("unpacking stopped: {e}")))?
+        .map_err(|why| {
+            Error::InvalidArgument(format!("cannot install {}: {why}", path.display()))
+        })?;
+
+    let launches = shared.launches();
+    let prep = prepare(host, t).await?;
+    let env = super::cli_env(&prep.st);
+    let res = install_bundle_on(host, &app, t).await;
+    if prep.woke {
+        sleep_again(host, shared, launches, &env, t).await;
+    }
+    res?;
+    info!("installed {}", app.package);
+    Ok(app.package)
+}
+
+/// The rest of it, on a prepared Android.
+async fn install_bundle_on(host: &dyn Host, app: &bundle::Unpacked, t: &Timing) -> Result<()> {
+    let package = &app.package;
+    let adb = host.adb().await?;
+    let abis = adb.abis().await.unwrap_or_else(|e| {
+        debug!("Android's ABIs are unknown, so every split goes in: {e}");
+        Vec::new()
+    });
+    let (apks, left_out) = bundle::choose(app, &abis);
+    info!(
+        "installing {package} from {} APKs over adb, without {left_out:?}",
+        apks.len()
+    );
+    let refused = |why: &str| Error::Failed(format!("Android didn't install {package}: {why}"));
+    let said = adb.install(&apks, t.bundle).await.map_err(|e| match e {
+        Error::Timeout(msg) => Error::Timeout(format!(
+            "{msg}; Android may still finish installing {package}"
+        )),
+        Error::Failed(why) => refused(&why),
+        e => e,
+    })?;
+    if !said.contains("Success") {
+        return Err(refused(said.trim()));
+    }
+    // A launcher app's entry tells too; this is for the others.
+    host.apps_changed();
+    for (file, name) in &app.obbs {
+        let to = format!("{OBB_ROOT}/{package}/{name}");
+        info!("copying {name} to {to}");
+        adb.push(file, &to, t.push).await.map_err(|e| {
+            let why = format!(
+                "{package} is installed, but its data file {name} couldn't be copied into                  Android"
+            );
+            match e {
+                Error::Timeout(msg) => Error::Timeout(format!("{why}: {msg}")),
+                e => Error::Failed(format!("{why}: {e}")),
+            }
+        })?;
+    }
+    Ok(())
 }
 
 /// Put Android back to sleep after a change that woke it (§6.5). Android
@@ -753,6 +905,8 @@ mod tests {
         list: Duration::from_secs(1),
         launch: Duration::from_secs(1),
         install: Duration::from_secs(1),
+        bundle: Duration::from_secs(1),
+        push: Duration::from_secs(1),
         confirm: Duration::from_millis(50),
         confirm_poll: Duration::from_millis(5),
         settle: Duration::ZERO,
@@ -777,6 +931,20 @@ mod tests {
         CliFails,
         /// The CLI call times out.
         CliTimesOut,
+    }
+
+    /// What happens to an app in several files, over adb.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub enum OverAdb {
+        Installs,
+        /// Android's package manager refuses the APKs.
+        Refuses,
+        /// `adb install-multiple` times out.
+        TimesOut,
+        /// The APKs go in, the expansion files don't.
+        PushFails,
+        /// The channel can't be opened: Android doesn't take the key.
+        NoChannel,
     }
 
     /// What the user does in Android's uninstall dialog.
@@ -867,6 +1035,69 @@ mod tests {
         pub app_info: Mutex<Option<String>>,
         /// `ContainerManager.Freeze` fails.
         pub freeze_fails: AtomicBool,
+        /// Whether this machine has adb, for apps in several files.
+        pub has_adb: AtomicBool,
+        pub over_adb: Mutex<OverAdb>,
+        /// Android's ABIs as adb reads them (`None`: it can't).
+        pub abis: Mutex<Option<Vec<String>>>,
+        /// Every `adb install-multiple`: what each file was, its package
+        /// and split, read while it ran.
+        pub bundle_installs: Mutex<Vec<Vec<ApkIdentity>>>,
+        /// Every `adb push`: where to, and what.
+        pub pushes: Mutex<Vec<(String, Vec<u8>)>>,
+    }
+
+    /// An APK's package, and its split unless it is a base.
+    pub type ApkIdentity = (String, Option<String>);
+
+    /// The fake's adb channel.
+    struct FakeAdb<'a>(&'a Fake);
+
+    #[async_trait]
+    impl Adb for FakeAdb<'_> {
+        async fn abis(&self) -> Result<Vec<String>> {
+            (self.0.abis.lock().unwrap().clone())
+                .ok_or_else(|| Error::Failed("adb: getprop said nothing".into()))
+        }
+
+        async fn install(&self, apks: &[&Path], _limit: Duration) -> Result<String> {
+            let fake = self.0;
+            let start = Instant::now();
+            let files: Vec<_> = apks
+                .iter()
+                .map(|apk| apk::identity(apk).expect("an unpacked APK"))
+                .collect();
+            let package = files[0].0.clone();
+            fake.bundle_installs.lock().unwrap().push(files);
+            sleep(fake.change_delay).await;
+            let over_adb = *fake.over_adb.lock().unwrap();
+            match over_adb {
+                OverAdb::Refuses => {
+                    return Err(Error::Failed(
+                        "adb: Failure [INSTALL_FAILED_NO_MATCHING_ABIS]".into(),
+                    ))
+                }
+                OverAdb::TimesOut => {
+                    return Err(Error::Timeout("adb took longer than 600 s".into()))
+                }
+                _ => {}
+            }
+            if !fake.is_installed(&package) {
+                fake.add_app(&package, true);
+            }
+            fake.write_desktop(&package);
+            fake.changed(start);
+            Ok("Success\n".into())
+        }
+
+        async fn push(&self, file: &Path, to: &str, _limit: Duration) -> Result<()> {
+            if *self.0.over_adb.lock().unwrap() == OverAdb::PushFails {
+                return Err(Error::Failed("adb: remote Permission denied".into()));
+            }
+            let content = std::fs::read(file).expect("an unpacked file");
+            self.0.pushes.lock().unwrap().push((to.to_owned(), content));
+            Ok(())
+        }
     }
 
     fn set_mtime(path: &Path, mtime: SystemTime) {
@@ -915,7 +1146,17 @@ mod tests {
                 open_windows: Mutex::new(Some("0".into())),
                 app_info: Mutex::new(None),
                 freeze_fails: AtomicBool::new(false),
+                has_adb: AtomicBool::new(true),
+                over_adb: Mutex::new(OverAdb::Installs),
+                abis: Mutex::new(Some(vec!["x86_64".into(), "x86".into()])),
+                bundle_installs: Mutex::new(Vec::new()),
+                pushes: Mutex::new(Vec::new()),
             }
+        }
+
+        /// Where an app's archive is unpacked while it is installed.
+        pub fn unpacked(&self) -> PathBuf {
+            self.xdg.path().join("bundles").join("unpacked")
         }
 
         /// The number of app windows, if `open_windows` holds one.
@@ -1218,6 +1459,24 @@ mod tests {
             } else {
                 "Failure [DELETE_FAILED_INTERNAL_ERROR]\n".to_owned()
             })
+        }
+
+        fn bundle_scratch(&self) -> Result<PathBuf> {
+            if !self.has_adb.load(Ordering::SeqCst) {
+                return Err(Error::Unavailable("it needs adb".into()));
+            }
+            Ok(self.xdg.path().join("bundles"))
+        }
+
+        async fn adb(&self) -> Result<Box<dyn Adb + '_>> {
+            if *self.over_adb.lock().unwrap() == OverAdb::NoChannel {
+                return Err(Error::Unavailable(
+                    "Android didn't accept zx-player's adb key".into(),
+                ));
+            }
+            // As the real channel: only into an Android that is awake.
+            assert_eq!(self.state(), State::Running);
+            Ok(Box::new(FakeAdb(self)))
         }
     }
 
@@ -1633,6 +1892,323 @@ mod tests {
     }
 
     // RemoveApp.
+
+    // InstallApk for an app in several files.
+
+    use crate::waydroid::bundle::testutil::{write_bundle, Part};
+
+    const GAME: &str = "org.example.game";
+
+    /// A game as stores hand it out: a base, native code for three
+    /// processors, a screen, a language.
+    fn game(dir: &Path, name: &str, more: &[(&str, &[u8])]) -> PathBuf {
+        let mut parts = vec![
+            Part::Split(GAME, "config.arm64_v8a"),
+            Part::Base(GAME),
+            Part::Split(GAME, "config.x86_64"),
+            Part::Split(GAME, "config.armeabi_v7a"),
+            Part::Split(GAME, "config.xxhdpi"),
+            Part::Split(GAME, "config.en"),
+        ];
+        parts.extend(more.iter().map(|(name, content)| Part::File(name, content)));
+        write_bundle(dir, name, &parts)
+    }
+
+    /// The splits of the one `adb install-multiple` that ran, after its base.
+    fn installed_splits(fake: &Fake) -> Vec<String> {
+        let installs = fake.bundle_installs.lock().unwrap();
+        assert_eq!(installs.len(), 1, "{installs:?}");
+        let files = &installs[0];
+        assert_eq!(files[0], (GAME.to_owned(), None), "the base comes first");
+        files[1..]
+            .iter()
+            .map(|(package, split)| {
+                assert_eq!(package, GAME);
+                split.clone().expect("a split")
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_base_and_its_splits_go_in_as_one_app_over_adb() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::new(State::Running, true);
+        for name in ["Game.xapk", "Game.apks", "Game.apkm", "Game (1).ZIP"] {
+            fake.bundle_installs.lock().unwrap().clear();
+            let file = game(dir.path(), name, &[]);
+            assert_eq!(
+                install(&fake, &shared(), &file, &TIMING).await.unwrap(),
+                GAME
+            );
+            // This device's native code, and every screen and language.
+            assert_eq!(
+                installed_splits(&fake),
+                ["config.x86_64", "config.xxhdpi", "config.en"]
+            );
+        }
+        assert!(fake.is_installed(GAME));
+        // Not through Waydroid, which takes one APK.
+        assert!(install_calls(&fake).is_empty());
+        assert!(fake.pushes.lock().unwrap().is_empty());
+        // Nothing unpacked stays.
+        assert!(!fake.unpacked().exists());
+        assert_eq!(fake.signal_requests(), 4);
+    }
+
+    #[tokio::test]
+    async fn an_arm_app_keeps_the_abi_android_translates() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_bundle(
+            dir.path(),
+            "arm.apks",
+            &[
+                Part::Base(GAME),
+                Part::Split(GAME, "config.armeabi_v7a"),
+                Part::Split(GAME, "config.arm64_v8a"),
+            ],
+        );
+        let fake = Fake::new(State::Running, true);
+        *fake.abis.lock().unwrap() = Some(
+            ["x86_64", "x86", "arm64-v8a", "armeabi-v7a"]
+                .map(String::from)
+                .to_vec(),
+        );
+        install(&fake, &shared(), &file, &TIMING).await.unwrap();
+        assert_eq!(installed_splits(&fake), ["config.arm64_v8a"]);
+    }
+
+    #[tokio::test]
+    async fn every_split_goes_in_where_androids_abis_are_unknown() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(dir.path(), "Game.xapk", &[]);
+        let fake = Fake::new(State::Running, true);
+        *fake.abis.lock().unwrap() = None;
+        install(&fake, &shared(), &file, &TIMING).await.unwrap();
+        assert_eq!(installed_splits(&fake).len(), 5);
+    }
+
+    #[tokio::test]
+    async fn expansion_files_follow_the_app_into_androids_obb_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(
+            dir.path(),
+            "Game.xapk",
+            &[
+                ("manifest.json", b"{}"),
+                (
+                    "Android/obb/org.example.game/main.12.org.example.game.obb",
+                    b"main data",
+                ),
+                (
+                    "Android/obb/org.example.game/patch.12.org.example.game.obb",
+                    b"patch",
+                ),
+                (
+                    "Android/obb/org.example.other/main.1.org.example.other.obb",
+                    b"not ours",
+                ),
+            ],
+        );
+        let fake = Fake::new(State::Running, true);
+        assert_eq!(
+            install(&fake, &shared(), &file, &TIMING).await.unwrap(),
+            GAME
+        );
+        assert_eq!(installed_splits(&fake).len(), 3);
+        assert_eq!(
+            *fake.pushes.lock().unwrap(),
+            [
+                (
+                    "/sdcard/Android/obb/org.example.game/main.12.org.example.game.obb".to_owned(),
+                    b"main data".to_vec()
+                ),
+                (
+                    "/sdcard/Android/obb/org.example.game/patch.12.org.example.game.obb".to_owned(),
+                    b"patch".to_vec()
+                ),
+            ]
+        );
+        assert!(!fake.unpacked().exists());
+    }
+
+    #[tokio::test]
+    async fn an_archive_with_a_member_pointing_outside_is_refused_unopened() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::new(State::Running, true);
+        for name in [
+            "../../evil.apk",
+            "Android/obb/../../../data/evil.obb",
+            "/tmp/evil",
+        ] {
+            let file = game(dir.path(), "Game.xapk", &[(name, b"x")]);
+            let err = install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+            assert!(
+                matches!(&err, Error::InvalidArgument(m) if m.contains("outside the archive")),
+                "{err:?}"
+            );
+        }
+        // Nothing was unpacked, asked or installed.
+        assert!(!fake.xdg.path().join("bundles").exists());
+        assert!(fake.calls().is_empty());
+        assert!(fake.bundle_installs.lock().unwrap().is_empty());
+        assert!(!dir.path().join("evil.apk").exists());
+    }
+
+    #[tokio::test]
+    async fn without_adb_an_app_in_several_files_is_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(dir.path(), "Game.xapk", &[]);
+        let fake = Fake::new(State::Running, true);
+        fake.has_adb.store(false, Ordering::SeqCst);
+        let err = install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Unavailable(m) if m.contains("adb")),
+            "{err:?}"
+        );
+        assert!(!fake.xdg.path().join("bundles").exists());
+        assert!(fake.calls().is_empty());
+        // A plain APK still installs there.
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        assert_eq!(install(&fake, &shared(), &apk, &TIMING).await.unwrap(), PKG);
+    }
+
+    #[tokio::test]
+    async fn a_refused_app_fails_in_androids_words_and_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(
+            dir.path(),
+            "Game.xapk",
+            &[(
+                "Android/obb/org.example.game/main.1.org.example.game.obb",
+                b"data",
+            )],
+        );
+        let fake = Fake::new(State::Running, true);
+        *fake.over_adb.lock().unwrap() = OverAdb::Refuses;
+        let err = install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains(GAME)
+                && m.contains("INSTALL_FAILED_NO_MATCHING_ABIS")),
+            "{err:?}"
+        );
+        assert!(!fake.is_installed(GAME));
+        // No data for an app that isn't there, and nothing unpacked stays.
+        assert!(fake.pushes.lock().unwrap().is_empty());
+        assert!(!fake.unpacked().exists());
+        assert_eq!(fake.signal_requests(), 0);
+        // The archive itself is the user's, and stays.
+        assert!(file.is_file());
+    }
+
+    #[tokio::test]
+    async fn every_other_end_leaves_nothing_behind_either() {
+        let dir = tempfile::tempdir().unwrap();
+        let obb = "Android/obb/org.example.game/main.1.org.example.game.obb";
+        let file = game(dir.path(), "Game.xapk", &[(obb, b"data")]);
+
+        let fake = Fake::new(State::Running, true);
+        *fake.over_adb.lock().unwrap() = OverAdb::TimesOut;
+        let err = install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Timeout(m) if m.contains("may still finish")),
+            "{err:?}"
+        );
+        assert!(!fake.unpacked().exists());
+
+        let fake = Fake::new(State::Running, true);
+        *fake.over_adb.lock().unwrap() = OverAdb::NoChannel;
+        let err = install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+        assert!(matches!(&err, Error::Unavailable(_)), "{err:?}");
+        assert!(fake.bundle_installs.lock().unwrap().is_empty());
+        assert!(!fake.unpacked().exists());
+
+        // The app without its data: said as it is.
+        let fake = Fake::new(State::Running, true);
+        *fake.over_adb.lock().unwrap() = OverAdb::PushFails;
+        let err = install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Failed(m) if m.contains("is installed, but")
+                && m.contains("main.1.org.example.game.obb")
+                && m.contains("Permission denied")),
+            "{err:?}"
+        );
+        assert!(fake.is_installed(GAME));
+        assert_eq!(fake.signal_requests(), 1);
+        assert!(!fake.unpacked().exists());
+
+        // An archive that turns out not to be one app, once unpacked.
+        let two = write_bundle(
+            dir.path(),
+            "two.xapk",
+            &[Part::Base(GAME), Part::Base("org.example.other")],
+        );
+        let fake = Fake::new(State::Running, true);
+        let err = install(&fake, &shared(), &two, &TIMING).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::InvalidArgument(m) if m.contains("more than one app")),
+            "{err:?}"
+        );
+        assert!(fake.bundle_installs.lock().unwrap().is_empty());
+        assert!(!fake.unpacked().exists());
+    }
+
+    #[tokio::test]
+    async fn nothing_is_unpacked_while_android_is_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(dir.path(), "Game.xapk", &[]);
+        let fake = Fake::new(State::Stopped, false);
+        let err = install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+        assert!(matches!(err, Error::NotRunning(_)), "{err:?}");
+        assert!(!fake.xdg.path().join("bundles").exists());
+        assert!(fake.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn what_a_dead_daemon_left_unpacked_goes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(dir.path(), "Game.xapk", &[]);
+        let fake = Fake::new(State::Running, true);
+        std::fs::create_dir_all(fake.unpacked()).unwrap();
+        std::fs::write(fake.unpacked().join("0.apk"), b"stale").unwrap();
+        install(&fake, &shared(), &file, &TIMING).await.unwrap();
+        assert_eq!(installed_splits(&fake).len(), 3);
+        assert!(!fake.unpacked().exists());
+    }
+
+    #[tokio::test]
+    async fn an_app_in_several_files_wakes_android_and_lets_it_sleep_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(dir.path(), "Game.xapk", &[]);
+        let fake = Fake::new(State::Frozen, true);
+        install(&fake, &shared(), &file, &TIMING).await.unwrap();
+        assert_eq!(fake.calls()[0], Call::Unfreeze);
+        assert!(fake.froze());
+        assert_eq!(fake.state(), State::Frozen);
+
+        // Also when Android refuses it.
+        let fake = Fake::new(State::Frozen, true);
+        *fake.over_adb.lock().unwrap() = OverAdb::Refuses;
+        install(&fake, &shared(), &file, &TIMING).await.unwrap_err();
+        assert!(fake.froze());
+    }
+
+    #[tokio::test]
+    async fn an_app_in_several_files_takes_its_turn_with_other_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = game(dir.path(), "Game.xapk", &[]);
+        let apk = write_apk(dir.path(), "a.apk", PKG);
+        let mut fake = Fake::new(State::Running, true);
+        fake.change_delay = Duration::from_millis(30);
+        let shared = shared();
+        let (a, b) = tokio::join!(
+            install(&fake, &shared, &apk, &TIMING),
+            install(&fake, &shared, &file, &TIMING)
+        );
+        assert_eq!((a.unwrap().as_str(), b.unwrap().as_str()), (PKG, GAME));
+        let spans = fake.change_spans.lock().unwrap();
+        assert_eq!(spans.len(), 2);
+        assert!(spans[0].1 <= spans[1].0, "{spans:?}");
+    }
 
     fn lists(fake: &Fake) -> usize {
         fake.lists_at.lock().unwrap().len()
