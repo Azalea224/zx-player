@@ -189,8 +189,9 @@ Rules, not features: the whole cost of other systems until job 3.
 - [ ] **1.5** (0.4.0; moved out of 0.3.0 by the maintainer, 2026-12-03) The same on hardware, with the reconnect property
   on waydroid-nvidia, and once with upstream's hwcomposer. *Seen with
   waydroid-nvidia (glibc-shim) on 2026-12-04; upstream's hwcomposer is
-  still to be tried, which means changing the machine's graphics
-  driver for the try.*
+  not tried: that means changing the machine's graphics driver for the
+  try, and the maintainer chose to skip it (2026-12-05). The item
+  stays open until somebody with Mesa graphics has seen it.*
 - [x] **1.6** (0.3.0) A banner no longer shrinks Android's screen
   (`ee16fa7`; seen headless on Home).
 - [x] **1.7** (0.3.0) Leaving fullscreen leaves the window maximized in
