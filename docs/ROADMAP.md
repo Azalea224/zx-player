@@ -156,7 +156,9 @@ Rules, not features: the whole cost of other systems until job 3.
   `SetTuning`, `zxctl tuning` (`b201883`; unit tests, read on hardware).
 - [ ] **0.3** (0.4.0; moved out of 0.3.0 by the maintainer, 2026-12-03) The same on hardware: a density, a device profile
   and the reconnect each set and read back by Android. Needs the
-  password.
+  password. *The reconnect is set on the maintainer's machine and
+  Android's screen follows the window with it (2026-12-04); a density
+  and a device profile are still to be set and read back.*
 - [x] **0.4** (0.3.0) The daemon's adb channel: `GetAdb`, `TestAdb`,
   `zxctl adb` (`eb77e9d`; unit tests against a stand-in adb).
 - [x] **0.5** (0.3.0) The same on hardware: `zxctl adb test` against a
@@ -182,7 +184,10 @@ Rules, not features: the whole cost of other systems until job 3.
 - [x] **1.4** (0.3.0) Following the window after a resize, behind
   `"followWindow"` (`2f399dd`, `6605056`).
 - [ ] **1.5** (0.4.0; moved out of 0.3.0 by the maintainer, 2026-12-03) The same on hardware, with the reconnect property
-  on waydroid-nvidia, and once with upstream's hwcomposer.
+  on waydroid-nvidia, and once with upstream's hwcomposer. *Seen with
+  waydroid-nvidia (glibc-shim) on 2026-12-04; upstream's hwcomposer is
+  still to be tried, which means changing the machine's graphics
+  driver for the try.*
 - [x] **1.6** (0.3.0) A banner no longer shrinks Android's screen
   (`ee16fa7`; seen headless on Home).
 - [x] **1.7** (0.3.0) Leaving fullscreen leaves the window maximized in
@@ -229,7 +234,9 @@ Rules, not features: the whole cost of other systems until job 3.
   downloads checked; not yet installed into a running Android, nor seen
   on an image without Google apps.
 - [ ] **2.11** (0.4.0) XAPK, APKS, APKM and OBB installs over adb.
-- [ ] **2.12** (0.4.0) Tag 0.4.0.
+- [x] **2.12** (0.4.0) Tag 0.4.0: pushed on 2026-12-04, and 0.4.1 the
+  same day with 2.10. What of this job was still open then is listed
+  as open above and below, for 0.4.x.
 
 ## Job 3: the build that travels (0.4.0)
 
