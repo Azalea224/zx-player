@@ -541,12 +541,7 @@ mod tests {
         persist.waydroid.use_subsurface = true\n\
         \n";
 
-    fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
+    use crate::waydroid::testutil::script;
 
     /// The real tools, with a pkexec that runs its program as the user and
     /// a curl that copies `archive` to its `--output`.

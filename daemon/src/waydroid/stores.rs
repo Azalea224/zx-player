@@ -219,14 +219,8 @@ pub async fn check(tools: &Tools, store: &Store, file: &Path, scratch: &Path) ->
 mod tests {
     use super::*;
     use crate::waydroid::apk::testutil::{apk, signed_apk};
-    use std::os::unix::fs::PermissionsExt;
 
-    fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
+    use crate::waydroid::testutil::script;
 
     fn real(name: &str) -> PathBuf {
         find_on_path(name).unwrap_or_else(|| panic!("{name} on PATH"))

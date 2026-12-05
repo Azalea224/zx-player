@@ -245,15 +245,8 @@ pub(super) async fn run_root(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
-    /// An executable script in `dir`.
-    fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
+    use crate::waydroid::testutil::script;
 
     /// Stand-ins that log their arguments, and a pkexec that runs its
     /// program as the user, or exits with `pkexec_status` first.
