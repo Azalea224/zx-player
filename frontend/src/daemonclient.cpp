@@ -193,11 +193,13 @@ int DaemonClient::timeoutFor(const QString &method)
     // for up to 25 s. SetTranslation stops Android, downloads for up to
     // 30 min and then waits for the password dialog for up to 10. SetTuning
     // stops Android and waits for that dialog too. InstallStore downloads
-    // for up to 10 min, then installs as InstallApk does.
+    // for up to 10 min, then installs as InstallApk does. InstallApk with
+    // an app in several files unpacks it, installs it over adb for up to
+    // 10 min and copies each of its data files for up to 20.
     using namespace std::chrono_literals;
     static const QHash<QString, std::chrono::milliseconds> timeouts = {
         { u"Start"_s, 2min },         { u"StartOn"_s, 2min },         { u"Stop"_s, 2min },
-        { u"ListApps"_s, 2min },      { u"LaunchApp"_s, 2min },       { u"InstallApk"_s, 10min },
+        { u"ListApps"_s, 2min },      { u"LaunchApp"_s, 2min },       { u"InstallApk"_s, 90min },
         { u"RemoveApp"_s, 15min },    { u"CheckImages"_s, 3min },     { u"SetQuicBlocked"_s, 6min },
         { u"CheckUpdate"_s, 40s },    { u"SetTranslation"_s, 45min }, { u"SetTuning"_s, 13min },
         { u"InstallStore"_s, 21min },

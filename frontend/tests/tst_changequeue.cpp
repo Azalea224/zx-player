@@ -90,6 +90,68 @@ private slots:
                  QStringList { QDir::current().absoluteFilePath(u"apks/app.apk"_s) });
     }
 
+    void knowsWhatCanBeInstalledByItsName()
+    {
+        for (const auto &name :
+             { u"/srv/a.apk"_s, u"/srv/Game.xapk"_s, u"/srv/Game.apks"_s, u"/srv/Game.apkm"_s,
+               u"/srv/GAME.XAPK"_s, u"/srv/my apps/a b.Apk"_s })
+            QVERIFY2(ChangeQueue::installable(apk(name)), qPrintable(name));
+        for (const auto &name : { u"/srv/a.zip"_s, u"/srv/main.1.org.example.obb"_s, u"/srv/apk"_s,
+                                  u"/srv/xapk"_s, u"/srv/a.apk.part"_s, u"/srv/a.xapk/"_s })
+            QVERIFY2(!ChangeQueue::installable(apk(name)), qPrintable(name));
+        // Only files of this machine.
+        QVERIFY(!ChangeQueue::installable(QUrl(u"https://example.org/Game.xapk"_s)));
+        QVERIFY(!ChangeQueue::installable(QUrl()));
+        // What the file dialog lists.
+        QCOMPARE(ChangeQueue::installablePatterns(),
+                 (QStringList { u"*.apk"_s, u"*.xapk"_s, u"*.apks"_s, u"*.apkm"_s }));
+    }
+
+    void installsAnAppInSeveralFilesAsItDoesAnApk()
+    {
+        MockDaemon daemon;
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        ChangeQueue queue;
+        queue.setClient(&client);
+        QSignalSpy installed(&queue, &ChangeQueue::installed);
+
+        QVERIFY(queue.install(apk(u"/srv/Game.xapk"_s)));
+        QVERIFY(queue.install(apk(u"/srv/Other.apks"_s)));
+        QVERIFY(queue.install(apk(u"/srv/Third.apkm"_s)));
+        QCOMPARE(role(queue, 0, ChangeQueue::KindRole), u"install"_s);
+        QCOMPARE(role(queue, 0, ChangeQueue::LabelRole), u"Game.xapk"_s);
+        QTRY_COMPARE(state(queue, 2), u"done"_s);
+        // The same call, and the package the daemon answers with.
+        QCOMPARE(daemon.calls(),
+                 (QStringList { u"InstallApk"_s, u"InstallApk"_s, u"InstallApk"_s }));
+        QCOMPARE(daemon.installed(),
+                 (QStringList { u"/srv/Game.xapk"_s, u"/srv/Other.apks"_s, u"/srv/Third.apkm"_s }));
+        QCOMPARE(role(queue, 0, ChangeQueue::ResultRole), u"Game"_s);
+        QCOMPARE(installed.count(), 3);
+    }
+
+    void anAppInSeveralFilesFailsInTheDaemonsWords()
+    {
+        // As on a machine without adb (api.md, InstallApk).
+        const QString why = u"an app that comes as several APKs (XAPK, APKS, APKM) is installed "
+                            "over adb: it needs adb (Android's platform tools)"_s;
+        MockDaemon daemon;
+        daemon.script(u"InstallApk"_s,
+                      { .error = api::errorPrefix() + u"Unavailable"_s, .message = why });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        ChangeQueue queue;
+        queue.setClient(&client);
+        QSignalSpy installed(&queue, &ChangeQueue::installed);
+
+        queue.install(apk(u"/srv/Game.xapk"_s));
+        QTRY_COMPARE(state(queue, 0), u"failed"_s);
+        QCOMPARE(role(queue, 0, ChangeQueue::MessageRole), why);
+        QCOMPARE(installed.count(), 0);
+        QVERIFY(!queue.active());
+    }
+
     void runsOneChangeAtATimeInOrder()
     {
         MockDaemon daemon;

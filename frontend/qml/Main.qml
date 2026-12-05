@@ -168,10 +168,6 @@ ApplicationWindow {
         tabs.settingsOpen = false;
     }
 
-    function isApk(url: url) : bool {
-        return url.toString().toLowerCase().endsWith(".apk");
-    }
-
     function stopAndQuit() {
         quitting = true;
         if (DaemonClient.state === "stopped")
@@ -522,7 +518,7 @@ ApplicationWindow {
                             enabled: window.situation === "ready"
                             highlighted: true
                             icon.name: "list-add-symbolic"
-                            text: qsTr("Install APK…")
+                            text: qsTr("Install app…")
                             onClicked: fileDialog.open()
                         }
 
@@ -655,7 +651,8 @@ ApplicationWindow {
 
     }
 
-    // .apk files dropped anywhere on the window are installed.
+    // Apps dropped anywhere on the window are installed: .apk files, and
+    // the archives of several (.xapk, .apks, .apkm).
     DropArea {
         id: dropArea
 
@@ -663,12 +660,12 @@ ApplicationWindow {
         enabled: window.canInstall && window.situation === "ready"
         onEntered: (drag) => {
             drag.accepted = drag.hasUrls && drag.urls.some((url) => {
-                return window.isApk(url);
+                return changes.installable(url);
             });
         }
         onDropped: (drop) => {
             for (const url of drop.urls) {
-                if (window.isApk(url))
+                if (changes.installable(url))
                     changes.install(url);
 
             }
@@ -696,9 +693,9 @@ ApplicationWindow {
     FileDialog {
         id: fileDialog
 
-        title: qsTr("Install APKs")
+        title: qsTr("Install apps")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Android packages (*.apk)")]
+        nameFilters: [qsTr("Android apps (%1)").arg(changes.installablePatterns().join(" "))]
         onAccepted: {
             for (const file of selectedFiles) changes.install(file)
         }

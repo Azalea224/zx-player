@@ -69,6 +69,13 @@ public:
     bool active() const;
     QStringList pendingStores() const;
 
+    /// Whether `file` is something InstallApk takes: a local file named as
+    /// an APK, or as an archive of one app's APKs (XAPK, APKS, APKM). For
+    /// what the window accepts when it is dropped; the daemon reads the
+    /// file itself and says what is wrong with it.
+    Q_INVOKABLE static bool installable(const QUrl &file);
+    /// The file dialog's patterns for those, such as `*.apk`.
+    Q_INVOKABLE static QStringList installablePatterns();
     /// Queue InstallApk for a local file. False for anything else.
     Q_INVOKABLE bool install(const QUrl &file);
     /// Queue InstallStore for the store `id`, unless it is queued already.

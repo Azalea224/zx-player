@@ -304,7 +304,9 @@ private slots:
         QVERIFY(DaemonClient::timeoutFor(u"Stop"_s) > 75'000);
         QVERIFY(DaemonClient::timeoutFor(u"ListApps"_s) > 75'000);
         QVERIFY(DaemonClient::timeoutFor(u"LaunchApp"_s) > 95'000);
-        QVERIFY(DaemonClient::timeoutFor(u"InstallApk"_s) >= 5 * 60'000);
+        // An app in several files: 10 min for its APKs over adb, and 20
+        // for each data file, of which most have one or two.
+        QVERIFY(DaemonClient::timeoutFor(u"InstallApk"_s) >= 50 * 60'000);
         QVERIFY(DaemonClient::timeoutFor(u"RemoveApp"_s) >= 7 * 60'000 + 30'000);
         // GitHub gets 25 s from the daemon.
         QCOMPARE(DaemonClient::timeoutFor(u"CheckUpdate"_s), 40'000);

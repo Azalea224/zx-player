@@ -65,6 +65,32 @@ bool ChangeQueue::active() const
     });
 }
 
+namespace {
+
+// What InstallApk takes, by the file's name (api.md).
+constexpr QLatin1StringView kInstallable[] = { "apk"_L1, "xapk"_L1, "apks"_L1, "apkm"_L1 };
+
+} // namespace
+
+bool ChangeQueue::installable(const QUrl &file)
+{
+    if (!file.isLocalFile())
+        return false;
+    const QString suffix = QFileInfo(file.toLocalFile()).suffix();
+    return std::any_of(std::begin(kInstallable), std::end(kInstallable),
+                       [&suffix](QLatin1StringView known) {
+                           return suffix.compare(known, Qt::CaseInsensitive) == 0;
+                       });
+}
+
+QStringList ChangeQueue::installablePatterns()
+{
+    QStringList patterns;
+    for (const QLatin1StringView suffix : kInstallable)
+        patterns << "*."_L1 + suffix;
+    return patterns;
+}
+
 bool ChangeQueue::install(const QUrl &file)
 {
     if (!file.isLocalFile())
