@@ -165,6 +165,20 @@ set(ZX_ICON_THEME_FILES
 )
 qt_add_resources(zx-player icontheme PREFIX /icons BASE data/icons FILES ${ZX_ICON_THEME_FILES})
 
+# Fonts inside the binary, at :/fonts (desktopstyle.h, `addFonts`): every
+# .ttf and .otf of ZX_FONTS_DIR, which the AppImage's build fills with Rubik
+# and PromptFont (packaging/appimage). No font file is in the repository,
+# so without the option the window finds Rubik on the system or does
+# without, as the Arch packages do.
+set(ZX_FONTS_DIR "" CACHE PATH "A directory of font files to put inside the binary")
+if(ZX_FONTS_DIR)
+    file(GLOB zx_fonts CONFIGURE_DEPENDS "${ZX_FONTS_DIR}/*.ttf" "${ZX_FONTS_DIR}/*.otf")
+    if(NOT zx_fonts)
+        message(FATAL_ERROR "ZX_FONTS_DIR (${ZX_FONTS_DIR}) has no .ttf or .otf file")
+    endif()
+    qt_add_resources(zx-player fonts PREFIX /fonts BASE "${ZX_FONTS_DIR}" FILES ${zx_fonts})
+endif()
+
 # Where any packaging installs it (`cmake --install`). The desktop file is
 # named after the Wayland app id (src/main.cpp). Its Exec has the binary's
 # full path, because launchers that start apps as systemd units don't have

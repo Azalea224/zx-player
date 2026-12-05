@@ -17,6 +17,16 @@ QString quickStyle(const QString &environmentStyle);
 /// (`systemFamily`).
 QStringList fontFamilies(const QString &systemFamily);
 
+/// Where the binary carries its own fonts, when it was built with some
+/// (`ZX_FONTS_DIR`, frontend/CMakeLists.txt): the AppImage's Rubik and
+/// PromptFont (docs/packaging.md).
+QString ownFontsDir();
+
+/// Makes every font file in `dir` known to Qt, and returns their families.
+/// None where `dir` doesn't exist, as in a build without fonts of its own,
+/// which finds Rubik on the system or does without.
+QStringList addFonts(const QString &dir);
+
 /// The icon themes to look in, in order, when the current one lacks the
 /// window's icons (`iconTheme`): the ones with all of the window's icons
 /// first, as installed on this machine on 2026-12-02 (docs/packaging.md).

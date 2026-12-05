@@ -1,7 +1,9 @@
 #include "desktopstyle.h"
 
+#include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QFontDatabase>
 
 using namespace Qt::StringLiterals;
 
@@ -15,6 +17,23 @@ QString quickStyle(const QString &environmentStyle)
 QStringList fontFamilies(const QString &systemFamily)
 {
     return { u"Rubik"_s, systemFamily };
+}
+
+QString ownFontsDir()
+{
+    return u":/fonts"_s;
+}
+
+QStringList addFonts(const QString &dir)
+{
+    QStringList families;
+    const QFileInfoList files = QDir(dir).entryInfoList({ u"*.ttf"_s, u"*.otf"_s }, QDir::Files);
+    for (const QFileInfo &file : files) {
+        const int id = QFontDatabase::addApplicationFont(file.filePath());
+        if (id >= 0)
+            families += QFontDatabase::applicationFontFamilies(id);
+    }
+    return families;
 }
 
 QStringList iconThemeCandidates()

@@ -29,6 +29,12 @@ private slots:
                  (QStringList { u"Rubik"_s, u"Noto Sans"_s }));
     }
 
+    void noFontsWhereTheBinaryHasNone()
+    {
+        // This test has no fonts inside, like a build without ZX_FONTS_DIR.
+        QCOMPARE(desktopstyle::addFonts(desktopstyle::ownFontsDir()), QStringList());
+    }
+
     void anIconThemeWithTheIconIsPicked()
     {
         const QString icon = u"system-shutdown-symbolic"_s;

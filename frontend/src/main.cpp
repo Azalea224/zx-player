@@ -9,6 +9,7 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QLoggingCategory>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -17,6 +18,10 @@
 
 Q_IMPORT_QML_PLUGIN(ZxPlayer_CorePlugin)
 Q_IMPORT_QML_PLUGIN(ZxPlayer_StylePlugin)
+
+namespace {
+Q_LOGGING_CATEGORY(lcFonts, "zxplayer.fonts")
+}
 
 int main(int argc, char *argv[])
 {
@@ -55,6 +60,10 @@ int main(int argc, char *argv[])
         return 0;
     instance.request(launch);
 
+    // The binary's own fonts, where it has some (the AppImage), before
+    // Rubik is asked for by name.
+    const QStringList ownFonts = desktopstyle::addFonts(desktopstyle::ownFontsDir());
+    qCDebug(lcFonts) << "fonts inside the binary:" << ownFonts;
     QFont font = QGuiApplication::font();
     font.setFamilies(desktopstyle::fontFamilies(font.family()));
     QGuiApplication::setFont(font);
