@@ -324,6 +324,25 @@ private slots:
         QCOMPARE(daemon.densityCalls().size(), 4);
     }
 
+    void followsTheBackgroundLevel()
+    {
+        MockDaemon daemon;
+        daemon.set({ { u"Background"_s, u"muted"_s } });
+        QVERIFY(daemon.up());
+        DaemonClient client;
+        QSignalSpy changes(&client, &DaemonClient::backgroundChanged);
+        QTRY_COMPARE(client.background(), u"muted"_s);
+        daemon.set({ { u"Background"_s, u"frozen"_s } });
+        QTRY_COMPARE(client.background(), u"frozen"_s);
+        // A daemon that is gone holds no level.
+        daemon.down();
+        QTRY_VERIFY(!client.available());
+        QCOMPARE(client.background(), QString());
+        QCOMPARE(changes.count(), 3);
+        // The unfreeze, the adb channel and two calls.
+        QVERIFY(DaemonClient::timeoutFor(u"SetBackground"_s) >= 65'000);
+    }
+
     void timeoutsCoverTheDaemonsOwnLimits()
     {
         // docs/frontend.md: Start gives up after 90 s, Stop after about 75 s,

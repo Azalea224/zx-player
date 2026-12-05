@@ -22,6 +22,7 @@ class MockDaemon : public QObject, protected QDBusContext
     Q_PROPERTY(QString Gpu READ gpu)
     Q_PROPERTY(QString Display READ display)
     Q_PROPERTY(QString Version READ version)
+    Q_PROPERTY(QString Background READ background)
 
 public:
     /// How a method answers: after a delay, maybe with an error.
@@ -96,6 +97,10 @@ public:
     QList<bool> navigationBarCalls() const { return m_navigationBarCalls; }
     /// The densities SetDensity was called with, in order.
     QList<uint> densityCalls() const { return m_densityCalls; }
+    /// The levels SetBackground was called with, in order. Unless
+    /// scripted to fail, each becomes the `Background` property, once
+    /// the call is answered.
+    QStringList backgroundCalls() const { return m_backgroundCalls; }
     /// What CheckUpdate answers (docs/api.md), unless scripted to fail.
     void setUpdate(const QVariantMap &update) { m_update = update; }
 
@@ -107,6 +112,7 @@ public:
     QString gpu() const;
     QString version() const;
     QString display() const;
+    QString background() const;
 
 public slots:
     void Start();
@@ -131,6 +137,7 @@ public slots:
     void SetTuning(const QVariantMap &options);
     void SetNavigationBar(bool shown);
     void SetDensity(uint dpi);
+    void SetBackground(const QString &level);
     QVariantMap CheckUpdate();
 
 signals:
@@ -167,5 +174,6 @@ private:
     QList<QVariantMap> m_tuningChanges;
     QList<bool> m_navigationBarCalls;
     QList<uint> m_densityCalls;
+    QStringList m_backgroundCalls;
     QVariantMap m_update;
 };

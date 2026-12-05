@@ -14,6 +14,13 @@ using namespace Qt::StringLiterals;
 // the development machine, and one launcher app per PNG in the directory
 // given, named after it (e.g. <waydroid_data>/icons). Only on a private bus
 // (tests/session.conf), never where the real daemon is.
+//
+// Two environment variables, for a look at what needs more: the
+// capabilities in ZX_FAKE_CAPABILITIES are added to its own (e.g. `adb`),
+// and ZX_FAKE_DISPLAY is the Wayland socket its Android says it draws on.
+// With the window's own (`zx-player-<the window's pid>`, so the window is
+// started first), Android is "in the window", and any Wayland client
+// started on that socket is an Android app with a tab.
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -42,12 +49,14 @@ int main(int argc, char *argv[])
         }
     }
     MockDaemon daemon;
+    QStringList capabilities { u"launch"_s, u"install"_s, u"remove"_s,    u"cached-list"_s,
+                               u"tuning"_s, u"stores"_s,  u"background"_s };
+    capabilities += qEnvironmentVariable("ZX_FAKE_CAPABILITIES").split(u',', Qt::SkipEmptyParts);
     daemon.set({ { u"State"_s, u"running"_s },
                  { u"Ready"_s, true },
                  { u"Gpu"_s, u"software"_s },
-                 { u"Capabilities"_s,
-                   QStringList { u"launch"_s, u"install"_s, u"remove"_s, u"cached-list"_s,
-                                 u"tuning"_s, u"stores"_s } } });
+                 { u"Display"_s, qEnvironmentVariable("ZX_FAKE_DISPLAY") },
+                 { u"Capabilities"_s, capabilities } });
     // As on an image without Google apps: stores to add, none installed.
     const auto store = [](const QString &id, const QString &name, const QString &summary,
                           const QString &source) {

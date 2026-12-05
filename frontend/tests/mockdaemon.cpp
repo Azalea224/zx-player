@@ -24,6 +24,7 @@ MockDaemon::MockDaemon(QObject *parent)
         { u"LastError"_s, QString() },
         { u"Gpu"_s, QString() },
         { u"Display"_s, QString() },
+        { u"Background"_s, QString() },
         // The client's own, as an installed pair has.
         { u"Version"_s, QStringLiteral(ZX_PLAYER_VERSION) },
     }
@@ -118,6 +119,11 @@ QString MockDaemon::gpu() const
 QString MockDaemon::display() const
 {
     return m_props.value(u"Display"_s).toString();
+}
+
+QString MockDaemon::background() const
+{
+    return m_props.value(u"Background"_s).toString();
 }
 
 void MockDaemon::Start()
@@ -265,6 +271,21 @@ void MockDaemon::SetDensity(uint dpi)
 {
     m_densityCalls << dpi;
     answer(u"SetDensity"_s);
+}
+
+void MockDaemon::SetBackground(const QString &level)
+{
+    m_backgroundCalls << level;
+    const Reply reply = m_replies.value(u"SetBackground"_s);
+    if (reply.error.isEmpty()) {
+        // As the daemon: the level changes by the time the call returns.
+        if (reply.delayMs == 0)
+            set({ { u"Background"_s, level } });
+        else
+            QTimer::singleShot(reply.delayMs, this,
+                               [this, level] { set({ { u"Background"_s, level } }); });
+    }
+    answer(u"SetBackground"_s);
 }
 
 QVariantMap MockDaemon::CheckUpdate()

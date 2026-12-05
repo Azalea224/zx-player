@@ -68,6 +68,64 @@ TestCase {
         verify(status.text.startsWith("On now. You aren't in the group"));
     }
 
+    function test_the_background_mode_is_off_and_asks() {
+        const section = makeSection({
+            "backgroundAvailable": true,
+            "backgroundCanMute": true
+        });
+        const toggle = child(section, "backgroundMode");
+        verify(toggle.visible);
+        verify(!toggle.checked);
+        verify(!child(section, "backgroundStatus").visible);
+        const body = child(section, "backgroundBody").text;
+        verify(body.indexOf("muted after a minute and frozen after 5 minutes") > 0, body);
+        mouseClick(toggle);
+        compare(settingSpy.count, 1);
+        compare(settingSpy.signalArguments[0][0], "backgroundMode");
+        compare(settingSpy.signalArguments[0][1], true);
+        // The store hasn't changed yet.
+        verify(!toggle.checked);
+        section.backgroundMode = true;
+        verify(toggle.checked);
+    }
+
+    function test_the_background_mode_says_where_android_is() {
+        const section = makeSection({
+            "backgroundAvailable": true,
+            "backgroundCanMute": true,
+            "backgroundMode": true
+        });
+        const status = child(section, "backgroundStatus");
+        section.backgroundLevel = "muted";
+        verify(status.visible);
+        compare(status.text, "Muted now.");
+        section.backgroundLevel = "frozen";
+        compare(status.text, "Frozen now.");
+        section.backgroundLevel = "";
+        verify(!status.visible);
+    }
+
+    function test_without_adb_it_says_android_is_only_frozen() {
+        const section = makeSection({
+            "backgroundAvailable": true,
+            "backgroundCanMute": false,
+            "freezeSeconds": 90
+        });
+        verify(child(section, "backgroundMode").enabled);
+        const status = child(section, "backgroundStatus");
+        verify(status.visible);
+        verify(status.text.startsWith("Android can't be muted here: that needs adb"));
+        const body = child(section, "backgroundBody").text;
+        verify(body.indexOf("frozen after 90 seconds") > 0, body);
+        verify(body.indexOf("muted") < 0, body);
+    }
+
+    function test_a_service_without_the_background_mode_shows_no_row() {
+        const section = makeSection();
+        verify(!child(section, "backgroundMode").visible);
+        verify(!child(section, "backgroundStatus").visible);
+    }
+
     name: "PerformanceSettings"
     when: windowShown
     // TestCase is invisible by default, and clicks only reach visible items.

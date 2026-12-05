@@ -27,6 +27,7 @@ set_tests_properties(tst_framecounter PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=of
 zx_add_test(tst_compatlist tst_compatlist.cpp)
 zx_add_test(tst_installhints tst_installhints.cpp)
 zx_add_test(tst_gamemode tst_gamemode.cpp)
+zx_add_test(tst_backgroundmode tst_backgroundmode.cpp mockdaemon.h mockdaemon.cpp)
 zx_add_test(tst_themestore tst_themestore.cpp)
 target_link_libraries(tst_themestore PRIVATE zxplayer_style Qt6::Gui)
 set_tests_properties(tst_themestore PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
