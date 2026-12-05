@@ -1115,6 +1115,125 @@ different `XDG_DATA_HOME`.
       `InstallStore`, and anything on an image without Google apps
       (this machine's is GAPPS).
 
+24. **Apps that come as several APKs: XAPK, APKS, APKM, and OBB files**
+    (`daemon/src/waydroid/bundle.rs`, `apps.rs`; api.md, `InstallApk`;
+    the roadmap's 2.11, built 2026-12-05). `waydroid app install` takes
+    one APK (§3), and an app split into a base APK and split APKs must
+    go to Android's package manager in one session, so these go in over
+    the daemon's adb channel (§6.21). **Nothing in this section has run
+    against Android yet**: what is relied on is listed below with how
+    far each was checked.
+    * **What counts as one.** By content, not by the file's name: a zip
+      archive with no `AndroidManifest.xml` of its own and at least one
+      `*.apk` at its top level. That is an XAPK (APKPure's), an APKS
+      (SAI's) and an unencrypted APKM (APKMirror's) alike, and a plain
+      zip of an app's APKs too. Everything else takes `InstallApk`'s
+      old way and its old errors. **Not taken:** bundletool's own
+      `.apks` sets (`toc.pb`, `splits/`), which hold the splits of
+      every device and want bundletool's choice among them (refused
+      with those words), and encrypted APKM files (APKMirror's
+      older ones), which are no zip archives.
+    * **What is read from it.** The APKs at the top level, and the
+      expansion files `Android/obb/<package>/<file>` with a valid
+      package name and a plain file name (letters, digits, `.`, `_`,
+      `-`; no deeper folders). What each APK is comes from its own
+      manifest (`apk.rs`): its `package`, and its `split` attribute,
+      which a base APK lacks. There must be exactly one base, every
+      split must be of its package, and no split twice; otherwise
+      `InvalidArgument`. The XAPK's `manifest.json` isn't read at all,
+      nor its icon. Expansion files of another package stay in the
+      archive.
+    * **Nothing in the archive is used as a path.** The daemon's own
+      zip reader (the one that reads an APK's manifest; no `bsdtar`,
+      so no tool to miss and no patterns in member names) unpacks each
+      wanted member into a file it names itself, `0.apk`, `1.apk`,
+      `0.obb`, in `<cache>/zx-player/bundles/unpacked`, a directory
+      only the user can read. So a member can't land elsewhere, a
+      symlink member is only its text, and each file is created new.
+      All the same, an archive with any member whose name is absolute
+      or has a `..` part, a backslash or a NUL is refused whole
+      (`InvalidArgument`), before anything is unpacked.
+    * **Limits:** 16384 members, 256 APKs, 16 expansion files, 16 GiB
+      unpacked in all, by the sizes the archive's directory states;
+      each member must then unpack to exactly its stated size, so
+      nothing grows past what was counted. Stored and deflated members
+      only, none encrypted. **Checksums aren't compared:** Android
+      verifies every APK's signature, but a damaged expansion file
+      would go in as it is. The unpacked copy needs the room: the
+      archive's size again, roughly.
+    * **The directory goes afterwards,** however the install ends (an
+      error, a timeout, a caller that hung up), and what a daemon that
+      died left there goes before the next one. One at a time, under
+      the queue `InstallApk` and `RemoveApp` share.
+    * **Order:** the archive's directory is read before anything is
+      queued; then, in its turn, `NotRunning` unless a session is up
+      (nothing is unpacked for an Android that is off), the unpacking,
+      and then `InstallApk`'s own rules: unfreeze, wait for Ready,
+      freeze again afterwards if it woke Android (§6.5).
+    * **The install:** `adb install-multiple -r <base> <split>…` on the
+      channel's own server and serial, within 10 minutes. `-r` so that
+      it goes over an installed version as `waydroid app install`
+      does. Its answer is Android's, so nothing is confirmed by
+      looking (§6.13 doesn't apply): `Success` in adb's output ends it
+      well; anything else is `Failed` with adb's last line, which is
+      the package manager's `Failure [INSTALL_FAILED_…]`.
+      `AppsChanged` is asked for afterwards, since an app without a
+      launcher entry writes none.
+    * **Which splits.** Android's `ro.product.cpu.abilist` is read
+      over the channel. Splits named as bundletool names native code,
+      `config.<abi>` or `<module>.config.<abi>` with the ABI spelled
+      `arm64_v8a`, `armeabi_v7a`, `x86_64`, `x86` and so on, are
+      narrowed to one ABI: the first in Android's list that the
+      archive has, as a store would send. With ARM translation
+      installed that list goes on with the ARM ABIs after the x86
+      ones, so an ARM-only app keeps `arm64_v8a`. Where the archive
+      has none of Android's ABIs, or the list can't be read, every
+      split goes in and Android decides (it refuses native code it
+      can't run). **Splits for screen densities and languages all go
+      in:** Android picks among installed resources when the app
+      runs, and the density here can be changed in Settings. That
+      costs space, not correctness.
+    * **Expansion files** follow once the APKs are in: `adb push
+      <file> /sdcard/Android/obb/<package>/<name>`, each within 20
+      minutes. If one fails the call is `Failed` saying the app is
+      installed and which file isn't there; the app stays.
+    * **Without adb** (`android-tools` is optional) such a file is
+      `Unavailable` with those words, before anything is unpacked; a
+      plain APK installs as before. Where the channel can't be opened
+      (the key not taken, a user who doesn't own Android's data,
+      §6.21), `Unavailable` with the channel's reason. No capability
+      of its own: it is `install` with `adb`.
+    * **Relied on, and how far it was checked:**
+
+      | What | Checked |
+      |---|---|
+      | `adb install-multiple [-r] PACKAGE...` and `adb push LOCAL REMOTE` exist with that syntax | adb 37's help text, on this machine |
+      | install-multiple prints `Success`, and on a refusal exits non-zero with the package manager's `Failure […]` as its last line | no: from knowledge of adb, not seen |
+      | It works over TCP into this image's adbd (adb streams the session; `--no-streaming` would push the files first) | no |
+      | Android's shell user may write `/sdcard/Android/obb/<package>/`, adbd makes the folder, and the app can read what is put there | no |
+      | bundletool's split names for ABIs | no real archive was read here; the spelling is from knowledge of bundletool |
+      | Android installs an app with only its best ABI's split, and with every density and language split | no |
+      | The daemon's reader on archives other tools made | yes: archives made by `bsdtar` (with data descriptors) and Python's `zipfile` (deflated), a 5 MB member, unpacked byte for byte |
+
+    * **Checked** with unit tests: `apk.rs` (members listed, stored and
+      deflated ones unpacked across chunks, a member larger or smaller
+      than it says, cut short, corrupt or encrypted, never over an
+      existing file, a split's name read), `bundle.rs` (a base, splits
+      and data unpacked under the daemon's names only; five kinds of
+      names pointing outside; what isn't one app; the limits; the ABI
+      choice), `apps.rs` against the fake host and a fake adb (the
+      four file names, an ARM-only app, unknown ABIs, expansion files
+      to their folder after the app, a traversal refused unopened, no
+      adb, a refusal, a timeout, no channel, a failed push, Android
+      off, a stale directory, the freeze afterwards, its turn in the
+      queue; nothing left behind in any of them), `adb.rs` against a
+      stand-in `adb` script (the exact arguments, the port and serial,
+      a refusal's last line). And through the development daemon on a
+      private bus on this machine, with Android off: an archive with
+      `../evil.apk`, a bundletool set and a text file named `.xapk`
+      each refused with their words, and a well-formed one with
+      `NotRunning`, nothing unpacked.
+
 ---
 
 ## 7. Verified on hardware

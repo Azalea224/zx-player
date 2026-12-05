@@ -101,7 +101,7 @@ One instance, a singleton in QML.
 | `Stop` | 2 min | up to 30 s to ask, 30 s to wait, 15 s more as a last resort |
 | `ListApps` | 2 min | waits up to 60 s for Ready, then a 15 s CLI call |
 | `LaunchApp` | 2 min | the same wait, then up to 35 s of CLI calls |
-| `InstallApk` | 10 min | about 5 min at most, plus the daemon's queue |
+| `InstallApk` | 90 min | an APK: about 5 min at most, plus the daemon's queue. An app in several APKs: its unpacking, 10 min over adb, and 20 min for each of its data files |
 | `RemoveApp` | 15 min | about 7.5 min at most (5 for the answer), plus the queue |
 
 ### AppListModel
@@ -201,13 +201,27 @@ the header then says "booting" until `Ready`.
 
 ### Install
 
-* An "Install APK…" button opens a `FileDialog` for `*.apk` files, or `.apk`
-  files are dropped on the window. Several at once are queued.
+* An "Install app…" button opens a `FileDialog` for `*.apk`, `*.xapk`,
+  `*.apks` and `*.apkm` files, or such files are dropped on the window.
+  Several at once are queued. The last three are one app in several APKs
+  (since the version after 0.4.1), and go through `InstallApk` like an
+  APK: the daemon tells them apart by content and installs them over
+  adb (api.md). Which names the window takes is `ChangeQueue`'s
+  `installable(url)`, and the dialog's filter its
+  `installablePatterns()`; a drop with other files installs only those.
+  Where the daemon can't install one (no adb, an archive that isn't one
+  app), its row says so in the daemon's words, as for any failed
+  install.
 * Each install is a row while it waits or runs, then a short result: the
   new app's tile is highlighted (the call returns its package name), or the
   daemon's message. After a `Timeout` it may say that Android may still
   finish, and `AppsChanged` then shows the app if it does.
 * Hidden without `install` in `Capabilities`.
+* The files with several APKs are **checked** with `tst_changequeue`
+  (the names taken, the same call, the daemon's reason shown),
+  `tests/qml/tst_installable.qml` (the drop's test and the dialog's
+  filter as QML calls them) and qmllint. **Not seen:** the dialog and a
+  drop in the window itself, and any such install into Android.
 * A store is installed the same way, from its project instead of a file
   ("Stores").
 
@@ -768,7 +782,7 @@ with the current tab in a rounded outline. Built the same day:
   fullscreen, so Home always has it.
 * **Home:** "Your apps" with the count, a search (`AppListModel`'s
   `filterText`, names and packages, ignoring case; "No apps match" with
-  "Clear search" when nothing does), All packages, Install APK as the
+  "Clear search" when nothing does), All packages, Install app as the
   one highlighted button. Tiles show Android's icons as Android shapes
   them (round on this image, third-party apps included) at 48 px, with
   one-line names.
@@ -1273,7 +1287,7 @@ where Android has no Play Store. Where the daemon has the capability
   needs no knowledge of the image's type and holds where that is
   unknown) nor one of the stores, and no search is typed. It goes when
   a store is installed.
-* **Android must be up** to install, as for "Install APK…": until then
+* **Android must be up** to install, as for "Install app…": until then
   the buttons are off and a line says to start Android.
 * Where a store can't be installed (a tool missing), its row says why
   and Home has no button for it.

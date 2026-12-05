@@ -66,7 +66,7 @@ makepkg -si
 
 | Package | What for |
 |---|---|
-| [`android-tools`](https://archlinux.org/packages/extra/x86_64/android-tools/) | adb: uninstalling apps without Android's own dialog, hiding Android's navigation bar |
+| [`android-tools`](https://archlinux.org/packages/extra/x86_64/android-tools/) | adb: uninstalling apps without Android's own dialog, hiding Android's navigation bar, and since the version after 0.4.1 installing XAPK, APKS and APKM files |
 | [`nftables`](https://archlinux.org/packages/extra/x86_64/nftables/) | "Download apps over TCP" in Settings (Waydroid needs it anyway) |
 | [`gamemode`](https://archlinux.org/packages/extra/x86_64/gamemode/) | "GameMode while an app is open" in Settings |
 | [`ttf-rubik-vf`](https://aur.archlinux.org/packages/ttf-rubik-vf) (AUR) | The font the window is designed in |

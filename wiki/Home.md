@@ -29,7 +29,8 @@ rather than repeat it.
 - **A Wayland desktop** and systemd's user session.
 - polkit (`pkexec`, for the password dialogs) and curl.
 - Optional: `android-tools` (adb: uninstalling without Android's dialog,
-  hiding Android's navigation bar), `nftables` (faster Play Store
+  hiding Android's navigation bar, and since the version after 0.4.1
+  XAPK, APKS and APKM files), `nftables` (faster Play Store
   downloads), `gamemode`, the Rubik font (`ttf-rubik-vf`).
 - **On an Nvidia card:** waydroid-nvidia, or Android draws on the CPU
   (see [[Nvidia]]).

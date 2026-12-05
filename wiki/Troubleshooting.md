@@ -137,7 +137,7 @@ again. The message at the bottom left says what went wrong otherwise:
 
 - **"the download from … failed":** the store's site couldn't be
   reached. Try again later, or download its APK yourself and use
-  **Install APK**.
+  **Install app** (**Install APK** up to 0.4.1).
 - **"isn't signed with …'s own certificate":** the file that came back
   is not the one the project publishes, so zx-player didn't install it.
   Don't install it by hand either; try again later, and report it if it

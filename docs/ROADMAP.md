@@ -233,7 +233,16 @@ Rules, not features: the whole cost of other systems until job 3.
   place of the "Add stores" tile. Built and unit-tested, the real
   downloads checked; not yet installed into a running Android, nor seen
   on an image without Google apps.
-- [ ] **2.11** (0.4.0) XAPK, APKS, APKM and OBB installs over adb.
+- [x] **2.11** (after 0.4.1) XAPK, APKS, APKM and OBB installs over
+  adb: `InstallApk` takes an archive of one app's APKs, the window's
+  dialog and drop take the three file names (integration doc §6.24).
+  Built and unit-tested on 2026-12-05 on both sides, the archive's
+  refusals seen through the development daemon. **Unproven, all of
+  it against Android:** no such file has been installed yet, so
+  `adb install-multiple` through the daemon's channel, its words on a
+  refusal, the copy into `Android/obb`, and the choice of one ABI's
+  splits are as written, not as seen. bundletool's own `.apks` sets
+  and encrypted APKM files are refused.
 - [x] **2.12** (0.4.0) Tag 0.4.0: pushed on 2026-12-04, and 0.4.1 the
   same day with 2.10. What of this job was still open then is listed
   as open above and below, for 0.4.x.
@@ -392,10 +401,10 @@ Rust with no C dependencies beyond libc (`Cargo.toml`: no TLS, it runs
 | systemd user session, session D-Bus | the daemon, the session unit | every target has it |
 | polkit with an agent (`pkexec`) | images, QUIC, ARM layer, tuning | every desktop has one; minimal window managers may not |
 | `curl`, `sha256sum`, `sh` | downloads, checks | everywhere |
-| `bsdtar` | ARM layer, later XAPK | package names differ |
+| `bsdtar` | ARM layer (XAPK and its kin are unpacked by the daemon itself) | package names differ |
 | `debugfs` | Android's version | in `/usr/sbin` on Debian (already searched) |
 | `nft` | downloads over TCP | optional |
-| `adb` | split APKs, files, rotation… | optional |
+| `adb` | removing apps, XAPK/APKS/APKM and their OBB files, the navigation bar… | optional |
 | Wayland or X11 desktop | the window | the window is its own Wayland compositor for Android, so an X11 desktop may do: untried |
 
 **4. Assumptions in the code today.**
