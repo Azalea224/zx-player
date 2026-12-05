@@ -18,6 +18,8 @@ ImagesSettings {
     property bool gameModeActive: false
     // The daemon can take Android's navigation bar away (capability `adb`).
     property bool navbarAvailable: false
+    // And set Android's density at once (the same capability).
+    property bool densityLive: false
     // The stores to add (Main.qml's StoresModel), whether Android can
     // take an install now, and the ones the window is installing.
     property bool storesAvailable: false
@@ -113,6 +115,12 @@ ImagesSettings {
             supported: tuning.supported
             reason: tuning.reason
             density: tuning.density
+            densityLive: settings.densityLive
+            liveDensity: typeof Settings.values.androidDensity === "number" ? Settings.values.androidDensity : -1
+            densityError: DaemonClient.densityError
+            device: tuning.device
+            devices: tuning.devices
+            deviceNames: tuning.deviceNames
             reconnect: tuning.reconnect
             reconnectKnown: tuning.reconnectKnown
             navbar: Settings.values.androidNavbar !== false

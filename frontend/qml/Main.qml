@@ -93,6 +93,11 @@ ApplicationWindow {
     // An app from this window's own command line, not opened yet.
     property string owedLaunch: ""
     readonly property var navbarWanted: Settings.values.androidNavbar
+    // Android's density as Settings' Display section last asked for it
+    // over adb (undefined while never: then Android keeps what it has; 0
+    // for its own), told as the navigation bar is. The daemon sends
+    // Android nothing when it already has it.
+    readonly property var densityWanted: Settings.values.androidDensity
     readonly property bool navbarTellable: removesSilently && situation === "ready"
     // The apps, also while Android is down, dimmed.
     readonly property bool showGrid: !blocked && apps.count > 0
@@ -198,6 +203,12 @@ ApplicationWindow {
 
     }
 
+    function tellDensity() {
+        if (typeof densityWanted === "number" && densityWanted >= 0 && navbarTellable)
+            DaemonClient.setDensity(densityWanted);
+
+    }
+
     // An app asked for: by a click on its tile, this window's own command
     // line, or another zx-player's (WindowInstance). One the compatibility
     // list has as not supported is asked about first, once per run.
@@ -299,11 +310,15 @@ ApplicationWindow {
         wasFullScreen = visibility === Window.FullScreen;
     }
     onNavbarWantedChanged: tellNavbar()
+    onDensityWantedChanged: tellDensity()
     onSituationChanged: {
         payOwedLaunch();
         tuningHere.refresh();
     }
-    onNavbarTellableChanged: tellNavbar()
+    onNavbarTellableChanged: {
+        tellNavbar();
+        tellDensity();
+    }
     // Android's display ends with this window: stop Android first, after
     // asking while apps are open in it (F7). If the window quits anyway, the
     // daemon stops Android once this process has left the bus.
@@ -615,6 +630,7 @@ ApplicationWindow {
                 objectName: "settingsPage"
                 gameModeAvailable: gameMode.available
                 navbarAvailable: window.removesSilently
+                densityLive: window.removesSilently
                 storesAvailable: storeList.available && window.canInstall
                 storesLoaded: storeList.loaded
                 stores: storeList.stores

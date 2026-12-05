@@ -51,6 +51,9 @@ class DaemonClient : public QObject
     /// update of the package, which restarts no user service), `newer`
     /// (this window did), or empty when they match or there is no daemon.
     Q_PROPERTY(QString versionState READ versionState NOTIFY versionStateChanged)
+    /// Why Android didn't take the density last asked for with
+    /// setDensity(), or empty.
+    Q_PROPERTY(QString densityError READ densityError NOTIFY densityErrorChanged)
 
 public:
     /// Why a call failed.
@@ -99,6 +102,12 @@ public:
     /// capability `adb`; Android must be up). A failure is only logged:
     /// the window asks again whenever Android is ready.
     Q_INVOKABLE void setNavigationBar(bool shown);
+    /// Set the density Android draws with, at once: `dpi`, or 0 for the
+    /// one it booted with (SetDensity, capability `adb`; Android must be
+    /// up). Why it failed is `densityError`, except that Android wasn't
+    /// up: the window asks again whenever Android is ready.
+    Q_INVOKABLE void setDensity(int dpi);
+    QString densityError() const { return m_densityError; }
     /// Restart the daemon's systemd user unit, if it runs as one, for the
     /// new binary. Android's session is a unit of its own and stays. If
     /// the daemon is still the old one a while later, `failed` says so.
@@ -130,6 +139,7 @@ signals:
     void busyChanged();
     void versionChanged();
     void versionStateChanged();
+    void densityErrorChanged();
     /// The installed apps may have changed (`AppsChanged`).
     void appsChanged();
     /// A change of Android's images goes on (`ImagesProgress`, docs/api.md).
@@ -177,6 +187,7 @@ private:
     QString m_display;
     QString m_ownDisplay;
     QString m_version;
+    QString m_densityError;
     /// Start and Stop calls without an answer yet.
     int m_busy = 0;
     /// A GetAll is running, and another one was asked for meanwhile.

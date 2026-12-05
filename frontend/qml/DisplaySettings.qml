@@ -6,11 +6,13 @@ import ZxPlayer.Style
 // The Settings tab's Display section (docs/frontend.md): the window's own
 // settings (whether Android's screen follows the window, how many pixels
 // it gets, the most frames a second, and the frame counter), and
-// Android's screen density and its display's reconnect, which are
-// Android's properties (GetTuning, docs/api.md). Those two are picked
-// first and applied together, since applying stops Android and asks for
-// the password. A view: SettingsPage binds it to the settings' store and a
-// TuningModel, and the tests to plain values.
+// Android's screen density, the phone it says it is and its display's
+// reconnect, which are Android's properties (GetTuning, docs/api.md).
+// Those are picked first and applied together, since applying stops
+// Android and asks for the password. Where the daemon has adb the density
+// goes that way instead, at once (`densityLive`). A view: SettingsPage
+// binds it to the settings' store and a TuningModel, and the tests to
+// plain values.
 ColumnLayout {
     id: section
 
@@ -60,8 +62,23 @@ ColumnLayout {
     // They can be changed on this machine, or why not.
     property bool supported: false
     property string reason: ""
-    // The density in dpi, 0 for the image's own.
+    // The density in Android's properties, in dpi, 0 for the image's own.
     property int density: 0
+    // The daemon can set the density at once over adb (capability `adb`);
+    // the one last asked for that way (the setting `androidDensity`), -1
+    // for never and 0 for Android's own, which Android keeps and which
+    // wins over its property; and why Android didn't take it, or empty.
+    property bool densityLive: false
+    property int liveDensity: -1
+    property string densityError: ""
+    // The density Android draws with, as far as the window knows.
+    readonly property int shownDensity: densityLive && liveDensity > 0 ? liveDensity : density
+    // The phone Android says it is: a profile's id, empty for the image's
+    // own, `custom` for values set by hand; and the profiles on offer,
+    // ids and names in the same order.
+    property string device: ""
+    property var devices: []
+    property var deviceNames: []
     property bool reconnect: false
     // This machine's hwcomposer reads the reconnect property at all.
     property bool reconnectKnown: false
@@ -79,48 +96,102 @@ ColumnLayout {
     // What is picked and not applied yet: -1 and null for nothing.
     property int pickedDensity: -1
     property var pickedReconnect: null
-    // The densities on offer, with the one that is set if it is another.
+    property var pickedDevice: null
+    // The densities on offer, with the ones that are set if they are
+    // others.
     readonly property var densities: {
         const known = [0, 160, 200, 240, 280, 320, 400, 480];
         if (known.indexOf(density) < 0)
             known.push(density);
 
+        if (liveDensity > 0 && known.indexOf(liveDensity) < 0)
+            known.push(liveDensity);
+
         return known.sort((a, b) => {
             return a - b;
         });
+    }
+    // The device profiles on offer, the image's own first, and values set
+    // by hand last where there are some: they can be seen, not picked.
+    readonly property var deviceIds: {
+        const ids = [""];
+        for (let i = 0; i < devices.length; i++) {
+            ids.push(devices[i]);
+        }
+        if (device === "custom")
+            ids.push("custom");
+
+        return ids;
+    }
+    readonly property var deviceLabels: {
+        const labels = [qsTr("The image's own")];
+        for (let i = 0; i < devices.length; i++) {
+            labels.push(i < deviceNames.length ? deviceNames[i] : devices[i]);
+        }
+        if (device === "custom")
+            labels.push(qsTr("Set by hand"));
+
+        return labels;
     }
     // What "Apply" would send: only what differs from what is. Each
     // answer is one object literal: Qt's QML compiler (6.12) loses a
     // property set on an object afterwards, in the built app only, where
     // "Apply" then never had anything to send (seen 2026-12-04; the view
-    // tests run the QML as it is written, and passed).
+    // tests run the QML as it is written, and passed). The fuller cases
+    // come first.
     readonly property bool densityPending: pickedDensity >= 0 && pickedDensity !== density
     readonly property bool reconnectPending: pickedReconnect !== null && pickedReconnect !== reconnect
+    readonly property bool devicePending: pickedDevice !== null && pickedDevice !== device && pickedDevice !== "custom"
     readonly property var pending: {
+        if (densityPending && devicePending && reconnectPending)
+            return {
+            "density": pickedDensity,
+            "device": pickedDevice,
+            "reconnect": pickedReconnect
+        };
+
+        if (densityPending && devicePending)
+            return {
+            "density": pickedDensity,
+            "device": pickedDevice
+        };
+
         if (densityPending && reconnectPending)
             return {
-                "density": pickedDensity,
-                "reconnect": pickedReconnect
-            };
+            "density": pickedDensity,
+            "reconnect": pickedReconnect
+        };
+
+        if (devicePending && reconnectPending)
+            return {
+            "device": pickedDevice,
+            "reconnect": pickedReconnect
+        };
 
         if (densityPending)
             return {
-                "density": pickedDensity
-            };
+            "density": pickedDensity
+        };
+
+        if (devicePending)
+            return {
+            "device": pickedDevice
+        };
 
         if (reconnectPending)
             return {
-                "reconnect": pickedReconnect
-            };
+            "reconnect": pickedReconnect
+        };
 
         return {
         };
     }
-    readonly property bool hasPending: densityPending || reconnectPending
+    readonly property bool hasPending: densityPending || reconnectPending || devicePending
 
     signal followWindowRequested(bool follow)
     // One of the window's other settings, by its key in the store:
-    // `renderSize`, `fpsCap`, `showFps` or `androidNavbar`.
+    // `renderSize`, `fpsCap`, `showFps`, `androidNavbar` or
+    // `androidDensity`.
     signal settingRequested(string key, var value)
     signal changeRequested(var options)
 
@@ -132,6 +203,20 @@ ColumnLayout {
     function reset() {
         pickedDensity = -1;
         pickedReconnect = null;
+        pickedDevice = null;
+    }
+
+    // A density picked. Over adb it is asked for at once, and nothing
+    // waits for "Apply", unless it is Android's own while its properties
+    // set another: that one has to go too, with the password.
+    function pickDensity(dpi: int) {
+        result = "";
+        if (!densityLive) {
+            pickedDensity = dpi;
+            return ;
+        }
+        settingRequested("androidDensity", dpi);
+        pickedDensity = dpi === 0 && density !== 0 && supported ? 0 : -1;
     }
 
     spacing: 8
@@ -398,7 +483,7 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: section.available && section.loaded
+                visible: section.densityLive || (section.available && section.loaded)
                 spacing: 12
 
                 ColumnLayout {
@@ -412,9 +497,40 @@ ColumnLayout {
                     }
 
                     Label {
+                        objectName: "densityNote"
                         Layout.fillWidth: true
-                        text: qsTr("How large Android draws everything: a lower number fits more on the screen, a higher one makes it bigger.")
+                        text: section.densityLive ? qsTr("How large Android draws everything: a lower number fits more on the screen, a higher one makes it bigger. It changes at once while Android runs, and Android keeps it.") : qsTr("How large Android draws everything: a lower number fits more on the screen, a higher one makes it bigger. Here it is set with Apply below; with adb (Android's platform tools) on this computer it would change at once.")
                         color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                    // Android's own was picked and its override is gone,
+                    // but its properties still set a density.
+                    Label {
+                        objectName: "densityPropertyNote"
+                        Layout.fillWidth: true
+                        visible: section.densityLive && section.pickedDensity === 0 && section.densityPending && !section.busy
+                        text: qsTr("Android's properties still set %1 dpi: press Apply below to take that out too.").arg(section.density)
+                        color: Theme.warning
+                        wrapMode: Text.Wrap
+                    }
+
+                    // A density set over adb earlier, and no adb now.
+                    Label {
+                        objectName: "densityOverrideNote"
+                        Layout.fillWidth: true
+                        visible: !section.densityLive && section.liveDensity > 0 && section.available && section.loaded
+                        text: qsTr("%1 dpi was set over adb earlier. Android keeps that over the one here, and taking it back needs adb.").arg(section.liveDensity)
+                        color: Theme.warning
+                        wrapMode: Text.Wrap
+                    }
+
+                    Label {
+                        objectName: "densityError"
+                        Layout.fillWidth: true
+                        visible: section.densityLive && section.densityError !== ""
+                        text: qsTr("Android didn't take the density: %1").arg(section.densityError)
+                        color: Theme.warning
                         wrapMode: Text.Wrap
                     }
 
@@ -424,14 +540,56 @@ ColumnLayout {
                     objectName: "density"
                     Accessible.name: densityTitle.text
                     Layout.preferredWidth: 210
-                    enabled: section.supported && !section.busy
+                    enabled: !section.busy && (section.densityLive || section.supported)
                     model: section.densities.map(section.densityName)
-                    currentIndex: section.densities.indexOf(section.pickedDensity >= 0 ? section.pickedDensity : section.density)
+                    currentIndex: section.densities.indexOf(section.pickedDensity >= 0 ? section.pickedDensity : section.shownDensity)
+                    onActivated: (index) => {
+                        section.pickDensity(section.densities[index]);
+                        currentIndex = Qt.binding(() => {
+                            return section.densities.indexOf(section.pickedDensity >= 0 ? section.pickedDensity : section.shownDensity);
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: section.available && section.loaded && section.devices.length > 0
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: deviceTitle
+
+                        text: qsTr("Device profile")
+                    }
+
+                    Label {
+                        objectName: "deviceNote"
+                        Layout.fillWidth: true
+                        text: qsTr("The phone Android says it is. Some games offer their higher graphics settings, or 90 and 120 frames a second, only on models they know. Only the brand, the maker and the model change. From Android's next start, with Apply below. New: not yet seen to take on a real machine.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                ComboBox {
+                    objectName: "device"
+                    Accessible.name: deviceTitle.text
+                    Layout.preferredWidth: 210
+                    enabled: section.supported && !section.busy
+                    model: section.deviceLabels
+                    currentIndex: section.deviceIds.indexOf(section.pickedDevice !== null ? section.pickedDevice : section.device)
                     onActivated: (index) => {
                         section.result = "";
-                        section.pickedDensity = section.densities[index];
+                        section.pickedDevice = section.deviceIds[index];
                         currentIndex = Qt.binding(() => {
-                            return section.densities.indexOf(section.pickedDensity >= 0 ? section.pickedDensity : section.density);
+                            return section.deviceIds.indexOf(section.pickedDevice !== null ? section.pickedDevice : section.device);
                         });
                     }
                 }
@@ -560,6 +718,9 @@ ColumnLayout {
                 text: {
                     if (!section.available || !section.loaded)
                         return "";
+
+                    if (!section.supported && section.densityLive)
+                        return section.reason !== "" ? qsTr("Android's properties can't be changed on this system: %1.").arg(section.reason) : qsTr("Android's properties can't be changed on this system.");
 
                     if (!section.supported)
                         return section.reason !== "" ? qsTr("Density can't be changed on this system: %1.").arg(section.reason) : qsTr("Density can't be changed on this system.");

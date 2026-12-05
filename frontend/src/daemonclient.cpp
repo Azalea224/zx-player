@@ -9,6 +9,7 @@
 #include <QDBusServiceWatcher>
 #include <QHash>
 #include <QLoggingCategory>
+#include <QPointer>
 #include <QTimer>
 #include <QVersionNumber>
 
@@ -86,6 +87,27 @@ void DaemonClient::setNavigationBar(bool shown)
             u"SetNavigationBar"_s, { shown }, [](const QDBusMessage &) { },
             [](const Failure &failure) {
                 qCWarning(lc) << "setting Android's navigation bar:" << failure.message;
+            });
+}
+
+void DaemonClient::setDensity(int dpi)
+{
+    if (dpi < 0)
+        return;
+    const QPointer<DaemonClient> self(this);
+    const auto ended = [self](const QString &error) {
+        if (!self || self->m_densityError == error)
+            return;
+        self->m_densityError = error;
+        emit self->densityErrorChanged();
+    };
+    call(
+            u"SetDensity"_s, { QVariant::fromValue(uint(dpi)) },
+            [ended](const QDBusMessage &) { ended({ }); },
+            [ended](const Failure &failure) {
+                qCWarning(lc) << "setting Android's density:" << failure.message;
+                // Android stopped meanwhile: asked again when it is up.
+                ended(failure.name == "NotRunning"_L1 ? QString() : failure.message);
             });
 }
 
@@ -195,14 +217,15 @@ int DaemonClient::timeoutFor(const QString &method)
     // stops Android and waits for that dialog too. InstallStore downloads
     // for up to 10 min, then installs as InstallApk does. InstallApk with
     // an app in several files unpacks it, installs it over adb for up to
-    // 10 min and copies each of its data files for up to 20.
+    // 10 min and copies each of its data files for up to 20. SetDensity
+    // waits up to 15 s for the adb channel, then makes three calls.
     using namespace std::chrono_literals;
     static const QHash<QString, std::chrono::milliseconds> timeouts = {
         { u"Start"_s, 2min },         { u"StartOn"_s, 2min },         { u"Stop"_s, 2min },
         { u"ListApps"_s, 2min },      { u"LaunchApp"_s, 2min },       { u"InstallApk"_s, 90min },
         { u"RemoveApp"_s, 15min },    { u"CheckImages"_s, 3min },     { u"SetQuicBlocked"_s, 6min },
         { u"CheckUpdate"_s, 40s },    { u"SetTranslation"_s, 45min }, { u"SetTuning"_s, 13min },
-        { u"InstallStore"_s, 21min },
+        { u"InstallStore"_s, 21min }, { u"SetDensity"_s, 80s },
     };
     return int(timeouts.value(method, 30s).count());
 }
