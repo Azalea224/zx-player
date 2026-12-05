@@ -416,8 +416,8 @@ pub async fn set_density(channel: &Channel, dpi: u32) -> Result<bool> {
 /// and video play on.
 const MEDIA_STREAM: &str = "3";
 
-/// `media volume --get`'s answer, a line that ends in `volume is <index>
-/// in range [<min>..<max>]`. `None` for anything else.
+/// `cmd media_session volume --get`'s answer, a line that ends in
+/// `volume is <index> in range [<min>..<max>]`. `None` for anything else.
 pub fn parse_volume(said: &str) -> Option<u32> {
     said.lines().find_map(|line| {
         let (_, rest) = line.split_once("volume is ")?;
@@ -427,14 +427,23 @@ pub fn parse_volume(said: &str) -> Option<u32> {
 }
 
 /// Android's media volume, for the background mode (background.rs,
-/// integration doc §6.26): Android's own `media volume` command, which
-/// its shell user may call.
+/// integration doc §6.26): the media session service's own `volume`
+/// command, which Android's shell user may call. Asked through `cmd`: the
+/// `media` wrapper script of other Androids isn't in Waydroid's image
+/// (seen 2026-12-05).
 #[async_trait::async_trait]
 impl super::background::Media for Channel {
     async fn volume(&self) -> Result<u32> {
         let said = self
             .shell(
-                &["media", "volume", "--stream", MEDIA_STREAM, "--get"],
+                &[
+                    "cmd",
+                    "media_session",
+                    "volume",
+                    "--stream",
+                    MEDIA_STREAM,
+                    "--get",
+                ],
                 CALL_LIMIT,
             )
             .await?;
@@ -450,7 +459,8 @@ impl super::background::Media for Channel {
         let index = index.to_string();
         self.shell(
             &[
-                "media",
+                "cmd",
+                "media_session",
                 "volume",
                 "--stream",
                 MEDIA_STREAM,
@@ -521,8 +531,8 @@ mod tests {
                  *install-multiple*) echo Success ;;\n\
                  *' push '*) echo '1 file pushed' ;;\n\
                  *'shell false') echo 'no such thing' >&2; exit 1 ;;\n\
-                 *'shell media volume --stream 3 --get') {volume_answer} ;;\n\
-                 *'shell media volume --stream 3 --set '*) for last; do :; done;\
+                 *'shell cmd media_session volume --stream 3 --get') {volume_answer} ;;\n\
+                 *'shell cmd media_session volume --stream 3 --set '*) for last; do :; done;\
                    echo \"$last\" > '{volume}' ;;\n\
                  *'shell wm density reset') rm -f '{forced}' ;;\n\
                  *'shell wm density 999') : ;;\n\
@@ -806,7 +816,7 @@ mod tests {
         assert_eq!(channel.volume().await.unwrap(), 11);
         let log = std::fs::read_to_string(dir.path().join("log")).unwrap();
         assert!(
-            log.contains("shell media volume --stream 3 --set 0"),
+            log.contains("shell cmd media_session volume --stream 3 --set 0"),
             "{log}"
         );
     }
