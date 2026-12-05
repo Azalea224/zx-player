@@ -236,10 +236,23 @@ Rules, not features: the whole cost of other systems until job 3.
   working: 0.3 stays open and decides it.
 - [ ] **2.7** (0.4.0) A GPU-name override per game for Mesa, only if 1.2
   or a tester shows the need.
-- [ ] **2.8** (0.4.0) GameMode while an app's tab is open; a background
-  mode (mute, then freeze). CPU and memory limits only if there is a way
-  without root. GameMode is built (Settings, Performance; off by
-  default) and untried against the real gamemoded; the rest is open.
+- [x] **2.8** (after 0.4.1) GameMode while an app's tab is open; a
+  background mode (mute, then freeze). CPU and memory limits only if
+  there is a way without root. GameMode (Settings, Performance; off by
+  default) was tried against the real gamemoded 1.8.2 on 2026-12-05:
+  it registers and unregisters, with no password asked; what GameMode
+  then changes needs the user in the group `gamemode`, and the row
+  says when they aren't. The background mode is built the same day
+  (`SetBackground`, `zxctl background`, "Rest Android while this
+  window isn't in use" in Settings, off by default) and seen in a
+  headless window against the stand-in daemon. **Not proven:**
+  anything against a running Android, which could not start that day:
+  the mute over adb (`media volume`, written from memory), the freeze
+  with an app open, and what a game does after the thaw. Ticked as
+  built, not as working. CPU and memory limits: there is no way
+  without root (the container is root's LXC in a root-owned cgroup,
+  and Waydroid's container service offers no limit), so nothing is
+  built (integration doc §6.26).
 - [x] **2.9** (0.4.0) The compatibility list, filled from real runs,
   with PUBG Mobile and Call of Duty Mobile as not supported. The list,
   its mark on tiles and the warning before opening are built; it has

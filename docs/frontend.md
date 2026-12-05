@@ -103,6 +103,7 @@ One instance, a singleton in QML.
 | `LaunchApp` | 2 min | the same wait, then up to 35 s of CLI calls |
 | `InstallApk` | 90 min | an APK: about 5 min at most, plus the daemon's queue. An app in several APKs: its unpacking, 10 min over adb, and 20 min for each of its data files |
 | `RemoveApp` | 15 min | about 7.5 min at most (5 for the answer), plus the queue |
+| `SetBackground` | 90 s | an unfreeze (10 s), the adb channel (15 s), two calls of 20 s |
 
 ### AppListModel
 
@@ -1629,11 +1630,111 @@ the maintainer's.
   processes aren't the window's, so only what GameMode does machine-wide
   helps them. Without GameMode the switch is disabled and says so.
   Checked: `tst_gamemode` against a stand-in service on the private bus,
-  `tst_performancesettings.qml`. **Not checked:** against the real
-  gamemoded, which is installed here, since that changes this machine's
-  governor: `gamemoded -s` while an app is open shows it. The background
-  mode and resource limits of 2.8 aren't built: both need Android
-  running to design.
+  `tst_performancesettings.qml`. **Against the real gamemoded**
+  (1.8.2, 2026-12-05): a throwaway program with the window's `GameMode`
+  class on the session bus, asked before, during and after. Before:
+  `gamemoded -s` "gamemode is inactive", `ClientCount` 0, `QueryStatus`
+  of the program's pid 0. Wanted: registered within the wait,
+  "gamemode is active", `ClientCount` 1, `QueryStatus` 2 (registered).
+  No longer wanted: inactive, 0, 0. Wanted again and the object
+  destroyed (the window exiting): inactive, 0, 0. So the client is
+  right as written. **What the try showed beside it:** gamemoded's log
+  had `pkexec … cpugovctl set performance: Not authorized` (and the
+  same for its `procsysctl`): GameMode's polkit rule lets only members
+  of the group `gamemode` run its helpers, the policy's default is
+  "no", and no password is ever asked, so for a user outside the group
+  GameMode registers and changes nothing that needs root (its niceness
+  and I/O priority steps are for the window's own process, not
+  Android's). The maintainer's user isn't in the group. The row now
+  says so where the group exists and the user isn't in it
+  (`GameMode.lacksGroup`, from the user database; "may not be allowed",
+  since a system can ship another rule). gamemoded, started by the
+  try through D-Bus activation, was stopped again afterwards. **Not
+  checked:** the governor really changing for a member of the group
+  (this machine's is `performance` already), and GameMode with an
+  Android app open. While Android is frozen for the background (next)
+  the window isn't registered.
+* **The background mode** (2.8, its second half, 2026-12-05;
+  `BackgroundMode` in `src/backgroundmode.*`, `PerformanceSettings.qml`,
+  the daemon's `SetBackground`). Settings, Performance, "Rest Android
+  while this window isn't in use", the setting `backgroundMode`, off
+  unless asked for.
+  * **What "not in use" means.** The window is one window: Home, a tab
+    per open Android app, Settings; Android runs only while it is open
+    and draws only into it. With no app open Android already puts
+    itself to sleep (integration doc §6.5), so the mode is for the
+    other case: **an app is open in the window, and none of
+    zx-player's windows is the active one** (`Application.state` isn't
+    `ApplicationActive`: another program has the keyboard, or the
+    window is minimized or hidden, which can't be active either).
+    Focus and not "minimized", because a tiling desktop (the
+    maintainer's Hyprland) never minimizes and tells a window on
+    another workspace nothing; focus is the one thing every desktop
+    says. The whole application and not the window, so the window's
+    own file dialog doesn't count as leaving. What it costs: a game
+    that is visible beside the window one types in is rested too.
+    That is why it is off by default and why the row says "another
+    window in use".
+  * **The waits.** Muted after a minute, frozen after five, both
+    counted from the moment the window stopped being in use; a return
+    in between starts them over. A minute, so that answering a message
+    costs no sound; five, so that a game one comes back to within a
+    few minutes is still connected. They are the settings
+    `backgroundMuteAfter` and `backgroundFreezeAfter`, in seconds, in
+    the settings' file only; the row's text names whatever they are.
+  * **Who does what.** The window decides when and asks the daemon
+    (`SetBackground("muted")`, `("frozen")`, `("")`); the daemon mutes
+    over adb, freezes, and refuses to freeze while something needs
+    Android awake (api.md). Coming back asks for `""`, which unfreezes
+    and then gives the volume back. `BackgroundMode` takes plain
+    inputs from `Main.qml` (`enabled`, `used`, `eligible`: Android in
+    this window, ready, at least one app window; `busy`: the window's
+    change queue is active) and is otherwise a clock and one call at a
+    time: it compares the level it wants with the daemon's
+    `Background` property and asks for the difference.
+  * **Never frozen in the middle of something.** The window doesn't
+    ask for `frozen` while its own change queue runs (an install, a
+    store, a removal), and the daemon answers `Busy` for those, for a
+    launch and for an Android still starting, whoever asked; either
+    way the window asks again 30 s later, and Android stays muted
+    meanwhile.
+  * **Never left that way.** Turning the setting off, the last app
+    closing and using the window again each ask for `""`; a failed
+    `""` is asked again every 2 s. Closing the window stops Android,
+    and quitting any other way takes the window off the bus, on which
+    the daemon ends the level; a volume it couldn't give back then is
+    given back when Android next runs (integration doc §6.26). Opening
+    an app ends the level in the daemon before the launch, and the
+    window, if it still isn't in use, starts its wait over. A level
+    the window didn't ask for (`zxctl background`) is left alone.
+  * **Without adb** (no capability `adb`) nothing can be muted: the
+    row's text leaves the muting out and a line under it says "Android
+    can't be muted here: that needs adb (Android's platform tools). It
+    is only frozen." A daemon without the capability `background`
+    (0.4.1 and older): no row.
+  * **Checked:** `tst_backgroundmode` against `MockDaemon` (muted then
+    frozen and both undone on return, a short absence, off by default
+    and turned off while away, only with an app open, without adb, a
+    daemon without it, not while the window installs, a `Busy` daemon
+    asked again, a return while a call runs, an undo that fails, a
+    level the daemon ended, one set by hand, the daemon going),
+    `tst_daemonclient` (the property), `tst_performancesettings.qml`
+    (the row, its texts, no row). **Seen in a window,** headless,
+    against the stand-in daemon on a private bus (2026-12-05), with
+    the waits set to 5 and 12 s: the row in Settings with those
+    numbers in its text; the switch writing `backgroundMode`; a Qt
+    client on the window's own socket as an "Android app" in a tab
+    (`ZX_FAKE_DISPLAY`, `tests/fakedaemon.cpp`); a second window in
+    sway taking the focus, and on the bus `SetBackground("muted")` 5 s
+    and `("frozen")` 12 s later, the row saying "Frozen now."; a click
+    back into the window and `SetBackground("")`; away again to
+    frozen, the app closed, and `""` again. **Not seen:** anything
+    against Android, so every effect of those calls (integration doc
+    §6.26 lists them); the switch turned off while away; what
+    `Application.state` does on the maintainer's desktop (Hyprland)
+    when the pointer only passes over another window, with a
+    fullscreen app, and with a portal's file dialog, which is another
+    program's window; a game's own view of five minutes frozen.
 
 ### Checks
 

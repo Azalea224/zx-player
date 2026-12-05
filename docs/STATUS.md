@@ -1,6 +1,6 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-05 (the density over adb and the device profile in Settings, and before them XAPK, APKS, APKM and OBB installs, all built after 0.4.1 and none yet tried against Android: see their paragraphs below). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-05 (the background mode and GameMode's try against the real service, roadmap 2.8; before it the density over adb and the device profile in Settings, and before them XAPK, APKS, APKM and OBB installs, all built after 0.4.1 and none yet tried against Android: see their paragraphs below). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
@@ -151,6 +151,63 @@ control's own text says it hasn't been seen to take. First things to
 try with Android up: `zxctl adb density`, then `zxctl adb density 320`
 and back with `0`; then Settings, Display. Needs a changelog entry at
 the next version.
+
+**GameMode against the real service, and the background mode,
+2026-12-05, after 0.4.1's tag** (roadmap 2.8). *GameMode:* the window's
+own `GameMode` class was run against gamemoded 1.8.2 on the session
+bus: wanted, `gamemoded -s` says active, `ClientCount` 1 and
+`QueryStatus` of our pid 2; unwanted, and again with the object
+destroyed while registered, inactive, 0 and 0. No password was asked.
+The journal showed gamemoded's own helpers refused (`pkexec …
+cpugovctl set performance: Not authorized`): the maintainer's user is
+not in the group `gamemode`, so GameMode registers and changes nothing
+that needs rights. The row in Settings says so now (`lacksGroup`).
+gamemoded was stopped again afterwards. *The background mode:* the
+daemon has `SetBackground` (`""`, `"muted"`, `"frozen"`) and the
+property `Background`, capability `background` (`zxctl background
+[off|muted|frozen]`; api.md, integration doc §6.26). Muted is Android's
+media volume read, remembered and set to 0 over the adb channel
+(`media volume --stream 3`); frozen is Waydroid's own `Freeze`, on top
+of the mute where adb is there. What was changed is written to
+`<XDG_DATA_HOME>/zx-player/background`, so a daemon that restarts, or
+an Android that comes up again, gets its volume back. The level ends
+when the caller leaves the bus and before a launch; an install, a
+removal or a store's download wakes Android for its length and leaves
+it at the level again; a freeze is refused (`Busy`) while one of those
+or a start is underway. The window
+(frontend.md, "The background mode") asks for it with "Rest Android
+while this window isn't in use" in Settings, Performance, off by
+default: not in use means the application isn't the active one
+(another window has the keyboard) while an app's tab is open and
+Android is in this window; muted after 60 s, frozen after 300 s
+(`backgroundMuteAfter`, `backgroundFreezeAfter` in the settings file,
+seconds), undone at once on return. **Seen:** unit tests on both sides
+(the daemon's with a fake host: the order both ways, a volume that was
+already 0, no adb, busy, a restart with the file, Android stopped
+under it; the window's with the stand-in daemon), the development
+daemon on a private bus with Android off (`zxctl background muted`
+says `NotRunning: Android isn't up and awake: nothing to mute`,
+`frozen` `NotRunning: Android is stopped: nothing to freeze`, a wrong
+level `InvalidArgument`), and the window
+headless against the stand-in daemon with short waits: the row and its
+numbers, the switch, `SetBackground("muted")` then `("frozen")` once
+another window had the focus, "Frozen now." in Settings, `""` on the
+click back and when the app closed. **NOT seen, and so unproven:**
+anything against a running Android, which could not start on this
+machine that day. That is `media volume` over the channel at all (its
+words and the line `volume is <n> in range […]` are from memory of
+Android's source; an answer the daemon can't read leaves Android
+unmuted and only frozen), whether stream 3 is what a game is heard
+on, `Freeze` with an app's window open (Waydroid itself only freezes
+with none), how long a thaw takes and whether picture and sound come
+back whole, what a game's server makes of five frozen minutes, and on
+the desktop: whether Hyprland's focus changes, a file dialog or
+fullscreen count as "not in use" the way the headless sway's did.
+First things to try with Android up: `zxctl adb test`, `zxctl
+background muted` with something playing and `off`; `zxctl background
+frozen` and ^C; then the switch in Settings. CPU and memory limits:
+looked into and not built, there is no way without root (integration
+doc §6.26). Needs a changelog entry at the next version.
 
 **Known and open:**
 * After a daemon restart the session started with `StartOn` is adopted

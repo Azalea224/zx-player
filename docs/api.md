@@ -18,7 +18,7 @@ paths, except icon file paths, which are plain files.
 
 ## Properties (read-only)
 
-`State`, `Ready`, `LastError`, `Gpu` and `Display` emit `PropertiesChanged`. `Backend`,
+`State`, `Ready`, `LastError`, `Gpu`, `Display` and `Background` emit `PropertiesChanged`. `Backend`,
 `Version` and `Capabilities` never change while the daemon runs (introspection annotates
 them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 
@@ -28,10 +28,11 @@ them `org.freedesktop.DBus.Property.EmitsChangedSignal` = `const`).
 | `Version` | `s` | The daemon's own version, e.g. `0.3.1`. A package update replaces the binary but restarts no user service, so a window can be newer than the daemon it talks to: it compares this with its own version and offers to restart the unit. Daemons up to 0.3.0 have no such property, which a client takes for "older". |
 | `State` | `s` | One of `unavailable`, `uninitialized`, `stopped`, `starting`, `running`, `frozen`, `stopping`. See the state machine below. |
 | `Ready` | `b` | Android has finished booting and the user is unlocked, so app calls will succeed. Only meaningful in `running` / `frozen`. **`frozen` is the normal idle state** (Android auto-suspends when no app window is open), so `Ready` must be known while frozen too. When a session is first seen (daemon start, adoption) it is inferred **without waking Android**: `true` if a `waydroid.*.desktop` file changed after the session started (the session rewrites them on unlock), otherwise `false` until polling while `running` confirms it. It survives `running ↔ frozen` and drops when the session goes down or is replaced. Details: integration doc §6.9. |
-| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display`, `images`, `network`, `translation`, `tuning` and `stores`, and `adb` where adb is installed. The daemon itself adds `update`, whatever the backend. |
+| `Capabilities` | `as` | Optional features this backend supports, e.g. `freeze`, `install`, `remove`, `props`, `launch`, `cached-list`, `display`. The frontend hides UI for anything missing. Waydroid reports `launch`, `install`, `remove`, `cached-list`, `display`, `images`, `network`, `translation`, `tuning`, `stores` and `background`, and `adb` where adb is installed. The daemon itself adds `update`, whatever the backend. |
 | `LastError` | `s` | Human-readable reason for the most recent failed transition (empty if none), e.g. no Wayland socket, not initialized, session unit failed. |
 | `Gpu` | `s` | How Android renders: `GetStatus`'s `gpu`, i.e. `hardware`, `software`, `mixed` or `unknown`, and `""` until known (it is fetched once per session, shortly after the session is first `running` and `Ready`). GUIs should warn on `software` and `mixed`: apps render on the CPU. |
 | `Display` | `s` | The display Android draws on: `GetStatus`'s `wayland_display` for Waydroid, the session's Wayland socket as it was given (a name in the user's runtime directory, or a path), and `""` while there is no session. A window that started Android with `StartOn` sees whether the session draws on its own socket. |
+| `Background` | `s` | How far Android is put to rest while its window isn't in use (`SetBackground`, since the version after 0.4.1): `""`, `muted` or `frozen`. It goes back to `""` by itself when an app is launched, when Android stops, and when the client that asked leaves the bus. Daemons up to 0.4.1 have no such property, which a client takes for `""`. |
 
 `State` mapping for Waydroid. The checks are evaluated top to bottom, and the
 root container service is **never** D-Bus-activated by a status check.
@@ -51,8 +52,8 @@ root container service is **never** D-Bus-activated by a status check.
 | `stopped` | `starting` | `Start` |
 | `starting` | `running` | session up, LXC RUNNING |
 | `starting` | `stopped` | session unit failed (`LastError` set) |
-| `running` | `frozen` | `Freeze`, `InstallApk`/`RemoveApp` freezing again what they woke, or *ext*: Android suspend (`suspend_action=freeze`) |
-| `frozen` | `running` | `Unfreeze`, implicit unfreeze before `LaunchApp`/`InstallApk`/`RemoveApp`, or *ext*: another Waydroid client |
+| `running` | `frozen` | `SetBackground("frozen")`, `Freeze`, `InstallApk`/`RemoveApp` freezing again what they woke, or *ext*: Android suspend (`suspend_action=freeze`) |
+| `frozen` | `running` | `SetBackground` with another level, `Unfreeze`, implicit unfreeze before `LaunchApp`/`InstallApk`/`RemoveApp`, or *ext*: another Waydroid client |
 | `running`/`frozen`/`starting` | `stopping` | `Stop` |
 | `stopping` | `stopped` | session name and unit gone |
 | `running` | `starting` | *ext*: Android reboot / OTA upgrade (LXC restarted) |
@@ -99,6 +100,7 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | `SetNavigationBar` | `(b shown) → ()` | ✅ | Shows or hides Android's own navigation bar, **at once and without the password**, over the adb channel: hidden, apps get its space and a swipe from the screen's edge is no Back gesture. Android keeps it across restarts. `NotRunning` unless Android is up and Ready, `Unavailable` where the channel can't be opened, `Failed` with Android's words. Capability `adb`. Details: integration doc §6.21. |
 | `GetDensity` | `() → a{sv}` | ✅ | The density Android says it draws with now, asked over the adb channel (`wm density`): `physical` u (the one it booted with, which is `GetTuning`'s `density` where that is set) and `override` u (the one set over it at run time, by `SetDensity` or anyone's `wm density`; 0 for none). `NotRunning` unless Android is up and Ready, `Unavailable` where the channel can't be opened, `Failed` when Android's answer isn't understood. Capability `adb`. Details: integration doc §6.25. |
 | `SetDensity` | `(u dpi) → ()` | ✅ | Sets the density Android draws with, **at once, without the password and without stopping Android**, over the adb channel: `wm density <dpi>` for 72 to 640, `wm density reset` for 0, which leaves the one Android booted with. Android keeps it across restarts, and **it wins over `SetTuning`'s `density`**, which only decides what Android boots with: a client that offers both shows the override where there is one, and takes both out for "Android's own" (`SetDensity(0)`, then `SetTuning` with `density` 0 if `GetTuning` has one). Android is asked first and sent nothing when it already has the density, so telling it again costs one question. `InvalidArgument` for a density out of range, `NotRunning` unless Android is up and Ready, `Unavailable` where the channel can't be opened, `Failed` with adb's words, or when Android says afterwards that it hasn't taken it. Capability `adb`. Details: integration doc §6.25. |
+| `SetBackground` | `(s level) → ()` | ✅ | The background mode, for a window that isn't in use (since the version after 0.4.1): `muted` silences Android, `frozen` puts it to sleep, and `""` undoes both, **awake first, then audible**. **Returns once done**, and the `Background` property says where Android is. **`muted`:** Android's media volume is set to 0 over the adb channel, and the volume it had is written down first (a file in the daemon's data directory, since Android keeps a volume across restarts): `NotRunning` unless Android is up and Ready, `Unavailable` without adb or where the channel can't be opened. An Android that is silent already is left as it is. From `frozen`, it wakes Android and leaves it muted. **`frozen`:** the container is frozen, app windows open or not, as Android's own suspend freezes it with none open; a mute stays, and none is made (a client that wants both asks for `muted` first). **`Busy`, and nothing frozen, while something needs Android awake:** an `InstallApk`, a `RemoveApp` or an `InstallStore` underway (its download included), a `LaunchApp` underway, or Android still starting. `NotRunning` without Android. An Android that is asleep already is left asleep. It needs no adb. **`""`:** unfreezes what `frozen` froze, then gives Android its volume back if the volume is still 0 (one the user changed meanwhile stays). Where Android can't be told now (it stopped, or sleeps by itself), the volume is given back the next time it is up and awake, by this daemon or the next. **The level is the caller's and ends by itself:** when the caller's bus connection closes; when a `LaunchApp` comes, before the app is launched, so an app always opens in an Android that is awake and audible; and with Android, when it stops. A daemon that starts and finds what an earlier one left (a frozen container, a volume owed) undoes it. `InstallApk`, `RemoveApp` and `InstallStore` wake a frozen Android for themselves as always, and leave one that was frozen for the background frozen again. `InvalidArgument` for any other level, `Timeout`, `Failed`. Clients should raise their method timeout (the frontend's is 90 s: an unfreeze, the adb channel, two calls). Capability `background`; muting also needs `adb`. Details: integration doc §6.26. |
 | `GetTuning` | `() → a{sv}` | ✅ | Android's properties that zx-player sets for the user. Every key is always present: `supported` b (they can be changed here), `reason` s (why not; `""` when they can), `density` u (the screen's density in dpi that Android boots with, 0 for the image's own; one set at run time with `SetDensity` is not in here), `device` s (the device profile's id: `""` for the image's own, `custom` for values someone set by hand), two lists in the same order, `devices` as (the profiles' ids) and `device_names` as, `reconnect` b (the hwcomposer re-plugs its display when the window's size changes), `reconnect_known` b (this backend's hwcomposer reads that property at all: waydroid-nvidia's; upstream's re-plugs anyway) and `busy` b. Capability `tuning`. Details: integration doc §6.20. |
 | `SetTuning` | `(a{sv} options) → ()` | ✅ | Changes them, only the options given: `density` u (0, or 72 to 640), `device` s (a profile's id, or `""`), `reconnect` b. **Returns once done.** Android is **stopped** first, then the daemon **asks for the password** through `pkexec` to write the backend's configuration; Android reads the properties at its next start. Options that change nothing do neither. `InvalidArgument` for an unknown option, a wrong type, a density out of range or an unknown profile (`custom` can't be set), `Unavailable` where they can't be changed (`GetTuning`'s `reason`), `Busy` while this or ARM translation's change runs, `Cancelled` when the password dialog was dismissed (nothing has changed), `Timeout`, and `Failed` with the backend's message. Clients should raise their method timeout (≥ 11 min, the password dialog's limit). Capability `tuning`. Details: integration doc §6.20. |
 | `CheckUpdate` | `() → a{sv}` | ✅ | Whether a newer zx-player is out: asks GitHub for the newest release (`api.github.com/repos/Azalea224/zx-player/releases/latest`, through `curl`, nothing sent but the request) and compares it with the daemon's own version. Nothing is downloaded or installed. Every key is always present: `current` s (this daemon's version), `latest` s (the newest release's, without a leading `v`), `newer` b (`latest` is newer, by their dotted numbers), `url` s (the release's page), `install` s (how this zx-player was installed, which decides how it is updated: `pacman` when a pacman package owns the daemon's binary, `appimage` when it runs from an AppImage (`APPIMAGE` is set), otherwise `source`), and `package` s (that pacman package, such as `zx-player-git`, or `""`). `Failed` with a message to show as it is when GitHub can't be reached, refuses for now (its rate limit), or has no release; `Timeout` after 30 s. Clients should raise their method timeout (≥ 40 s). The daemon's own, whatever the backend. Capability `update`. |
@@ -112,7 +114,7 @@ it is implemented, except `InstallApkFd`, which isn't in the interface yet.
 | `AppsChanged` | `()` | The installed apps may have changed: the client re-calls `ListApps`. Debounced: one signal per burst of changes, 300 ms after the last one (at most 2 s after the first). It may come twice for one change. **Waydroid:** the session keeps a launcher entry, `<xdg_data_home>/applications/waydroid.<pkg>.desktop`, for every launcher app, and writes or deletes it when a launcher app is installed, updated or removed, by us or by anyone else (an app store inside Android, `waydroid app install`). The session rewrites all entries when Android unlocks the user at boot, so **expect one signal per boot**, around the time `Ready` turns true. `InstallApk` and `RemoveApp` also emit it for packages without a launcher entry. Changes to apps without a launcher entry made outside zx-player go unseen. Details: integration doc §6.14. |
 | `ImagesProgress` | `(s step, s message, t done, t total)` | During `ChangeImages`: `step` is `stopping`, `preparing`, `downloading`, `checking`, `installing`, `configuring` or `driver`, `message` says what happens in words, and `done` and `total` count a download's bytes, 0 otherwise. Waydroid's initializer reports a download every 2 s. |
 | `ImagesFinished` | `(s result, s message)` | `ChangeImages` ended: `result` is `changed`, `cancelled` (`CancelImages`, or a password dialog dismissed or refused) or `failed`, with why in `message`. The client reads `GetImages` again. |
-| (`PropertiesChanged`) | std | `State`, `Ready`, `LastError`, `Gpu`, `Display` transitions |
+| (`PropertiesChanged`) | std | `State`, `Ready`, `LastError`, `Gpu`, `Display`, `Background` transitions |
 
 ## Errors
 
@@ -190,6 +192,11 @@ pub trait Backend: Send + Sync {
     // Android's density at run time, over that channel.
     async fn density(&self) -> Result<Density>              { Err(Error::NotSupported) }
     async fn set_density(&self, dpi: u32) -> Result<()>     { Err(Error::NotSupported) }
+
+    // The background mode (capability "background"): "muted", "frozen",
+    // or "" to undo both; subscribe_background is the Background property.
+    async fn set_background(&self, level: &str) -> Result<()> { Err(Error::NotSupported) }
+    fn subscribe_background(&self) -> tokio::sync::watch::Receiver<String> { … }
 
     // Android's properties we set (capability "tuning"); set_tuning returns
     // once done: Android stopped, then the password dialog.
@@ -279,6 +286,22 @@ Waydroid implementation:
   removal must show within 5 s, confirmed as before (deleted launcher entry,
   or gone from `app list`, asked only while `running`). Then it freezes again
   like an install (integration doc §6.15).
+* **set_background** (`daemon/src/waydroid/background.rs`): one change
+  at a time. `muted`: the adb channel, `media volume --stream 3 --get`,
+  the answer written to `<data home>/zx-player/background`, then `media
+  volume --stream 3 --set 0`. `frozen`: `ContainerManager.Freeze`
+  (`no_autostart`, only while the container name is owned), refused
+  while the change queue is held, a store's job runs, a `launch_app` is
+  underway or Android isn't `running` and Ready. `""`:
+  `ContainerManager.Unfreeze` if this froze it, then the volume back
+  if it reads 0. A task follows the status: with Android gone the level
+  is `""`, and with no level what the file still holds is undone as
+  soon as Android is `running` and Ready. `launch_app` ends the level
+  before it prepares; `install_apk`, `remove_app` and a store's install
+  freeze again afterwards if the level still is `frozen`. The tie to
+  the caller is the D-Bus layer's, as for **start_on**: it watches the
+  caller of the last successful call with a level and calls
+  `set_background("")` once it is gone (integration doc §6.26).
 * **AppsChanged** (`daemon/src/waydroid/apps_changed.rs`): inotify on
   `<xdg_data_home>/applications`, following the `GetSession` dict and retried
   every 2 s while it fails. Changes to `waydroid.*.desktop` entries, and
@@ -295,7 +318,8 @@ hand-written from their published signatures. No Waydroid code is copied.
 launch <package> | install <apk> | remove <package> | watch | images [check | cancel] |
 images change [--type <type>] [--system-channel <url>] [--vendor-channel <url>]
 [--nvidia <mode>|official] [--native-gl on|off] [--update] | network [block | unblock] |
-translation [libndk | libhoudini | remove] | adb [test | navbar-on | navbar-off | touches-on | touches-off] |
+translation [libndk | libhoudini | remove] | adb [test | navbar-on | navbar-off | touches-on | touches-off |
+density [<dpi>]] | background [off | muted | frozen] |
 tuning [set [--density <dpi>] [--device <id>|none] [--reconnect on|off]] | update`. It is a thin
 zbus client of the interface above, with no backend logic. `apps --cached`
 lists with `ListCachedApps` instead of `ListApps`. `start` returns once Android is
@@ -308,7 +332,7 @@ prints the package name the daemon returns; the file may be an APK or an
 XAPK, APKS or APKM archive, as `InstallApk` takes them. `remove` says on stderr that it
 waits for the answer in Android's uninstall dialog. It sets no method timeout
 of its own, so it waits for the daemon's. `watch` prints `State`, `Ready`,
-`LastError`, `Gpu` and `Display` (the current values first, then each change) and every
+`LastError`, `Gpu`, `Display` and `Background` (the current values first, then each change) and every
 `AppsChanged`, one line each, prefixed with the seconds since it started,
 until interrupted. `images` prints `GetImages`, `images check` the builds
 `CheckImages` reports, one line each, and `images change` calls
@@ -323,6 +347,11 @@ and `adb navbar-off` call `SetNavigationBar`, `adb touches-on` and
 `adb touches-off` `SetShowTouches`. `adb density` prints `GetDensity` in
 a sentence, and `adb density <dpi>` calls `SetDensity` first (0 for
 Android's own again).
+`background` prints the `Background` property in a sentence;
+`background muted` and `background frozen` call `SetBackground` and then
+stay until interrupted, since the level is zxctl's and ends when zxctl
+exits (on `^C` it asks for `""` itself first); `background off` calls
+`SetBackground("")`.
 `tuning` prints `GetTuning`, and `tuning set` calls `SetTuning` with the
 options given (`--density 0` and `--device none` for the image's own).
 `update` prints `CheckUpdate`.
@@ -346,4 +375,5 @@ options given (`--density 0` and `--device none` for the image's own).
 | ARM-only apps | `GetTranslation() → a{sv}` and `SetTranslation(s)`, with capability `translation`: a native bridge the user asks for, downloaded from the source the reply names and never shipped, installed as root through `pkexec` (asked for 2026-12-03; integration doc §6.19) |
 | A way into Android beyond Waydroid's interfaces | `GetAdb() → a{sv}` and `TestAdb() → s`, with capability `adb`: adb with a key and a server of the daemon's own, no root (the roadmap's third foundation, approved 2026-12-03; integration doc §6.21) |
 | The density without the password | `GetDensity() → a{sv}` and `SetDensity(u)`, with capability `adb`: `wm density` over the daemon's adb channel, beside `SetTuning`'s property and winning over it (the roadmap's 2.4, built 2026-12-05 and not yet run against Android; integration doc §6.25) |
+| Android while its window isn't in use | `SetBackground(s level)` with the property `Background` and the capability `background`: muted over the adb channel (Android's own media volume, the one it had written down), then frozen (`ContainerManager.Freeze`), refused with `Busy` while something needs Android awake, and undone for a launch, with Android, and with the caller. The window decides when (frontend.md, "The background mode"); the daemon knows what must not be frozen. No root (the roadmap's 2.8, built 2026-12-05 and not yet run against Android; integration doc §6.26) |
 | Android's properties from Settings | `GetTuning() → a{sv}` and `SetTuning(a{sv})`, with capability `tuning`: the density, a device profile and the hwcomposer's reconnect, written into the backend's configuration as root through `pkexec` (the roadmap's second foundation, approved 2026-12-03; integration doc §6.20) |

@@ -214,8 +214,23 @@ its work. It takes effect at once and needs adb (the package
 - **GameMode while an app is open** (Settings, Performance): asks
   [GameMode](https://github.com/FeralInteractive/gamemode), where it is
   installed, to keep the processor at full speed while an Android app is
-  open. Off unless you turn it on. Built and tested against a stand-in,
-  not yet against the real GameMode service.
+  open. Off unless you turn it on. Since the version after 0.4.1 it has
+  been tried against the real GameMode service: zx-player registers
+  while an app is open and leaves again. GameMode itself changes the
+  processor's settings only for users in the group `gamemode`
+  (`sudo usermod -aG gamemode $USER`, then log in again); the row in
+  Settings says so when you are not in it.
+- **Rest Android while this window isn't in use** (Settings,
+  Performance, since the version after 0.4.1): with an app open and
+  another window in front, Android's sound is muted after a minute and
+  Android is frozen after five, so it uses no processor. Coming back to
+  the window thaws it and brings the sound back, in that order. Off
+  unless you turn it on. Nothing is frozen while an app installs, a
+  store downloads or Android starts. Muting needs adb (the package
+  `android-tools`); without it Android is only frozen, and the row says
+  so. A frozen Android plays nothing and downloads nothing: leave it
+  off for a game that should go on in the background. **It has not
+  been tried against a running Android yet.**
 - **A translation layer** for ARM-only games:
   [[ARM translation|ARM-translation]].
 - **Hardware rendering** on Nvidia cards: [[Nvidia]].

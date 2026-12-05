@@ -129,6 +129,8 @@ cargo build; and cargo test; and cargo clippy --all-targets; and cargo fmt --che
                                             #       | stores [<id>]  (list the app stores, or download, check and install one)
                                             #       | adb [test | navbar-on | navbar-off | touches-on | touches-off | density [<dpi>]]  (the daemon's adb channel;
                                             #         density: Android's own at run time, 0 to reset it)
+                                            #       | background [off | muted | frozen]  (Android muted or frozen for a window not in use;
+                                            #         held until ^C, then undone)
                                             #       | tuning [set --density <dpi> --device <id> --reconnect on|off]
 busctl --user introspect io.github.Azalea224.ZxPlayer /io/github/Azalea224/ZxPlayer
 journalctl --user -u zx-waydroid-session -f # the Waydroid session's own log

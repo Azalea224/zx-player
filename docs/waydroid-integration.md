@@ -1294,6 +1294,120 @@ different `XDG_DATA_HOME`.
       that telling Android the density it already has disturbs
       nothing.
 
+26. **The background mode: muted, then frozen**
+    (`daemon/src/waydroid/background.rs`; api.md, `SetBackground` and
+    the `Background` property; the roadmap's 2.8, built 2026-12-05).
+    Android suspends by itself only with no app window open (§6.5), so
+    a game left open behind other windows runs, and sounds, for as long
+    as its tab exists. The window says when it isn't in use
+    (frontend.md, "The background mode"); the daemon does the two
+    steps, since it alone knows what must not be frozen.
+    * **Freezing is Waydroid's own,** the interface its suspend uses:
+      `ContainerManager.Freeze` and `Unfreeze` on the system bus, which
+      any user may call (`container_manager.py:43-54`, no check of the
+      caller; `lxc-freeze` and `lxc-unfreeze`, `:282-296`). `Freeze`
+      does nothing unless the container is RUNNING; `Unfreeze` returns
+      once it is. Called as everywhere in the daemon: only while the
+      container's name is owned, never activating it (§6.4), within
+      10 s. No root, no tool of the host's.
+    * **Frozen with windows open** is the one new thing: Android's own
+      suspend only happens at `waydroid.open_windows` 0. The hwcomposer
+      is a Wayland client of zx-player's window and stops with the
+      rest, so the tabs should keep their last picture (not seen). Waydroid's CLI thaws
+      and freezes again around `app list`, `app install` and `prop
+      get` whatever the window count (§2.4), so a container frozen
+      with windows open is nothing it can't meet.
+    * **Muting: Android's own volume, over adb.** Two ways were looked
+      at. The host's: Android's sound is a client of the user's
+      PulseAudio or PipeWire socket (`lxc.py:208-211`, the session's
+      `pulse_runtime_path`), so its stream could be muted with `pactl`
+      or `wpctl`. That needs one of two more tools depending on the
+      sound server, a guess at which stream is Android's (the name the
+      audio HAL gives it isn't in `refs/` and couldn't be read with
+      Android off), and it only reaches streams that exist: a sound
+      that starts later comes up unmuted unless the sound server
+      remembers, which it then does for good. Android's: the adb
+      channel (§6.21) is there already, with its capability and its
+      reason, and one command sets the volume for everything Android
+      plays as media. So: **`media volume --stream 3 --get`** (stream 3
+      is `AudioManager.STREAM_MUSIC`, what games, music and video play
+      on), whose answer ends in a line `volume is <index> in range
+      [<min>..<max>]`, and **`media volume --stream 3 --set <index>`**,
+      0 to mute. Both are Android's own `media` shell command, which
+      its shell user may call. **This is Android as its source is
+      remembered, written down without the source at hand and without
+      a run, as §6.25's: nothing of it has been seen on Waydroid's
+      image.** Ringtones, alarms and notifications are other streams
+      and are left alone.
+    * **The volume Android had is written down before it is told,** in
+      `<data home>/zx-player/background` (`volume=<index>`, and
+      `frozen=1` while this froze the container). Android keeps a
+      volume in its data, so a volume of 0 outlives Android, the window
+      and the daemon; the file outlives them too. A daemon that starts
+      and finds it, a level that ends while Android is asleep by itself
+      or already stopped, a window that crashes: each ends with the
+      volume given back the next time Android is `running` and Ready
+      (a task follows the status, as the boot watcher does). It is
+      given back only if the volume still reads 0: one the user set
+      meanwhile is theirs. An Android found silent is never "muted",
+      so nothing is written down and nothing later raised.
+    * **An answer that can't be read mutes nothing:** without the old
+      volume there would be nothing to give back, so `muted` is
+      `Failed` with Android's words and Android stays as it is.
+    * **Nothing is frozen while something needs Android awake** (the
+      maintainer's condition): the change queue held (an install, a
+      removal, a store's install), a store being downloaded or checked
+      (`store_job`), a `LaunchApp` underway, Android `starting` or not
+      Ready. Then `Busy`, and the client asks again later. A change
+      that arrives after the freeze wakes Android by its own rules
+      (§6.5); it skips its own freeze-again because windows are open,
+      so the background mode freezes again once it is done, if
+      `frozen` still is the level.
+    * **A launch ends it:** `LaunchApp` takes the level to `""` before
+      it prepares, so an app never opens into a muted Android, and
+      "a frozen Android comes back before anything is launched" holds
+      twice over (§6.5's unfreeze is still there).
+    * **Whose it is.** The level belongs to the caller of the last
+      successful `SetBackground` with one, as a `StartOn` session does
+      (§6.16): gone from the bus, undone. The window's session stops
+      then too; the volume is in the file for the next start.
+    * **CPU and memory limits were looked at and not built: there is
+      no way without root.** Android's processes are root's LXC
+      container, in a cgroup only root can write; Waydroid's D-Bus
+      interface has `Start`, `Stop`, `Freeze`, `Unfreeze` and
+      `GetSession` and nothing for limits (`container_manager.py`), its
+      LXC configuration under `/var/lib/waydroid/lxc/waydroid/` is
+      root's and sets none, and systemd changes the properties of the
+      system unit `waydroid-container.service` only for an
+      administrator. The one piece the user owns, the session unit
+      `zx-waydroid-session.service`, holds Waydroid's session process
+      and none of Android's, so limits on it limit nothing. With the
+      password it could be a drop-in like QUIC's (§6.18); that wasn't
+      asked for.
+    * **Checked** with unit tests: `background.rs` against a fake host
+      (muted then frozen and back in order, the file while something
+      is owed and gone after, a silent Android left silent, a volume
+      the user changed, `Busy` for each reason and while booting,
+      freezing without adb, a mute that may or may not have taken,
+      Android asleep by itself, Android stopping, a new daemon undoing
+      what the last left, the freeze again after a change), `adb.rs`
+      against the stand-in `adb` script (the words sent, the answer
+      read, one that can't be), and through the development daemon on
+      a private bus with Android off: the `Background` property `""`,
+      the capability listed, `zxctl background muted` and `frozen`
+      `NotRunning`, a level that isn't one `InvalidArgument`. **Not
+      checked, any of it against Android:** that the shell user may
+      call `media volume` on this image and what it prints (the line
+      is from memory); that a volume of 0 on stream 3 silences a game
+      (one that plays on another stream wouldn't be); that the
+      container freezes and thaws cleanly with app windows open in
+      zx-player's window, what the picture and the sound do at the
+      thaw, and whether a game's connection survives minutes frozen;
+      that adbd answers at once after a thaw (the volume is given back
+      right after `Unfreeze` returns); how long `""` takes from
+      frozen; and the freeze again after an install into a frozen
+      Android.
+
 ---
 
 ## 7. Verified on hardware
