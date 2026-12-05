@@ -25,6 +25,12 @@ class GameMode : public QObject
     Q_PROPERTY(bool wanted READ wanted WRITE setWanted NOTIFY wantedChanged)
     /// The window is registered with it.
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    /// This system has a group "gamemode" and the user isn't in it.
+    /// GameMode's own polkit rule lets only that group's members change
+    /// the CPU governor without a password, and its helpers never ask
+    /// for one: registering still works, and the governor stays as it
+    /// is (seen with gamemode 1.8.2, docs/frontend.md).
+    Q_PROPERTY(bool lacksGroup READ lacksGroup CONSTANT)
 
 public:
     /// On the session bus.
@@ -36,6 +42,9 @@ public:
     bool wanted() const { return m_wanted; }
     void setWanted(bool wanted);
     bool active() const { return m_active; }
+    bool lacksGroup() const { return m_lacksGroup; }
+    /// Whether the group `group` exists here without the user in it.
+    static bool userLacksGroup(const QByteArray &group);
 
 signals:
     void availableChanged();
@@ -53,4 +62,5 @@ private:
     bool m_wanted = false;
     bool m_active = false;
     bool m_calling = false;
+    bool m_lacksGroup = false;
 };

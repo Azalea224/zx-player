@@ -640,6 +640,7 @@ ApplicationWindow {
                     changes.installStore(id, name);
                 }
                 gameModeActive: gameMode.active
+                gameModeLacksGroup: gameMode.lacksGroup
             }
 
         }

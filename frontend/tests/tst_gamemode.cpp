@@ -6,6 +6,9 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <grp.h>
+#include <unistd.h>
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -150,6 +153,19 @@ private slots:
         }
         QTRY_VERIFY(!mode.available());
         QVERIFY(!mode.active());
+    }
+
+    void theGroupIsOnlyMissedWhereItExists()
+    {
+        // No such group: nothing to be in.
+        QVERIFY(!GameMode::userLacksGroup("zx-player-no-such-group"));
+        // Root's group exists everywhere, and the tests don't run as root.
+        if (getuid() != 0 && getgid() != 0)
+            QVERIFY(GameMode::userLacksGroup("root"));
+        // The user's own group.
+        const struct group *own = getgrgid(getgid());
+        QVERIFY(own);
+        QVERIFY(!GameMode::userLacksGroup(own->gr_name));
     }
 
     void leavingUnregisters()

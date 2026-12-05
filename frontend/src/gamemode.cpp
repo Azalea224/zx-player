@@ -8,6 +8,13 @@
 #include <QDBusServiceWatcher>
 #include <QLoggingCategory>
 
+#include <algorithm>
+#include <vector>
+
+#include <grp.h>
+#include <pwd.h>
+#include <unistd.h>
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -37,6 +44,7 @@ GameMode::GameMode(const QDBusConnection &bus, QObject *parent)
     , m_bus(bus)
     , m_watcher(
               new QDBusServiceWatcher(Service, bus, QDBusServiceWatcher::WatchForOwnerChange, this))
+    , m_lacksGroup(userLacksGroup("gamemode"))
 {
     connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
             [this](const QString &, const QString &, const QString &owner) {
@@ -56,6 +64,26 @@ GameMode::~GameMode()
     // GameMode also forgets a client that leaves; this is the tidy way.
     if (m_active)
         m_bus.send(method(u"UnregisterGame"_s));
+}
+
+bool GameMode::userLacksGroup(const QByteArray &group)
+{
+    const struct group *wanted = getgrnam(group.constData());
+    if (!wanted)
+        return false;
+    const gid_t gid = wanted->gr_gid;
+    const struct passwd *user = getpwuid(getuid());
+    if (!user)
+        return false;
+    int count = 64;
+    std::vector<gid_t> groups(size_t(count), 0);
+    if (getgrouplist(user->pw_name, user->pw_gid, groups.data(), &count) < 0) {
+        groups.resize(size_t(count));
+        if (getgrouplist(user->pw_name, user->pw_gid, groups.data(), &count) < 0)
+            return false;
+    }
+    groups.resize(size_t(count));
+    return std::find(groups.cbegin(), groups.cend(), gid) == groups.cend();
 }
 
 void GameMode::readAvailable()

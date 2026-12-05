@@ -16,6 +16,7 @@ ImagesSettings {
     // GameMode as the window has it (Main.qml): installed, and on now.
     property bool gameModeAvailable: false
     property bool gameModeActive: false
+    property bool gameModeLacksGroup: false
     // The daemon can take Android's navigation bar away (capability `adb`).
     property bool navbarAvailable: false
     // And set Android's density at once (the same capability).
@@ -142,6 +143,7 @@ ImagesSettings {
             gameMode: Settings.values.gameMode === true
             gameModeAvailable: settings.gameModeAvailable
             gameModeActive: settings.gameModeActive
+            gameModeLacksGroup: settings.gameModeLacksGroup
             onSettingRequested: (key, value) => {
                 Settings.set(key, value);
             }

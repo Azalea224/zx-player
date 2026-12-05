@@ -56,6 +56,18 @@ TestCase {
         verify(child(section, "gameModeStatus").text.startsWith("GameMode isn't installed."));
     }
 
+    function test_a_group_gamemode_the_user_isnt_in_is_said() {
+        const section = makeSection({
+            "gameMode": true,
+            "gameModeLacksGroup": true
+        });
+        const status = child(section, "gameModeStatus");
+        verify(status.visible);
+        verify(status.text.startsWith("You aren't in the group \"gamemode\""));
+        section.gameModeActive = true;
+        verify(status.text.startsWith("On now. You aren't in the group"));
+    }
+
     name: "PerformanceSettings"
     when: windowShown
     // TestCase is invisible by default, and clicks only reach visible items.

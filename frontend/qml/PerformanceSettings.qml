@@ -14,6 +14,8 @@ ColumnLayout {
     property bool gameMode: false
     property bool gameModeAvailable: false
     property bool gameModeActive: false
+    // This system has a group "gamemode" without the user in it.
+    property bool gameModeLacksGroup: false
 
     // A setting by its key in the store: `gameMode`.
     signal settingRequested(string key, var value)
@@ -81,6 +83,9 @@ ColumnLayout {
                 text: {
                     if (!section.gameModeAvailable)
                         return qsTr("GameMode isn't installed. It is the package \"gamemode\" on most systems.");
+
+                    if (section.gameModeLacksGroup)
+                        return section.gameModeActive ? qsTr("On now. You aren't in the group \"gamemode\", so GameMode may not be allowed to change the processor's speed setting.") : qsTr("You aren't in the group \"gamemode\", so GameMode may not be allowed to change the processor's speed setting.");
 
                     return section.gameModeActive ? qsTr("On now.") : "";
                 }
