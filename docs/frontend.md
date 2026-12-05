@@ -273,15 +273,12 @@ for f in qml/*.qml tests/qml/*.qml; qmlformat $f | diff -q $f - >/dev/null; or e
 QT_QPA_PLATFORM=offscreen ./build/zx-player   # no window, e.g. for a smoke test
 # A screenshot without a window on the screen: a headless cage compositor.
 env WLR_BACKENDS=headless WLR_RENDERER=pixman cage -- sh -c 'QT_QUICK_BACKEND=software ./build/zx-player & sleep 4; grim shot.png; kill $!'
-# Clicking without a screen: a headless sway as a user unit (from a
-# shell it may be killed as it starts), the window started in it, and
-# tests/tools/vpc for the clicks (its head says how to build it). sway's
-# own "seat cursor" reaches nobody there: the seat has no pointer.
-systemd-run --user --unit zx-test-sway --collect -E WLR_BACKENDS=headless -E WLR_RENDERER=pixman -E WLR_LIBINPUT_NO_DEVICES=1 -p UnsetEnvironment="WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY SWAYSOCK" sway -c sway.conf   # sway.conf: output HEADLESS-1 resolution 1280x720
-set -x SWAYSOCK $XDG_RUNTIME_DIR/sway-ipc.(id -u).(systemctl --user show zx-test-sway -p MainPID --value).sock
-swaymsg exec "env QT_QUICK_BACKEND=software zx-player --launch com.android.calculator2"
-env WAYLAND_DISPLAY=wayland-2 grim shot.png; env WAYLAND_DISPLAY=wayland-2 ./vpc click 1213 24   # the display sway made
-systemctl --user stop zx-test-sway
+# Headless tests: a headless sway nothing on the desktop sees, with
+# screenshots and real clicks ("Headless tests" below).
+tests/tools/headless.fish start
+tests/tools/headless.fish run env QT_QUICK_BACKEND=software ./build/zx-player
+tests/tools/headless.fish shot shot.png; tests/tools/headless.fish click 1213 24   # the gear
+tests/tools/headless.fish stop
 # The same without a daemon: on the tests' private bus.
 dbus-run-session --config-file=tests/session.conf -- ./build/zx-player
 # Without Waydroid: a stand-in daemon on that bus, with Android running and
@@ -311,6 +308,46 @@ odd indentation, and `pragma ComponentBehavior: Bound` makes it fail
 without a word. Avoid all three: e.g. a table of objects looked up by key
 (`Main.qml`), and a delegate that reaches its view through the attached
 `GridView.view` instead of an outer id (`AppGrid.qml`).
+
+
+## Headless tests
+
+**How the window is tried on this machine without the maintainer's
+desktop** (asked for by the maintainer, 2026-12-05): in a headless sway,
+never in a window on the desktop. `tests/tools/headless.fish` does all
+of it; its head lists the commands.
+
+* **What it is:** sway with wlroots' headless backend and the pixman
+  renderer, one 1280 x 720 output, run as the user unit `zx-test-sway`
+  (started from a shell, sway was killed within two seconds here, cause
+  unknown). The window draws in software (`QT_QUICK_BACKEND=software`);
+  Android in it still draws with the machine's GPU and shows.
+* **Clicks:** sway's `seat cursor` commands reach nobody, since a
+  headless seat has no pointer. `tests/tools/vpc.c` is a small client of
+  wlroots' virtual pointer protocol (`virtual-pointer.xml` names its
+  requests) that moves, clicks and turns the wheel; the script builds it
+  into `$XDG_RUNTIME_DIR/zx-headless`. Coordinates are the output's
+  pixels, read off a screenshot (`shot`, which is `grim` on sway's own
+  display). `wtype` types keys the same way, with `WAYLAND_DISPLAY`
+  from `headless.fish env`. Never `ydotool`: it works below every
+  compositor and would move the desktop's own pointer.
+* **Against the real daemon:** `run` the installed or built window,
+  with `--launch <package>` to start Android in it. One zx-player a
+  bus: with a window already open on the desktop, a second start hands
+  over to it, so check first (`pgrep -x zx-player`) and don't test over
+  the maintainer's own window. Closing the window stops Android.
+* **Against the stand-in daemon** (no Android, e.g. Home's offer for an
+  image without the Play Store): `run env XDG_CONFIG_HOME=<scratch>
+  dbus-run-session --config-file=tests/session.conf -- sh -c
+  'build/tests/zx-fake-daemon & sleep 1; exec build/zx-player'`. The
+  private bus keeps it apart from the real daemon and from an open
+  window, and the scratch config keeps the maintainer's settings out.
+* **What it can't show:** anything a desktop decides (the floating
+  window's fit, fullscreen, tiling), a monitor's refresh rate, the
+  desktop's Qt theme, and a password dialog, which appears on the
+  maintainer's screen, not in sway.
+* `cage` (the screenshot recipe above) still does for a look without
+  clicks.
 
 ## Tests
 

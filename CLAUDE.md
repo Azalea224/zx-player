@@ -89,6 +89,31 @@ maintainer can test, so it is the only one supported. The tiers are in
     is killed on timeout. Waydroid exits 0 on most errors, so parse the log
     lines.
 
+## Trying the window: headless, never on the desktop
+
+The maintainer's desktop (Hyprland) has their own windows on it. The
+window is tried in a headless sway instead (asked for 2026-12-05):
+
+```fish
+frontend/tests/tools/headless.fish start
+frontend/tests/tools/headless.fish run env QT_QUICK_BACKEND=software ~/.local/bin/zx-player --launch com.android.calculator2
+frontend/tests/tools/headless.fish shot /tmp/shot.png      # look at it, read off coordinates
+frontend/tests/tools/headless.fish click 1213 24           # also: scroll <x> <y> <steps>, env, stop
+frontend/tests/tools/headless.fish stop
+```
+
+- It gives screenshots and real clicks, against the real daemon and a
+  running Android or against the stand-in daemon on a private bus:
+  `docs/frontend.md`, "Headless tests", has both and what it can't show.
+- Test there whatever can be: a feature isn't "seen" until it is seen in
+  a window, and the docs say which of the two it was.
+- Check `pgrep -x zx-player` first: a second zx-player hands over to an
+  open one. Don't stop Android or close a window the maintainer has
+  open, and never use `ydotool` (it moves the desktop's own pointer).
+- What only the desktop can show (the floating fit, fullscreen) is
+  tried in zx-player's own window alone, named by its address
+  (`hyprctl clients -j`), with any helper window on an empty workspace.
+
 ## Daemon: build, test, run (fish)
 
 ```fish
