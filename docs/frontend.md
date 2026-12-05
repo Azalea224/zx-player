@@ -1485,14 +1485,11 @@ the maintainer's.
   string for the image's own), so it stops Android and asks for the
   password, and holds from Android's next start. The line under it
   says what it is for (some games offer their higher graphics
-  settings, or 90 and 120 frames a second, only on models they know),
-  that only the brand, the maker and the model change, and **that it
-  hasn't been seen to take on a real machine**. That is the plain
-  state: the roadmap's 0.3 (a profile set with the password and read
-  back from Android) hasn't been done, so nobody knows yet whether
-  Waydroid's `[properties]` win over the image's own `ro.product.*`,
-  let alone whether a game then offers more. The control is there so
-  that this can be tried, not because it is known to work.
+  settings, or 90 and 120 frames a second, only on models they know)
+  and that only the brand, the maker and the model change. It was
+  seen to take on 2026-12-05 through `zxctl` (STATUS.md): Waydroid's
+  `[properties]` win over the image's own `ro.product.*`. Whether a
+  game then offers more is unknown.
 * **"Apply" with three picks** is still one object literal per case
   (seven of them and the empty one, the fuller first), for the
   compiler's bug above; `Object.fromEntries` would have been shorter

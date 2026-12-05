@@ -229,12 +229,12 @@ Rules, not features: the whole cost of other systems until job 3.
 - [x] **2.6** (after 0.4.1) Device profile in Settings: "Device
   profile" in Display, from the daemon's list, applied with the other
   picks (`SetTuning`'s `device`). Built and unit-tested on 2026-12-05.
-  **Built ahead of its condition:** 0.3 has *not* shown that the
-  properties take; no profile has been set on hardware. Whether
-  Waydroid's `[properties]` win over the image's `ro.product.*`, and
-  whether any game then offers more, is unknown, and the control's own
-  text says it hasn't been seen to take. Ticked as built, not as
-  working: 0.3 stays open and decides it.
+  *Seen to take on 2026-12-05 (waydroid-nvidia, venus), through
+  `zxctl tuning set --device rog-phone-7`: Android said `asus`,
+  `asus`, `ASUS_AI2205_C` at its next start, and the image's own again
+  after `--device none` (STATUS.md). Picking it in Settings with Apply
+  on a real Android, and whether any game then offers more, are
+  unseen.*
 - [ ] **2.7** (0.4.0) A GPU-name override per game for Mesa, only if 1.2
   or a tester shows the need.
 - [x] **2.8** (after 0.4.1) GameMode while an app's tab is open; a

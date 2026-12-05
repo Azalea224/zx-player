@@ -1141,10 +1141,16 @@ through the installed daemon and `zxctl`, the window headless:
   after 12 s (`volume=4`, `frozen=1` in the state file), and a click
   back in the window woke Android and gave the volume back within a
   second; the click after it reached the app.
-- **Not seen:** the waits at their real lengths, a game's sound, a
-  game after a thaw, the device profile (it needs Apply, which stops
-  Android and asks for the password), and all of it on the visible
-  desktop.
+- **The device profile (2.6):** `zxctl tuning set --device
+  rog-phone-7` (one password dialog, Android stopped), and at its next
+  start Android said brand `asus`, maker `asus`, model
+  `ASUS_AI2205_C`, with `ro.product.device`, `ro.product.name` and the
+  fingerprint's own parts left as the image's. `--device none` (one
+  more dialog) and a start: `waydroid` / `Waydroid` / `WayDroid x86_64
+  Device` again. Whether a game offers more for it is unseen.
+- **Not seen:** the background mode's waits at their real lengths, a
+  game's sound, a game after a thaw, the device profile picked in
+  Settings with Apply, and all of it on the visible desktop.
 - **Found on the way:** the window that Android draws into was ended
   with a signal while Android ran, and the next app launched from a
   new window took Android's display service down for good
