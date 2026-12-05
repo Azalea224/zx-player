@@ -29,8 +29,9 @@ abstraction so Redroid can be added later.
   `-git`, `-bin`), the release they're published in (`release.yml`) and its
   rebuild when Arch's Qt changes (`rebuild.yml`), see `docs/packaging.md`. Arch only until the
   project is more mature (decided 2026-12-03), so the frontend may use Qt's
-  private API. Other systems get one AppImage, later (the roadmap's
-  job 3), and nothing else: see "Portability" below. A version tag that
+  private API. Other systems get one AppImage
+  (`packaging/appimage`, built and tried with podman by its `podman.sh`;
+  the roadmap's job 3), and nothing else: see "Portability" below. A version tag that
   is pushed publishes a release.
 - `refs/waydroid`, `refs/waydroid_script`: upstream source, **read-only and
   gitignored**. Read them before designing anything that touches Waydroid.

@@ -323,6 +323,16 @@ none blocks an Arch release.
 - [ ] **3.3** (0.4.0) The AppImage run on the maintainer's Arch machine
   against Android: tier 1's check, and the one that stands in for
   SteamOS.
+  *Half seen on 2026-12-05 (waydroid-nvidia, venus): the AppImage's
+  window, FUSE-mounted in the headless sway with software rendering,
+  against the installed daemon: it started Android, showed Calculator
+  and took clicks (7 × 6 = 42). Still to see, on the visible desktop:
+  the hardware path for Android's picture through the AppImage's Qt,
+  the viewporter with a second app, and the daemon inside (only with
+  the installed one uninstalled). Seen there too: the AppImage's
+  window draws another icon set and smaller bar text than the
+  installed one, since it has no desktop theme plugin; to be decided
+  whether that stays.*
 - [x] **3.4** (0.4.0) The automated start: the release workflow runs the
   AppImage offscreen against `zx-fake-daemon`, and the daemon's tests,
   in a container each of Ubuntu 24.04, Debian 13, Fedora 44 and Arch. A
