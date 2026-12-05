@@ -59,6 +59,9 @@ pub trait Manager {
     fn get_tuning(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
     /// Returns once done: Android stops, then the user's password dialog.
     fn set_tuning(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    /// The background mode: `muted`, `frozen`, or empty to undo both. The
+    /// level ends when this connection closes.
+    fn set_background(&self, level: &str) -> zbus::Result<()>;
     /// Asks GitHub for the newest release.
     fn check_update(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
 
@@ -89,4 +92,6 @@ pub trait Manager {
     fn gpu(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn display(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn background(&self) -> zbus::Result<String>;
 }

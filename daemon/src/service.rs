@@ -63,15 +63,23 @@ pub struct Manager {
     /// Stops the session once the caller of the last successful `StartOn`
     /// has left the bus (`stop_with_caller`).
     owner: Mutex<Option<JoinHandle<()>>>,
+    /// The `Background` property.
+    background: watch::Receiver<String>,
+    /// Ends the background mode once the caller of the last successful
+    /// `SetBackground` with a level has left the bus (`end_with_caller`).
+    background_owner: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Manager {
     pub fn new(backend: Arc<dyn Backend>) -> Self {
         let rx = backend.subscribe();
+        let background = backend.subscribe_background();
         Self {
             backend,
             rx,
             owner: Mutex::new(None),
+            background,
+            background_owner: Mutex::new(None),
         }
     }
 }
@@ -95,6 +103,20 @@ async fn stop_with_caller(
         if let Err(e) = backend.stop().await {
             warn!("stopping the session on {socket}: {e}");
         }
+    }
+}
+
+/// The background mode is for a window that isn't in use, so it can't
+/// outlive the window: once the caller has left the bus, Android is awake
+/// and audible again (integration doc §6.26).
+async fn end_with_caller(backend: Arc<dyn Backend>, conn: Connection, caller: OwnedUniqueName) {
+    if let Err(e) = caller_gone(&conn, &caller).await {
+        warn!("can't follow {caller}, the caller of SetBackground: {e}");
+        return;
+    }
+    info!("{caller} left the bus: ending its background mode");
+    if let Err(e) = backend.set_background("").await {
+        warn!("ending the background mode: {e}");
     }
 }
 
@@ -447,6 +469,44 @@ impl Manager {
         Ok(self.backend.unfreeze().await?)
     }
 
+    /// The level belongs to the caller: it ends when the caller leaves
+    /// the bus. The watch starts before the change, for a caller that
+    /// leaves meanwhile, and replaces the previous caller's only on
+    /// success. An empty level needs no watch, and ends the last one.
+    async fn set_background(
+        &self,
+        level: &str,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> Result<(), ApiError> {
+        let watcher = header.sender().filter(|_| !level.is_empty()).map(|caller| {
+            tokio::spawn(end_with_caller(
+                self.backend.clone(),
+                conn.clone(),
+                OwnedUniqueName::from(caller.to_owned()),
+            ))
+        });
+        match self.backend.set_background(level).await {
+            Ok(()) => {
+                let old = match watcher {
+                    Some(watcher) => self.background_owner.lock().unwrap().replace(watcher),
+                    None if level.is_empty() => self.background_owner.lock().unwrap().take(),
+                    None => None,
+                };
+                if let Some(old) = old {
+                    old.abort();
+                }
+                Ok(())
+            }
+            Err(e) => {
+                if let Some(watcher) = watcher {
+                    watcher.abort();
+                }
+                Err(e.into())
+            }
+        }
+    }
+
     async fn list_apps(&self) -> Result<Vec<HashMap<String, OwnedValue>>, ApiError> {
         let apps = self.backend.list_apps().await?;
         Ok(apps.into_iter().map(app_dict).collect())
@@ -637,14 +697,23 @@ impl Manager {
     fn display(&self) -> String {
         display_of(&self.rx.borrow())
     }
+
+    /// How far Android is put to rest for the background: empty,
+    /// `muted` or `frozen` (`SetBackground`).
+    #[zbus(property)]
+    fn background(&self) -> String {
+        self.background.borrow().clone()
+    }
 }
 
-/// Turn backend status changes into `PropertiesChanged`, and app-set changes
+/// Turn backend status changes into `PropertiesChanged`, as the background
+/// level's (`Backend::subscribe_background`), and app-set changes
 /// (`Backend::subscribe_apps`) into `AppsChanged`.
 pub async fn forward_changes(
     conn: Connection,
     mut rx: watch::Receiver<Status>,
     mut apps: watch::Receiver<u64>,
+    mut background: watch::Receiver<String>,
 ) -> zbus::Result<()> {
     let iface_ref = conn
         .object_server()
@@ -654,8 +723,19 @@ pub async fn forward_changes(
     apps.mark_unchanged();
     // A backend without app-change notifications drops its sender at once.
     let mut apps_open = true;
+    background.mark_unchanged();
+    let mut background_open = true;
     loop {
         tokio::select! {
+            r = background.changed(), if background_open => {
+                if r.is_err() {
+                    background_open = false;
+                    continue;
+                }
+                background.mark_unchanged();
+                let iface = iface_ref.get().await;
+                iface.background_changed(iface_ref.signal_emitter()).await?;
+            }
             r = rx.changed() => {
                 if r.is_err() {
                     return Ok(());

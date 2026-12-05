@@ -134,6 +134,11 @@ impl Shared {
     fn launches(&self) -> u64 {
         self.launches.load(Ordering::SeqCst)
     }
+
+    /// An install or a removal has its turn, with others waiting or not.
+    pub fn busy(&self) -> bool {
+        self.queue.try_lock().is_err()
+    }
 }
 
 /// Counts the end of a `LaunchApp`, however it ends.

@@ -47,6 +47,7 @@ async fn main() -> anyhow::Result<()> {
         conn.clone(),
         rx,
         backend.subscribe_apps(),
+        backend.subscribe_background(),
     ));
     let images = backend.subscribe_images();
     let images_conn = conn.clone();

@@ -412,6 +412,58 @@ pub async fn set_density(channel: &Channel, dpi: u32) -> Result<bool> {
     }
 }
 
+/// Android's media stream, `AudioManager.STREAM_MUSIC`: what games, music
+/// and video play on.
+const MEDIA_STREAM: &str = "3";
+
+/// `media volume --get`'s answer, a line that ends in `volume is <index>
+/// in range [<min>..<max>]`. `None` for anything else.
+pub fn parse_volume(said: &str) -> Option<u32> {
+    said.lines().find_map(|line| {
+        let (_, rest) = line.split_once("volume is ")?;
+        let digits: &str = rest.split(|c: char| !c.is_ascii_digit()).next()?;
+        digits.parse().ok()
+    })
+}
+
+/// Android's media volume, for the background mode (background.rs,
+/// integration doc §6.26): Android's own `media volume` command, which
+/// its shell user may call.
+#[async_trait::async_trait]
+impl super::background::Media for Channel {
+    async fn volume(&self) -> Result<u32> {
+        let said = self
+            .shell(
+                &["media", "volume", "--stream", MEDIA_STREAM, "--get"],
+                CALL_LIMIT,
+            )
+            .await?;
+        parse_volume(&said).ok_or_else(|| {
+            Error::Failed(format!(
+                "Android's answer about its volume wasn't understood: {}",
+                said.trim()
+            ))
+        })
+    }
+
+    async fn set_volume(&self, index: u32) -> Result<()> {
+        let index = index.to_string();
+        self.shell(
+            &[
+                "media",
+                "volume",
+                "--stream",
+                MEDIA_STREAM,
+                "--set",
+                index.as_str(),
+            ],
+            CALL_LIMIT,
+        )
+        .await
+        .map(drop)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -467,8 +519,9 @@ mod tests {
     /// key on `keygen`, sleeps as a server, and answers `get-state` with
     /// `state`. Its Android boots at 240 dpi and keeps a density set at
     /// run time in the file `forced`, except 999, which it ignores; with
-    /// `mute` for a state it is a device whose `wm density` says nothing
-    /// that can be read.
+    /// `mute` for a state it is a device whose `wm density` and `media
+    /// volume` say nothing that can be read. Its media volume is 11 of 15
+    /// until one is set, which it keeps in the file `volume`.
     fn fake_adb(dir: &Path, state: &str) -> PathBuf {
         let log = dir.join("log");
         script(
@@ -488,6 +541,9 @@ mod tests {
                  *install-multiple*) echo Success ;;\n\
                  *' push '*) echo '1 file pushed' ;;\n\
                  *'shell false') echo 'no such thing' >&2; exit 1 ;;\n\
+                 *'shell media volume --stream 3 --get') {volume_answer} ;;\n\
+                 *'shell media volume --stream 3 --set '*) for last; do :; done;\
+                   echo \"$last\" > '{volume}' ;;\n\
                  *'shell wm density reset') rm -f '{forced}' ;;\n\
                  *'shell wm density 999') : ;;\n\
                  *'shell wm density '*) for last; do :; done; echo \"$last\" > '{forced}' ;;\n\
@@ -497,6 +553,16 @@ mod tests {
                 log = log.display(),
                 get_state = if state == "mute" { "device" } else { state },
                 forced = dir.join("forced").display(),
+                volume = dir.join("volume").display(),
+                volume_answer = if state == "mute" {
+                    "echo '[v] nothing to say'".to_owned()
+                } else {
+                    format!(
+                        "echo '[v] will control stream=3 (STREAM_MUSIC)'; \
+                         echo \"[v] volume is $(cat '{}' 2>/dev/null || echo 11) in range [0..15]\"",
+                        dir.join("volume").display()
+                    )
+                },
                 density_answer = if state == "mute" {
                     "echo 'wm: nothing to say'"
                 } else {
@@ -728,6 +794,55 @@ mod tests {
                 .trim(),
             "320"
         );
+    }
+
+    #[test]
+    fn androids_answer_about_its_volume_is_read() {
+        assert_eq!(
+            parse_volume(
+                "[v] will control stream=3 (STREAM_MUSIC)\n[v] will get volume\n\
+                 [v] Connecting to AudioService\n[v] volume is 11 in range [0..15]\n"
+            ),
+            Some(11)
+        );
+        assert_eq!(parse_volume("volume is 0 in range [0..25]\r\n"), Some(0));
+        assert_eq!(parse_volume("[v] will get volume\n"), None);
+        assert_eq!(parse_volume("volume is high"), None);
+        assert_eq!(parse_volume(""), None);
+    }
+
+    #[tokio::test]
+    async fn the_media_volume_is_read_and_set_through_the_channel() {
+        use crate::waydroid::background::Media;
+        let dir = tempfile::tempdir().unwrap();
+        let adb = fake_adb(dir.path(), "device");
+        let channel = Channel::open(&adb, &dir.path().join("adbkey"), "192.0.2.7")
+            .await
+            .unwrap();
+        assert_eq!(channel.volume().await.unwrap(), 11);
+        channel.set_volume(0).await.unwrap();
+        assert_eq!(channel.volume().await.unwrap(), 0);
+        channel.set_volume(11).await.unwrap();
+        assert_eq!(channel.volume().await.unwrap(), 11);
+        let log = std::fs::read_to_string(dir.path().join("log")).unwrap();
+        assert!(
+            log.contains("shell media volume --stream 3 --set 0"),
+            "{log}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_volume_that_cant_be_read_is_reported() {
+        use crate::waydroid::background::Media;
+        let dir = tempfile::tempdir().unwrap();
+        let adb = fake_adb(dir.path(), "mute");
+        let channel = Channel::open(&adb, &dir.path().join("adbkey"), "192.0.2.7")
+            .await
+            .unwrap();
+        match channel.volume().await {
+            Err(Error::Failed(why)) => assert!(why.contains("nothing to say"), "{why}"),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[tokio::test]

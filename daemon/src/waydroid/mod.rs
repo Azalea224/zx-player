@@ -8,6 +8,7 @@ mod adb;
 mod apk;
 mod apps;
 mod apps_changed;
+mod background;
 mod bundle;
 mod cli;
 mod entries;
@@ -27,7 +28,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::net::Ipv4Addr;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -190,6 +191,27 @@ struct Inner {
     /// The store being installed (InstallStore) and its step, one at a
     /// time; empty when none is.
     store_job: std::sync::Mutex<(String, String)>,
+    /// The background mode (SetBackground): muted, then frozen.
+    background: background::Background,
+    /// The `LaunchApp` calls underway, which keep Android from being
+    /// frozen for the background.
+    launching: AtomicUsize,
+}
+
+/// Counts one of something underway until dropped.
+struct Underway<'a>(&'a AtomicUsize);
+
+impl<'a> Underway<'a> {
+    fn new(count: &'a AtomicUsize) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count)
+    }
+}
+
+impl Drop for Underway<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Clears its flag when dropped.
@@ -262,10 +284,13 @@ impl WaydroidBackend {
             translation_job: std::sync::Mutex::new((String::new(), 0, 0)),
             tuning_busy: AtomicBool::new(false),
             store_job: std::sync::Mutex::new((String::new(), String::new())),
+            background: background::Background::new(background_file()),
+            launching: AtomicUsize::new(0),
         });
         inner.refresh_now().await;
         tokio::spawn(monitor(inner.clone()));
         tokio::spawn(watch_boot(inner.clone()));
+        tokio::spawn(watch_background(inner.clone()));
         if let Some(waydroid) = inner.waydroid.clone() {
             let props: Arc<dyn PropReader> = Arc::new(CliProps {
                 waydroid,
@@ -320,6 +345,7 @@ impl Backend for WaydroidBackend {
             "translation".into(),
             "tuning".into(),
             "stores".into(),
+            "background".into(),
         ];
         // Only with adb installed (android-tools, optional).
         if adb::find_adb().is_some() {
@@ -716,19 +742,41 @@ impl Backend for WaydroidBackend {
             })
     }
 
+    /// An app opens in an Android that is awake and audible: the
+    /// background mode ends first (integration doc §6.26).
     async fn launch_app(&self, package: &str) -> Result<()> {
         let inner = self.inner.as_ref();
+        let _underway = Underway::new(&inner.launching);
+        if let Err(e) = inner.background.set(inner, background::Level::Off).await {
+            warn!("ending the background mode to launch {package}: {e}");
+        }
         apps::launch(inner, &inner.apps, package, &APP_TIMING).await
     }
 
+    /// A change wakes a frozen Android for itself; one frozen for the
+    /// background is frozen again afterwards, app windows or not.
     async fn install_apk(&self, path: &Path) -> Result<String> {
         let inner = self.inner.as_ref();
-        apps::install(inner, &inner.apps, path, &APP_TIMING).await
+        let end = apps::install(inner, &inner.apps, path, &APP_TIMING).await;
+        inner.background.resume(inner).await;
+        end
     }
 
     async fn remove_app(&self, package: &str) -> Result<()> {
         let inner = self.inner.as_ref();
-        apps::remove(inner, &inner.apps, package, &APP_TIMING).await
+        let end = apps::remove(inner, &inner.apps, package, &APP_TIMING).await;
+        inner.background.resume(inner).await;
+        end
+    }
+
+    async fn set_background(&self, level: &str) -> Result<()> {
+        let level = background::Level::parse(level)?;
+        let inner = self.inner.as_ref();
+        inner.background.set(inner, level).await
+    }
+
+    fn subscribe_background(&self) -> watch::Receiver<String> {
+        self.inner.background.subscribe()
     }
 
     async fn stores(&self) -> Result<Vec<Store>> {
@@ -780,6 +828,7 @@ impl Backend for WaydroidBackend {
         let task = tokio::spawn(async move {
             let end = inner.run_store(store, &tools).await;
             *inner.store_job.lock().unwrap() = (String::new(), String::new());
+            inner.background.resume(inner.as_ref()).await;
             match &end {
                 Ok(package) => info!(package, "store installed"),
                 Err(e) => info!(store = store.id, "store not installed: {e}"),
@@ -873,6 +922,65 @@ impl apps::Host for Inner {
     async fn adb(&self) -> Result<Box<dyn apps::Adb + '_>> {
         Ok(Box::new(self.adb_channel().await?))
     }
+}
+
+#[async_trait]
+impl background::Host for Inner {
+    async fn status(&self) -> Status {
+        self.refresh_now().await
+    }
+
+    async fn freeze(&self) -> Result<()> {
+        apps::Host::freeze(self).await
+    }
+
+    async fn unfreeze(&self) -> Result<()> {
+        let end = self.set_frozen(false).await;
+        // Publish `running` now rather than at the next poll.
+        self.refresh_now().await;
+        end
+    }
+
+    fn busy(&self) -> Option<String> {
+        if self.apps.busy() {
+            Some("an app is being installed or removed".into())
+        } else if !self.store_job.lock().unwrap().0.is_empty() {
+            Some("a store is being installed".into())
+        } else if self.launching.load(Ordering::SeqCst) > 0 {
+            Some("an app is being opened".into())
+        } else {
+            None
+        }
+    }
+
+    async fn media(&self) -> Result<Box<dyn background::Media + '_>> {
+        Ok(Box::new(self.adb_channel().await?))
+    }
+}
+
+/// Follows Android's state for the background mode: what is owed is
+/// undone when Android is next awake, and the level ends with Android.
+/// Once at the start too, for what an earlier daemon left.
+async fn watch_background(inner: Arc<Inner>) {
+    let mut rx = inner.tx.subscribe();
+    let mut before = None;
+    loop {
+        let st = rx.borrow_and_update().clone();
+        let now = (st.state, st.ready);
+        if before != Some(now) {
+            before = Some(now);
+            inner.background.settle(inner.as_ref(), &st).await;
+        }
+        if rx.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Where the background mode writes down what it owes Android, under the
+/// daemon's data home, beside its adb key.
+fn background_file() -> Option<PathBuf> {
+    adb_key().map(|key| key.with_file_name("background"))
 }
 
 /// The user's cache directory for the daemon's downloads.

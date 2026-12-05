@@ -29,6 +29,10 @@
 //!     zxctl adb touches-on|touches-off  # every finger drawn on Android's screen (SetShowTouches)
 //!     zxctl adb density             # Android's density as it says it is (GetDensity)
 //!     zxctl adb density <dpi>       # set at once, 0 for Android's own again (SetDensity)
+//!     zxctl background              # the background level now (the Background property)
+//!     zxctl background muted|frozen # Android muted, or frozen (SetBackground), held
+//!                                   # until ^C: the level is the caller's
+//!     zxctl background off          # both undone
 //!     zxctl tuning                  # Android's properties we set (GetTuning)
 //!     zxctl tuning set [--density <dpi>] [--device <id>] [--reconnect on|off]
 //!                                   # stops Android, downloads the layer, asks for your password
@@ -58,6 +62,7 @@ const USAGE: &str = "usage: zxctl status | start [--timeout <s>] [--display <nam
        zxctl stores [<id>]\n\
        zxctl adb [test | navbar-on | navbar-off | touches-on | touches-off\n\
                   | density [<dpi, 0 for Android's own>]]\n\
+       zxctl background [off | muted | frozen]\n\
        zxctl tuning [set [--density <dpi, 0 for the image's>] [--device <id, or none>]\n\
                          [--reconnect on|off]]";
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -369,6 +374,31 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             })
         }
         ("translation", Some(sub)) => Err(format!("unknown translation layer {sub}")),
+        ("background", None) => Ok(Args {
+            cmd,
+            operand,
+            json,
+            cached,
+            timeout,
+            display,
+            change,
+            tune,
+            density,
+        }),
+        ("background", Some(sub)) if ["off", "muted", "frozen"].contains(&sub.as_str()) => {
+            Ok(Args {
+                cmd,
+                operand,
+                json,
+                cached,
+                timeout,
+                display,
+                change,
+                tune,
+                density,
+            })
+        }
+        ("background", Some(sub)) => Err(format!("unknown background level {sub}")),
         ("launch" | "remove", None) => Err(format!("{cmd} needs a package name")),
         ("install", None) => {
             Err("install needs the path of an APK, or of an XAPK, APKS or APKM file".into())
@@ -399,6 +429,15 @@ fn format_density(reply: &HashMap<String, OwnedValue>) -> String {
 }
 
 /// The daemon runs in another directory, so send it an absolute path.
+/// The `Background` property, in a sentence.
+fn format_background(level: &str) -> &'static str {
+    match level {
+        "muted" => "Android is muted for the background",
+        "frozen" => "Android is frozen for the background",
+        _ => "Android isn't in the background mode",
+    }
+}
+
 fn absolute_apk_path(raw: &str) -> Result<String, String> {
     let path = std::path::absolute(Path::new(raw)).map_err(|e| format!("{raw}: {e}"))?;
     path.into_os_string()
@@ -479,6 +518,7 @@ async fn watch(proxy: &ManagerProxy<'_>) -> Result<(), Failure> {
     let mut error = proxy.receive_last_error_changed().await;
     let mut gpu = proxy.receive_gpu_changed().await;
     let mut display = proxy.receive_display_changed().await;
+    let mut background = proxy.receive_background_changed().await;
     loop {
         let event = tokio::select! {
             Some(_) = apps.next() => "AppsChanged".to_owned(),
@@ -487,6 +527,7 @@ async fn watch(proxy: &ManagerProxy<'_>) -> Result<(), Failure> {
             Some(c) = error.next() => format!("last_error={:?}", c.get().await?),
             Some(c) = gpu.next() => format!("gpu={:?}", c.get().await?),
             Some(c) = display.next() => format!("display={:?}", c.get().await?),
+            Some(c) = background.next() => format!("background={:?}", c.get().await?),
             else => {
                 return Err(Failure::Bus(zbus::Error::Failure(
                     "daemon went away".into(),
@@ -891,6 +932,24 @@ async fn run(args: &Args) -> Result<(), Failure> {
                 );
             }
         },
+        "background" => match args.operand.as_deref() {
+            None => println!("{}", format_background(&proxy.background().await?)),
+            Some("off") => {
+                proxy.set_background("").await?;
+                println!("{}", format_background(""));
+            }
+            Some(level) => {
+                proxy.set_background(level).await?;
+                println!("{}", format_background(level));
+                // The level is ours: it ends when this connection closes.
+                eprintln!("zxctl: Android stays {level} while zxctl runs; ^C undoes it");
+                tokio::signal::ctrl_c()
+                    .await
+                    .map_err(|e| Failure::Local(e.to_string()))?;
+                proxy.set_background("").await?;
+                println!("{}", format_background(""));
+            }
+        },
         "tuning" => match args.operand.as_deref() {
             None => {
                 let state: BTreeMap<_, _> = proxy.get_tuning().await?.into_iter().collect();
@@ -1042,6 +1101,21 @@ mod tests {
             format_density(&reply(240, 320)),
             "Android draws at 320 dpi, set at run time over the 240 dpi it booted with\n"
         );
+    }
+
+    #[test]
+    fn parses_background_commands() {
+        assert_eq!(args(&["background"]).unwrap().operand, None);
+        for level in ["off", "muted", "frozen"] {
+            assert_eq!(
+                args(&["background", level]).unwrap().operand.as_deref(),
+                Some(level)
+            );
+        }
+        assert!(args(&["background", "asleep"]).is_err());
+        assert!(args(&["background", "muted", "frozen"]).is_err());
+        assert!(format_background("frozen").contains("frozen"));
+        assert!(format_background("").contains("isn't"));
     }
 
     #[test]

@@ -491,6 +491,19 @@ pub trait Backend: Send + Sync {
         Err(Error::NotSupported)
     }
 
+    /// The background mode (capability `background`): `muted` silences
+    /// Android, `frozen` puts it to sleep, and an empty level undoes both,
+    /// awake first and then audible. Nothing is frozen while something
+    /// needs Android awake (`Busy`).
+    async fn set_background(&self, _level: &str) -> Result<()> {
+        Err(Error::NotSupported)
+    }
+    /// The level now: empty, `muted` or `frozen`. The D-Bus layer turns
+    /// changes into `PropertiesChanged`. The default never changes.
+    fn subscribe_background(&self) -> watch::Receiver<String> {
+        watch::channel(String::new()).1
+    }
+
     /// Android's properties that zx-player sets (capability `tuning`).
     async fn tuning(&self) -> Result<Tuning> {
         Err(Error::NotSupported)
