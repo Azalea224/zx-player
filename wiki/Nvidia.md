@@ -66,8 +66,12 @@ default mode, `nvidia-prolapse`, knows Nvidia's drivers 620 and 621: its
 release notes list 580.196.11, 595.112.13, 620.70.06, 620.70.10,
 620.73.04, 620.85.02 and 621.73.03. On the test machine (Arch, RTX
 3090 Ti, driver 620.85.02) the setup of waydroid-nvidia 0.4.0 accepted
-`--mode nvidia-prolapse` on 2026-12-06. No app or game has been run in
-that mode with zx-player yet.
+`--mode nvidia-prolapse` on 2026-12-06, and Android started in it in
+zx-player's window: Calculator and Android's Settings drew and took
+clicks, a second app opened beside the first, and the picture followed
+a resize of the window. Android reports the driver as NVK 26.2.5
+through ANGLE. No game has been played in that mode with zx-player
+yet.
 
 What zx-player's own testing and one user's report recorded:
 
@@ -75,7 +79,7 @@ What zx-player's own testing and one user's report recorded:
 |---|---|---|---|---|
 | 620.73.04 (Arch, RTX 3090 Ti) | 0.2.0 | Refused: 0.2.0 doesn't know driver 620 ([issue 41](https://github.com/Shiro836/waydroid-nvidia/issues/41), fixed in 0.3.0) | Works; both tested games play at 60 fps | Starts; see the notes below |
 | 620.85.02 (reported from CachyOS) | 0.2.0 | Refused, as above | Refused: 0.2.0's compatibility library lacks a function this driver needs (`sched_getscheduler`) | Works |
-| 620.85.02 (Arch, RTX 3090 Ti) | 0.4.0 | Accepted by the setup; not yet run | Not tried again | Not tried again (it worked with 0.2.0) |
+| 620.85.02 (Arch, RTX 3090 Ti) | 0.4.0 | Works with Android's own apps; no game tried yet | Not tried again | Not tried again (it worked with 0.2.0) |
 
 So on driver 620 or 621: update waydroid-nvidia and use its default
 mode. If the setup still refuses your driver version, the driver is

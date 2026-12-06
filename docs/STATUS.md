@@ -543,10 +543,20 @@ work.
    doesn't:** its notes list profiles for 620.70.06 up to 621.73.03, and
    on 2026-12-06 the maintainer updated to 0.4.0 and switched this
    machine (driver 620.85.02) to nvidia-prolapse; `waydroid.cfg` has
-   `nvidia_driver_mode = nvidia-prolapse`. Nothing has been run in that
-   mode with zx-player yet: everything seen before that date was in
-   glibc-shim or venus with 0.2.0, and the hwcomposer findings (a
-   second app, a resize) are to be looked at again with 0.4.0. Not checked on an Intel or AMD machine.
+   `nvidia_driver_mode = nvidia-prolapse`. Seen the same day in a
+   headless sway window (1280x720, software Qt Quick) against the real
+   daemon: Android ready 10 s after the window opened, `gpu=hardware`,
+   `egl=angle`, `vulkan=nvidia`, SurfaceFlinger's renderer "ANGLE
+   (NVIDIA, Vulkan 1.4.354 (... RTX 3090 Ti (NVK NV172)), NVK-26.2.5)";
+   Calculator took clicks (7 + 8 = 15); Settings opened as a second app
+   and its tab switched back and forth with SurfaceFlinger's pid
+   unchanged; the picture filled the window after the output went to
+   1600x900 (`wm size` stayed 2560x1440, with the reconnect property
+   on). The black strip under Calculator is there in this mode too.
+   **Not seen in this mode:** any game, sound, video decoding, a
+   translated (ARM) app, the visible desktop, glibc-shim or venus with
+   0.4.0. Everything seen before that date was in glibc-shim or venus
+   with 0.2.0. Not checked on an Intel or AMD machine.
 5. **F9, Android's images in Settings** (frontend.md, "F9"; api.md;
    integration doc §6.17): asked for on 2026-12-02, its mockup and three
    choices approved the same day, and built: `GetImages`, `CheckImages`,

@@ -41,7 +41,7 @@ What zx-player itself has been run on:
 |---|---|---|
 | System | Arch Linux; a user's report from CachyOS | Everything else. Other Arch-based systems should behave like Arch |
 | Desktop | Hyprland (Wayland) | Other Wayland desktops; X11 sessions |
-| Graphics | Nvidia RTX 3090 Ti with waydroid-nvidia 0.2.0: `glibc-shim` (games play), `venus` (starts; see [[Nvidia]]). Stock Waydroid on Nvidia: software rendering, apps run slowly | **Intel and AMD graphics** with Waydroid's own drivers; other Nvidia cards; waydroid-nvidia's default mode, `nvidia-prolapse` (its setup accepts driver 620 since waydroid-nvidia 0.3.0; nothing run in it yet); waydroid-nvidia 0.3.0 and newer in any mode |
+| Graphics | Nvidia RTX 3090 Ti with waydroid-nvidia 0.2.0: `glibc-shim` (games play), `venus` (starts; see [[Nvidia]]). Stock Waydroid on Nvidia: software rendering, apps run slowly | **Intel and AMD graphics** with Waydroid's own drivers; other Nvidia cards; waydroid-nvidia's default mode, `nvidia-prolapse` with a game (with waydroid-nvidia 0.4.0 on driver 620.85.02 Android's own apps draw in it); waydroid-nvidia 0.3.0 and newer in any mode |
 | Android | Waydroid 1.6.3, Android 13 (LineageOS 20) with Google apps | The image without Google apps in daily use; other Android versions from third-party servers |
 | Translation | libhoudini (Honkai: Star Rail) | libndk_translation with a game that works on it |
 
