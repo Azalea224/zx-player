@@ -84,12 +84,16 @@ refuses your driver, see the next entry.
 
 Seen with waydroid-nvidia 0.2.0 on Nvidia driver 620.85.02 (620.73.04
 is accepted). That mode also needs the driver's 32-bit libraries
-(`lib32-nvidia-utils`). The default mode refuses driver 620 as well, so
-use venus until waydroid-nvidia has a newer release:
+(`lib32-nvidia-utils`). waydroid-nvidia 0.2.0's default mode refuses
+driver 620 as well; 0.3.0 and newer know it. So update waydroid-nvidia
+and use its default mode:
 
 ```fish
-sudo waydroid-nvidia-setup --mode venus
+sudo waydroid-nvidia-setup --mode nvidia-prolapse
 ```
+
+With a driver newer than waydroid-nvidia knows, try `--mode venus`: it
+worked on 620.85.02 when the other two modes were refused.
 
 See [[Nvidia]], "Driver limits".
 

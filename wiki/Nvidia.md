@@ -61,23 +61,31 @@ for "Android's own OpenGL ES driver instead of ANGLE"
 
 ## Driver limits seen so far
 
-These are what zx-player's own testing and one user's report recorded,
-all with waydroid-nvidia 0.2.0, its newest release at the time of
-writing. They are waydroid-nvidia's to fix, and a newer release of it
-may have done so: check its
+**Update waydroid-nvidia first.** Since its 0.3.0 (2026-12-05) the
+default mode, `nvidia-prolapse`, knows Nvidia's drivers 620 and 621: its
+release notes list 580.196.11, 595.112.13, 620.70.06, 620.70.10,
+620.73.04, 620.85.02 and 621.73.03. On the test machine (Arch, RTX
+3090 Ti, driver 620.85.02) the setup of waydroid-nvidia 0.4.0 accepted
+`--mode nvidia-prolapse` on 2026-12-06. No app or game has been run in
+that mode with zx-player yet.
+
+What zx-player's own testing and one user's report recorded:
+
+| Nvidia driver | waydroid-nvidia | `nvidia-prolapse` | `glibc-shim` | `venus` |
+|---|---|---|---|---|
+| 620.73.04 (Arch, RTX 3090 Ti) | 0.2.0 | Refused: 0.2.0 doesn't know driver 620 ([issue 41](https://github.com/Shiro836/waydroid-nvidia/issues/41), fixed in 0.3.0) | Works; both tested games play at 60 fps | Starts; see the notes below |
+| 620.85.02 (reported from CachyOS) | 0.2.0 | Refused, as above | Refused: 0.2.0's compatibility library lacks a function this driver needs (`sched_getscheduler`) | Works |
+| 620.85.02 (Arch, RTX 3090 Ti) | 0.4.0 | Accepted by the setup; not yet run | Not tried again | Not tried again (it worked with 0.2.0) |
+
+So on driver 620 or 621: update waydroid-nvidia and use its default
+mode. If the setup still refuses your driver version, the driver is
+newer than the release: try `venus`, which worked on 620.85.02 when
+the other two were refused. These limits are waydroid-nvidia's: its
 [releases](https://github.com/Shiro836/waydroid-nvidia/releases) and
-[issues](https://github.com/Shiro836/waydroid-nvidia/issues).
+[issues](https://github.com/Shiro836/waydroid-nvidia/issues) say where
+they stand.
 
-| Nvidia driver | `nvidia-prolapse` | `glibc-shim` | `venus` |
-|---|---|---|---|
-| 620.73.04 (Arch, RTX 3090 Ti) | Refused: the default mode doesn't accept driver 620 yet ([issue 41](https://github.com/Shiro836/waydroid-nvidia/issues/41)) | Works; both tested games play at 60 fps | Starts; see the notes below |
-| 620.85.02 (reported from CachyOS) | Not reported for this version; refused on 620 as above | Refused: waydroid-nvidia 0.2.0's compatibility library lacks a function this driver needs (`sched_getscheduler`) | Works |
-
-So on driver 620: try `glibc-shim` first (with the 32-bit libraries
-installed), and if the setup refuses your driver version, use `venus`
-until waydroid-nvidia has a newer release.
-
-Notes on `venus` from the test machine:
+Notes on `venus` from the test machine, with waydroid-nvidia 0.2.0:
 
 - Android didn't start in venus mode with zx-player 0.2.0, because the
   mode needs a helper service (`wd-venus.service`) that nothing had

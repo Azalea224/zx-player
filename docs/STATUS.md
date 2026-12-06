@@ -42,8 +42,10 @@ version"). Checked with unit tests and the property over a private
 bus; the banner and the restart through systemd not yet seen in the
 installed window. Needs a changelog entry at the next version. The same
 user's waydroid-nvidia refused glibc-shim on driver 620.85.02 (its
-shim lacks `sched_getscheduler`; 0.2.0 is its newest release), so
-venus is the only mode there: waydroid-nvidia's to fix.
+shim lacks `sched_getscheduler`; 0.2.0 was its newest release), so
+venus was the only mode there. waydroid-nvidia 0.3.0 (2026-12-05) has
+ABI profiles for 620 and 621 in its default mode: see "GPU buffers"
+below.
 
 **Controls, 2026-12-04** (from the maintainer's play of Star Rail;
 frontend.md, F8): the mouse's movement no longer reaches Android as a
@@ -537,7 +539,14 @@ work.
    nvidia-prolapse, refuses driver 620 until a release has its ABI
    profile (waydroid-nvidia issue #41, fix proposed in
    Shiro836/nvidia-prolapse#1, unmerged as of 2026-12-02); glibc-shim and
-   venus work on 620. Not checked on an Intel or AMD machine.
+   venus work on 620. **Since waydroid-nvidia 0.3.0 (2026-12-05) it
+   doesn't:** its notes list profiles for 620.70.06 up to 621.73.03, and
+   on 2026-12-06 the maintainer updated to 0.4.0 and switched this
+   machine (driver 620.85.02) to nvidia-prolapse; `waydroid.cfg` has
+   `nvidia_driver_mode = nvidia-prolapse`. Nothing has been run in that
+   mode with zx-player yet: everything seen before that date was in
+   glibc-shim or venus with 0.2.0, and the hwcomposer findings (a
+   second app, a resize) are to be looked at again with 0.4.0. Not checked on an Intel or AMD machine.
 5. **F9, Android's images in Settings** (frontend.md, "F9"; api.md;
    integration doc §6.17): asked for on 2026-12-02, its mockup and three
    choices approved the same day, and built: `GetImages`, `CheckImages`,
