@@ -1,10 +1,53 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-05 (the background mode and GameMode's try against the real service, roadmap 2.8; before it the density over adb and the device profile in Settings, and before them XAPK, APKS, APKM and OBB installs, all built after 0.4.1 and none yet tried against Android: see their paragraphs below). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-06: **0.4.2 is released and installed**, see "Handoff after 0.4.2" just below. Before that, 2026-12-05 (the background mode and GameMode's try against the real service, roadmap 2.8; before it the density over adb and the device profile in Settings, and before them XAPK, APKS, APKM and OBB installs, all built after 0.4.1 and tried against Android that day: "Seen on a real Android, 2026-12-05"). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
 verification log), and for the frontend `docs/frontend.md`.
+
+## Handoff after 0.4.2 (2026-12-06)
+
+**State.** 0.4.2 is tagged, pushed and published (source, the Arch
+package, and for the first time the AppImage, which the release's
+workflow starts in containers of Ubuntu 24.04, Debian 13, Fedora 44 and
+Arch). `main` and the GitHub wiki are pushed and match `wiki/`. The
+maintainer's machine has 0.4.2 from `install.fish`, Android stopped, no
+window open, the image's own density and device profile, and
+**waydroid-nvidia 0.4.0 in nvidia-prolapse mode** (its default, which
+accepts driver 620 since 0.3.0; glibc-shim before 2026-12-05, venus on
+that day). podman is installed; the AppImage's build cache is in its
+volumes `zx-player-appimage-*` (about 10 GB, a cached build takes about
+5 minutes: `packaging/appimage/podman.sh <outdir>`).
+
+**Next, in the roadmap's order:** job 4 (controls) for 0.5.0, none of
+4.1 to 4.10 started; it begins with the 4.1 spike.
+
+**Open from before, each waiting for the maintainer:**
+
+- Roadmap 0.3: the boot density (`zxctl tuning set --density <dpi>`,
+  a start, `getprop ro.sf.lcd_density`; two password dialogs).
+  Everything else of 0.3 is seen.
+- Roadmap 3.3: the AppImage on the visible desktop against Android
+  with hardware rendering. 3.7 (SteamOS) when it can be tried; 2.7 is
+  parked; 1.5 is skipped by the maintainer's decision.
+- Nothing but Android's own apps has run in nvidia-prolapse mode: no
+  game, sound, video or translated app ("GPU buffers" below).
+
+**Found and not fixed** (nobody has asked for them yet):
+
+- The daemon says `running` and `ready` after Android's display
+  service has died, and a window that finds Android "running outside
+  this window" can still launch into it. It happens when the window
+  Android draws into is killed and an app is launched from a new one:
+  stop Android with `zxctl stop` before closing a test window.
+- The AppImage's window has another icon set and smaller bar text
+  than the installed one (no desktop theme plugin).
+- A black strip of about 43 px under Calculator at 180 dpi, in venus
+  and in nvidia-prolapse; not looked into.
+- The maintainer is not in the group `gamemode`.
+- clang-format complains about `windowplacement.cpp` and
+  `tests/tst_controls.cpp`, from before this work.
 
 ## Handoff after 0.3.0 (2026-12-03)
 
