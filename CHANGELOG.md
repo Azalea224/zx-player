@@ -18,7 +18,7 @@ comes back when part of it has died.
 * **Its switch:** Settings, Display, "Share the clipboard with
   Android", on unless you turn it off. While it is on, Android's apps
   can read what you last copied on the computer whenever the window is
-  in use.
+  in use. Off, copying and pasting inside Android goes on as before.
 * **The service is restarted when it can no longer tell windows of
   changes:** `zx-playerd` left with success when the part that sends
   its signals died, so systemd left it down and windows went stale. It

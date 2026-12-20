@@ -21,8 +21,8 @@ with three things since 0.4.2:
   sway); found working on Hyprland by the maintainer.
 - **Its switch:** Settings, Display, "Share the clipboard with
   Android", the setting `shareClipboard`, on unless turned off. Seen
-  in the headless window with Android: off, neither way; on again,
-  both. Not tried on the desktop.
+  in the headless window with Android: off, neither way, and Android's
+  own copies still paste; on again, both. Not tried on the desktop.
 - **The daemon leaves with a failure when a signal forwarder dies**
   (GitHub issue 1): it left with 0, which `Restart=on-failure` doesn't
   restart, so windows went stale until something activated it again.
@@ -41,8 +41,9 @@ session's Python service that pyclip is for; on the window's compositor
 that service's `wl-paste` takes the keyboard from the open app
 (integration doc §2.2).
 
-**Not done:** the maintainer's machine still has 0.4.2 from
-`install.fish`; the GitHub wiki was not pushed and lags `wiki/`
+**Not done:** the maintainer's machine has a build of 2026-12-20 from
+`install.fish` that still calls itself 0.4.2, with the clipboard and
+without its switch; the GitHub wiki was not pushed and lags `wiki/`
 (Controls and Home changed); nobody has run the AppImage with the
 clipboard. Next in the roadmap's order is still job 4 (controls).
 

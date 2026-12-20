@@ -1076,22 +1076,32 @@ Android on the desktop, with nothing to install or switch on
 * **The switch.** Settings, Display, "Share the clipboard with
   Android": the setting `shareClipboard`, on unless turned off, since
   every Android app that may read Android's clipboard reads the
-  desktop's text this way. Off, Android is told at once that there is
-  no selection, in place of the desktop's text it had, nothing of the
-  desktop's is offered to it, and what it copies is never asked for.
-  On again, it is offered what the desktop has then.
+  desktop's text this way. Off, the desktop's text is taken back from
+  Android if that is what it has (it is told there is no selection,
+  at once or when a window of its next gets the keyboard), nothing of
+  the desktop's is offered to it, and what it copies is never asked
+  for. On again, it is offered what the desktop has then.
+* **"No selection" empties Android's clipboard**, so it is said only
+  to take the desktop's text back or to a client that was told nothing
+  yet, and never over what Android copied itself: the hwcomposer drops
+  what it holds when it hears it, and an app's copy could then not be
+  pasted in another app (seen headless 2026-12-20, before this rule).
 * **Checks.** `tst_clipboard` has Android's side as a Wayland client
   inside the test, on a compositor with the offscreen platform: both
-  directions, switched off and on again, only the keyboard's owner told, an empty clipboard and
+  directions, switched off and on again, Android's own copy never emptied, only the
+  keyboard's owner told, an empty clipboard and
   one without text, a text longer than a pipe holds and one too long
   to pass on, the same text copied twice, a client that
   leaves in the middle. Seen in headless sway with the real daemon and
-  Android (integration doc §2.2), and the switch there too: off,
-  sway's text pasted as nothing and a text copied in Android stayed
-  there; on again, both went through. There Qt could set sway's
-  clipboard only after a click and a key from the tools (`vpc`,
-  `wtype`): a headless seat has no input of its own, and a Qt program
-  alone had the same refused. On the desktop (Hyprland) the maintainer
+  Android (integration doc §2.2), and the switch there too, with
+  texts copied in sway and in Settings' search field: on, both ways;
+  off, what Android had copied itself still pasted, sway's new text
+  did not, and a text copied in Android pasted there after the tab
+  was left and come back to, with sway's clipboard unchanged; on
+  again, both ways. Qt can set sway's clipboard only after a click
+  and a key from the tools (`vpc`, `wtype`) that are newer than sway's
+  own selection: a headless seat has no input of its own, and a Qt
+  program alone had the same refused. On the desktop (Hyprland) the maintainer
   found it working, 2026-12-20, before the switch was built.
 
 ### Questions

@@ -392,32 +392,93 @@ private slots:
         Android android;
         QVERIFY(boot(android));
         QVERIFY(android.selection);
+        auto refocus = [&] {
+            m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
+            m_compositor->defaultSeat()->setKeyboardFocus(m_window);
+            for (int i = 0; i < 30; ++i)
+                android.pump();
+        };
 
-        // Android is told that the desktop's text is gone.
+        // The desktop's text is taken back from Android, once.
         m_clipboard->setShared(false);
         QVERIFY(!m_clipboard->shared());
         QVERIFY(android.pumpUntil([&] { return android.selections == 2; }));
         QVERIFY(!android.selection);
         // The desktop's next text isn't told, also not with the keyboard.
         QGuiApplication::clipboard()->setText(u"secret"_s);
-        m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
-        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
-        QVERIFY(android.pumpUntil([&] { return android.selections == 3; }));
-        QVERIFY(!android.selection);
-        // And what Android copies stays there, unasked for.
+        refocus();
+        QCOMPARE(android.selections, 2);
+        // What Android copies stays there, unasked for, and Android is
+        // never told that it is gone.
         android.copy("Android's");
-        for (int i = 0; i < 30; ++i)
-            android.pump();
+        refocus();
         QVERIFY(android.asked.isEmpty());
+        QVERIFY(!android.cancelled);
+        QCOMPARE(android.selections, 2);
         QCOMPARE(QGuiApplication::clipboard()->text(), u"secret"_s);
 
         // On again: what the desktop has now.
         m_clipboard->setShared(true);
-        QVERIFY(android.pumpUntil([&] { return android.selections == 4 && android.selection; }));
+        QVERIFY(android.pumpUntil([&] { return android.selections == 3 && android.selection; }));
         QCOMPARE(android.paste("text/plain"), "secret"_ba);
         android.copy("shared again");
         QVERIFY(android.pumpUntil(
                 [&] { return QGuiApplication::clipboard()->text() == u"shared again"_s; }));
+    }
+
+    void switchedOffWhileAndroidHasNoKeyboard()
+    {
+        // The switch is on a tab of the window's own.
+        start(u"the desktop's"_s);
+        Android android;
+        QVERIFY(boot(android));
+        m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
+        m_clipboard->setShared(false);
+        for (int i = 0; i < 30; ++i)
+            android.pump();
+        QCOMPARE(android.selections, 1);
+        // Taken back when Android's window is used again.
+        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
+        QVERIFY(android.pumpUntil([&] { return android.selections == 2; }));
+        QVERIFY(!android.selection);
+    }
+
+    void androidsOwnCopyIsNeverEmptied()
+    {
+        // Shared: what Android copied comes back to it as it was, and
+        // switched off it is left alone.
+        start({ });
+        Android android;
+        QVERIFY(boot(android));
+        QVERIFY(!android.selection);
+        android.copy("Android's own");
+        QVERIFY(android.pumpUntil(
+                [&] { return QGuiApplication::clipboard()->text() == u"Android's own"_s; }));
+        m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
+        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
+        QVERIFY(android.pumpUntil([&] { return android.selections == 2; }));
+        QCOMPARE(android.paste("text/plain"), "Android's own"_ba);
+
+        m_clipboard->setShared(false);
+        m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
+        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
+        for (int i = 0; i < 30; ++i)
+            android.pump();
+        QCOMPARE(android.selections, 2);
+        QVERIFY(android.selection);
+
+        // Nor by a desktop without text, while it copies something that
+        // isn't text.
+        m_clipboard->setShared(true);
+        android.copy("\x89PNG", { "image/png" });
+        for (int i = 0; i < 30; ++i)
+            android.pump();
+        QGuiApplication::clipboard()->clear();
+        m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
+        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
+        for (int i = 0; i < 30; ++i)
+            android.pump();
+        QVERIFY(android.selection);
     }
 
     void theSameTextCopiedAgainIsSetAgain()

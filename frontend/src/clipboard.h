@@ -37,8 +37,9 @@ public:
     QString text() const;
 
     /// Whether anything is passed on, which it is unless set otherwise.
-    /// Not shared, Android is told of no selection, also in place of the
-    /// one it was told of before, and what it copies stays in Android.
+    /// Not shared, the desktop's text is taken back from Android if it has
+    /// it, nothing more is offered, and what Android copies stays in
+    /// Android, where it can still be pasted.
     bool shared() const;
     void setShared(bool shared);
 

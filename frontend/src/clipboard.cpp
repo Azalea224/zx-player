@@ -113,6 +113,11 @@ public:
     void setShared(bool shared);
 
 private:
+    /// What a client was last told the selection is, or made it itself.
+    /// "No selection" empties Android's clipboard, so it is said only to
+    /// take the desktop's text back, or to a client that knows nothing
+    /// yet: never over what Android copied itself.
+    enum class Told { Nothing, NoSelection, DesktopText, ItsOwn };
     /// What a protocol object of ours carries.
     struct Node
     {
@@ -121,6 +126,8 @@ private:
         QList<QByteArray> types;
         /// A data offer's text.
         QByteArray text;
+        /// A data device: what its client was last told the selection is.
+        Told told = Told::Nothing;
     };
     static State *of(wl_resource *resource)
     {
@@ -172,6 +179,8 @@ private:
     /// The text both sides have: what was last passed either way. None
     /// while nothing is shared.
     QString m_text;
+    /// It was Android's copy, not the desktop's.
+    bool m_textIsAndroids = false;
     bool m_shared = true;
 };
 
@@ -327,6 +336,11 @@ void Clipboard::State::setSelection(wl_client *, wl_resource *device, wl_resourc
     if (!source)
         return;
     self->m_source = source;
+    // Its clipboard is its own again, shared or not.
+    for (wl_resource *d : std::as_const(self->m_devices)) {
+        if (wl_resource_get_client(d) == wl_resource_get_client(device))
+            static_cast<Node *>(wl_resource_get_user_data(d))->told = Told::ItsOwn;
+    }
     if (!self->m_shared)
         return;
     const auto &types = static_cast<Node *>(wl_resource_get_user_data(source))->types;
@@ -351,10 +365,15 @@ void Clipboard::State::offerReceive(wl_client *, wl_resource *offer, const char 
 
 void Clipboard::State::offerTo(wl_resource *device)
 {
+    Told &told = static_cast<Node *>(wl_resource_get_user_data(device))->told;
     if (m_text.isEmpty()) {
+        if (told == Told::NoSelection || told == Told::ItsOwn)
+            return;
+        told = Told::NoSelection;
         wl_data_device_send_selection(device, nullptr);
         return;
     }
+    told = m_textIsAndroids ? Told::ItsOwn : Told::DesktopText;
     wl_resource *offer = create(wl_resource_get_client(device), &wl_data_offer_interface,
                                 wl_resource_get_version(device), 0, &offerRequests);
     if (!offer)
@@ -377,10 +396,13 @@ void Clipboard::State::setShared(bool shared)
         desktopChanged();
         return;
     }
-    // Android is told that the desktop's text is gone, and what was
-    // being read from it is dropped.
+    // What was being read from Android is dropped, and Android is told
+    // that the desktop's text is gone, if that is what it has: now, or
+    // when a window of its gets the keyboard. What it copied itself
+    // stays.
     endRead();
     m_text.clear();
+    m_textIsAndroids = false;
     offerToFocus();
 }
 
@@ -401,6 +423,7 @@ void Clipboard::State::desktopChanged()
         return;
     qCDebug(lc) << "the desktop's clipboard for Android:" << text.size() << "characters";
     m_text = text;
+    m_textIsAndroids = false;
     dropSource(true);
     offerToFocus();
 }
@@ -473,6 +496,7 @@ void Clipboard::State::readMore()
     // changed, so that isn't passed back to Android.
     const bool same = text == m_text;
     m_text = text;
+    m_textIsAndroids = true;
     QGuiApplication::clipboard()->setText(text);
     if (same)
         return;
