@@ -86,6 +86,9 @@ ColumnLayout {
     // `androidNavbar`), and the daemon can change that (capability `adb`).
     property bool navbar: true
     property bool navbarAvailable: false
+    // Text copied on the desktop can be pasted in Android, and the other
+    // way (the setting `shareClipboard`).
+    property bool shareClipboard: true
     // A change is underway: Android stopping, the password dialog, the
     // change.
     property bool busy: false
@@ -680,6 +683,43 @@ ColumnLayout {
                         section.settingRequested("androidNavbar", checked);
                         checked = Qt.binding(() => {
                             return section.navbar;
+                        });
+                    }
+                }
+
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        id: clipboardTitle
+
+                        text: qsTr("Share the clipboard with Android")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Text copied on this computer can be pasted in Android's apps, and text copied there on this computer. On, Android's apps can read what you last copied here whenever this window is in use.")
+                        color: Theme.subtext
+                        wrapMode: Text.Wrap
+                    }
+
+                }
+
+                Switch {
+                    objectName: "shareClipboard"
+                    Accessible.name: clipboardTitle.text
+                    checked: section.shareClipboard
+                    onToggled: {
+                        section.settingRequested("shareClipboard", checked);
+                        checked = Qt.binding(() => {
+                            return section.shareClipboard;
                         });
                     }
                 }

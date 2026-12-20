@@ -323,6 +323,23 @@ TestCase {
         verify(!box.visible);
     }
 
+    function test_the_clipboard_is_shared_until_switched_off() {
+        const section = makeSection({
+        });
+        const share = child(section, "shareClipboard");
+        verify(share.visible && share.enabled && share.checked);
+        settingSpy.target = section;
+        settingSpy.clear();
+        mouseClick(share);
+        compare(settingSpy.count, 1);
+        compare(settingSpy.signalArguments[0][0], "shareClipboard");
+        compare(settingSpy.signalArguments[0][1], false);
+        // The view shows what the setting says.
+        verify(share.checked);
+        section.shareClipboard = false;
+        verify(!share.checked);
+    }
+
     function test_the_navigation_bar_switches_at_once() {
         const section = makeSection({
             "navbarAvailable": true

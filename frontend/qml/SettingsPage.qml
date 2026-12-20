@@ -132,6 +132,7 @@ ImagesSettings {
             reconnectKnown: tuning.reconnectKnown
             navbar: Settings.values.androidNavbar !== false
             navbarAvailable: settings.navbarAvailable
+            shareClipboard: Settings.values.shareClipboard !== false
             busy: tuning.busy
             error: tuning.error
             onFollowWindowRequested: (follow) => {

@@ -104,6 +104,16 @@ void AndroidDisplay::setFpsCap(int cap)
     pace();
 }
 
+void AndroidDisplay::setShareClipboard(bool share)
+{
+    if (m_shareClipboard == share)
+        return;
+    m_shareClipboard = share;
+    if (m_clipboard)
+        m_clipboard->setShared(share);
+    emit shareClipboardChanged();
+}
+
 void AndroidDisplay::pace()
 {
     auto *output = qobject_cast<QWaylandQuickOutput *>(m_output);
@@ -162,7 +172,8 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
         new Viewporter(compositor);
     }
     // The desktop's clipboard and Android's, as one.
-    new Clipboard(compositor);
+    m_clipboard = new Clipboard(compositor);
+    m_clipboard->setShared(m_shareClipboard);
     m_output = output;
     m_pacer.setTimerType(Qt::PreciseTimer);
     connect(&m_pacer, &QChronoTimer::timeout, this, [this] {

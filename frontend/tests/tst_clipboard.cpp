@@ -386,6 +386,40 @@ private slots:
         QVERIFY(!android.selection);
     }
 
+    void nothingIsSharedWhenSwitchedOff()
+    {
+        start(u"the desktop's"_s);
+        Android android;
+        QVERIFY(boot(android));
+        QVERIFY(android.selection);
+
+        // Android is told that the desktop's text is gone.
+        m_clipboard->setShared(false);
+        QVERIFY(!m_clipboard->shared());
+        QVERIFY(android.pumpUntil([&] { return android.selections == 2; }));
+        QVERIFY(!android.selection);
+        // The desktop's next text isn't told, also not with the keyboard.
+        QGuiApplication::clipboard()->setText(u"secret"_s);
+        m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
+        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
+        QVERIFY(android.pumpUntil([&] { return android.selections == 3; }));
+        QVERIFY(!android.selection);
+        // And what Android copies stays there, unasked for.
+        android.copy("Android's");
+        for (int i = 0; i < 30; ++i)
+            android.pump();
+        QVERIFY(android.asked.isEmpty());
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"secret"_s);
+
+        // On again: what the desktop has now.
+        m_clipboard->setShared(true);
+        QVERIFY(android.pumpUntil([&] { return android.selections == 4 && android.selection; }));
+        QCOMPARE(android.paste("text/plain"), "secret"_ba);
+        android.copy("shared again");
+        QVERIFY(android.pumpUntil(
+                [&] { return QGuiApplication::clipboard()->text() == u"shared again"_s; }));
+    }
+
     void theSameTextCopiedAgainIsSetAgain()
     {
         // The desktop may have refused it the first time.

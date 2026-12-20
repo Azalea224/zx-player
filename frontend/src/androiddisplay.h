@@ -11,6 +11,8 @@
 #include <QWaylandSeat>
 #include <QtQml/qqmlregistration.h>
 
+class Clipboard;
+
 /// The window as Android's display (docs/frontend.md, F7): what its Wayland
 /// compositor needs that QML can't set up.
 class AndroidDisplay : public QObject
@@ -32,6 +34,10 @@ class AndroidDisplay : public QObject
     /// The most frames a second Android is told its screen shows, or 0 for
     /// the monitor's own rate (refreshFor). Android reads it as it starts.
     Q_PROPERTY(int fpsCap READ fpsCap WRITE setFpsCap NOTIFY fpsCapChanged)
+    /// Text copied on the desktop can be pasted in Android, and the other
+    /// way (clipboard.h). The setting `shareClipboard`.
+    Q_PROPERTY(bool shareClipboard READ shareClipboard WRITE setShareClipboard NOTIFY
+                       shareClipboardChanged)
     /// The rate Android's screen was last given, in frames a second.
     Q_PROPERTY(qreal refreshRate READ refreshRate NOTIFY screenSizeChanged)
     /// The compositor's seat, which Android's input goes through, once set up.
@@ -98,6 +104,8 @@ public:
 
     QString socketName() const { return m_socketName; }
     int fpsCap() const { return m_fpsCap; }
+    bool shareClipboard() const { return m_shareClipboard; }
+    void setShareClipboard(bool share);
     void setFpsCap(int cap);
     qreal refreshRate() const { return m_refresh / 1000.0; }
     QSize screenSize() const { return m_screenSize; }
@@ -155,6 +163,7 @@ public:
 signals:
     void screenSizeChanged();
     void fpsCapChanged();
+    void shareClipboardChanged();
     void seatChanged();
     void screenshotDirChanged();
     void screenshotSaved(const QString &path);
@@ -171,6 +180,8 @@ private:
     QSize m_screenSize { 1280, 720 };
     bool m_screenFixed = false;
     int m_fpsCap = 0;
+    bool m_shareClipboard = true;
+    Clipboard *m_clipboard = nullptr;
     /// In mHz.
     int m_refresh = 60'000;
     QWaylandCompositor *m_compositor = nullptr;

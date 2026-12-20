@@ -31,6 +31,9 @@ WaylandCompositor {
     // The screen's shape: "16:9", or anything else for the stage's own.
     property string shape: ""
     property int fpsCap: 0
+    // Text copied on the desktop can be pasted in Android, and the other
+    // way (the setting `shareClipboard`).
+    property bool sharesClipboard: true
     // Android's screen for the stage as it is.
     readonly property size screenTarget: AndroidDisplay.renderSize(stageSize, renderMode, shape)
     // Every window of Android's that is open, overlays too, which get no
@@ -51,8 +54,10 @@ WaylandCompositor {
 
     socketName: AndroidDisplay.socketName
     onFpsCapChanged: AndroidDisplay.fpsCap = fpsCap
+    onSharesClipboardChanged: AndroidDisplay.shareClipboard = sharesClipboard
     Component.onCompleted: {
         AndroidDisplay.fpsCap = fpsCap;
+        AndroidDisplay.shareClipboard = sharesClipboard;
         AndroidDisplay.setUp(waylandCompositor, output);
     }
 

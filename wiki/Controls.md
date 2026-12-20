@@ -209,6 +209,19 @@ every app, so apps get that space; the rail's Back and Android home do
 its work. It takes effect at once and needs adb (the package
 `android-tools`).
 
+### Share the clipboard with Android
+
+Since 0.4.3. Text you copy on your computer can be pasted in Android's
+apps, and text you copy in an Android app can be pasted on your
+computer. It is text only, and there is nothing to install for it.
+Android gets what you copied elsewhere once you use zx-player's window
+again, not while it is in the background.
+
+It is on unless you turn it off (Settings, Display). While it is on,
+Android's apps can read what you last copied on your computer whenever
+the window is in use, a password included: turn it off if you don't
+want that. It needs an Android image from March 2025 or newer.
+
 ## Other things that help games
 
 - **GameMode while an app is open** (Settings, Performance): asks

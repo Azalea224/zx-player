@@ -1072,18 +1072,27 @@ Android on the desktop, with nothing to install or switch on
   clipboard while it has the keyboard, and the desktop takes its text
   only after a key or a click in it: Android sees what was copied
   elsewhere once the window is used again, not while it is in the
-  background. There is no switch for it yet: every Android app that may
-  read Android's clipboard reads the desktop's text that way.
+  background.
+* **The switch.** Settings, Display, "Share the clipboard with
+  Android": the setting `shareClipboard`, on unless turned off, since
+  every Android app that may read Android's clipboard reads the
+  desktop's text this way. Off, Android is told at once that there is
+  no selection, in place of the desktop's text it had, nothing of the
+  desktop's is offered to it, and what it copies is never asked for.
+  On again, it is offered what the desktop has then.
 * **Checks.** `tst_clipboard` has Android's side as a Wayland client
   inside the test, on a compositor with the offscreen platform: both
-  directions, only the keyboard's owner told, an empty clipboard and
+  directions, switched off and on again, only the keyboard's owner told, an empty clipboard and
   one without text, a text longer than a pipe holds and one too long
   to pass on, the same text copied twice, a client that
   leaves in the middle. Seen in headless sway with the real daemon and
-  Android (integration doc §2.2). There Qt could set sway's clipboard
-  only after a click and a key from the tools (`vpc`, `wtype`): a
-  headless seat has no input of its own, and a Qt program alone had the
-  same refused. **Not seen on the desktop (Hyprland).**
+  Android (integration doc §2.2), and the switch there too: off,
+  sway's text pasted as nothing and a text copied in Android stayed
+  there; on again, both went through. There Qt could set sway's
+  clipboard only after a click and a key from the tools (`vpc`,
+  `wtype`): a headless seat has no input of its own, and a Qt program
+  alone had the same refused. On the desktop (Hyprland) the maintainer
+  found it working, 2026-12-20, before the switch was built.
 
 ### Questions
 

@@ -109,6 +109,8 @@ public:
     ~State() override;
 
     QString text() const { return m_text; }
+    bool shared() const { return m_shared; }
+    void setShared(bool shared);
 
 private:
     /// What a protocol object of ours carries.
@@ -167,8 +169,10 @@ private:
     int m_readFd = -1;
     QSocketNotifier *m_readNotifier = nullptr;
     QByteArray m_read;
-    /// The text both sides have: what was last passed either way.
+    /// The text both sides have: what was last passed either way. None
+    /// while nothing is shared.
     QString m_text;
+    bool m_shared = true;
 };
 
 // Filled in by name: a newer libwayland has more requests in these than
@@ -323,6 +327,8 @@ void Clipboard::State::setSelection(wl_client *, wl_resource *device, wl_resourc
     if (!source)
         return;
     self->m_source = source;
+    if (!self->m_shared)
+        return;
     const auto &types = static_cast<Node *>(wl_resource_get_user_data(source))->types;
     for (const char *type : TextTypes) {
         if (types.contains(type)) {
@@ -360,8 +366,28 @@ void Clipboard::State::offerTo(wl_resource *device)
     wl_data_device_send_selection(device, offer);
 }
 
+void Clipboard::State::setShared(bool shared)
+{
+    if (m_shared == shared)
+        return;
+    m_shared = shared;
+    if (shared) {
+        // What the desktop has now. What Android copied meanwhile stays
+        // Android's until it copies again.
+        desktopChanged();
+        return;
+    }
+    // Android is told that the desktop's text is gone, and what was
+    // being read from it is dropped.
+    endRead();
+    m_text.clear();
+    offerToFocus();
+}
+
 void Clipboard::State::desktopChanged()
 {
+    if (!m_shared)
+        return;
     const QMimeData *data = QGuiApplication::clipboard()->mimeData();
     QString text = data && data->hasText() ? data->text() : QString();
     // Android's hwcomposer reads every selection whole, whenever it is
@@ -478,4 +504,14 @@ Clipboard::~Clipboard() = default;
 QString Clipboard::text() const
 {
     return m_state->text();
+}
+
+bool Clipboard::shared() const
+{
+    return m_state->shared();
+}
+
+void Clipboard::setShared(bool shared)
+{
+    m_state->setShared(shared);
 }

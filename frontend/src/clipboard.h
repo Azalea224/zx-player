@@ -36,6 +36,12 @@ public:
     /// The text both sides have, as far as this knows.
     QString text() const;
 
+    /// Whether anything is passed on, which it is unless set otherwise.
+    /// Not shared, Android is told of no selection, also in place of the
+    /// one it was told of before, and what it copies stays in Android.
+    bool shared() const;
+    void setShared(bool shared);
+
     /// The most text passed on either way, in bytes of UTF-8: what is
     /// longer stays where it was copied. Android moves a clipboard in one
     /// binder call, which holds less than 1 MiB of its two-byte text.

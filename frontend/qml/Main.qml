@@ -838,6 +838,7 @@ ApplicationWindow {
         // "One shape").
         shape: Settings.values.screenShape ?? "16:9"
         fpsCap: Settings.values.fpsCap ?? 0
+        sharesClipboard: Settings.values.shareClipboard !== false
         // Android's screen when Android starts: the stage beside the rail.
         stageSize: Qt.size(Math.round((pages.width - AndroidDisplay.railWidth) * window.pixelRatio), Math.round(pages.height * window.pixelRatio))
     }
