@@ -31,8 +31,8 @@ rather than repeat it.
 - Optional: `android-tools` (adb: uninstalling without Android's dialog,
   hiding Android's navigation bar, and since 0.4.2
   XAPK, APKS and APKM files), `nftables` (faster Play Store
-  downloads), `python-pyclip` with `wl-clipboard` (the clipboard between
-  the desktop and Android), `gamemode`, the Rubik font (`ttf-rubik-vf`).
+  downloads), `python-pyclip` with `wl-clipboard` (Waydroid's clipboard
+  service), `gamemode`, the Rubik font (`ttf-rubik-vf`).
 - **On an Nvidia card:** waydroid-nvidia, or Android draws on the CPU
   (see [[Nvidia]]).
 

@@ -18,7 +18,7 @@ depends=('waydroid' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'curl'
 makedepends=('git' 'cargo' 'cmake' 'ninja')
 optdepends=('nftables: download apps over TCP, from Settings'
             'android-tools: adb, for what Waydroid has no interface for'
-            "python-pyclip: the clipboard between the desktop and Android (Waydroid's own service)"
+            'python-pyclip: needed by Waydroid for its clipboard service'
             'wl-clipboard: what python-pyclip copies and pastes with on Wayland'
             'ttf-rubik-vf: the font the window is designed in'
             'qqc2-desktop-style: the KDE desktop look, with QT_QUICK_CONTROLS_STYLE=org.kde.desktop')

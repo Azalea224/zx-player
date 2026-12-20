@@ -62,7 +62,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
     // A forwarder's end is a failure, which the unit restarts the daemon
-    // after; the new one finds the running session again.
+    // after (Restart=on-failure).
     let res = service::until_shutdown(shutdown, fwd, images).await;
     if let Err(e) = &res {
         error!("{e}");

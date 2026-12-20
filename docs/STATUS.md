@@ -24,7 +24,11 @@ Both need a changelog entry at the next version.
   (Arch's `extra`) and `wl-clipboard` are optional dependencies of the
   three packages, and README, the wiki and packaging.md say what to
   install beside the AppImage. Not installed on this machine by this
-  work, and a copy and paste not seen in the window.
+  work, and not seen with Android. Headless with the stand-in daemon,
+  wl-clipboard's selection on the window's compositor did not reach
+  sway's clipboard, nor the other way (integration doc §2.2): pyclip
+  may not be all the window needs for the desktop's clipboard, which is
+  roadmap 6.3. The maintainer's own try with Android decides.
 
 ## Handoff after 0.4.2 (2026-12-06)
 

@@ -139,7 +139,14 @@ through wl-clipboard's `wl-copy` and `wl-paste`, which run in the
 session's environment: on the `WAYLAND_DISPLAY` the session was started
 with, which is the window's own compositor (§6, "Which compositor").
 zx-player does nothing for the clipboard itself (roadmap 6.3). *Not seen
-on this machine: pyclip isn't installed here (2026-12-20).*
+with Android: pyclip isn't installed on this machine (2026-12-20). Seen
+that day in headless sway with the stand-in daemon, without Android:
+`wl-copy` on the window's compositor set a selection that `wl-paste`
+read back there, and no tab appeared for it; sway's `wl-paste` said
+"Nothing is copied", and what `wl-copy` put on sway's clipboard never
+reached a `wl-paste` on the window's compositor, which waited until its
+timeout. So in the window the service may reach only the window's own
+clipboard, not the desktop's.*
 
 ### 2.3 What Waydroid does *not* expose on D-Bus
 
