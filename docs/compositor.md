@@ -51,8 +51,9 @@ hardware:
   finger and for the controls (F8), and the keyboard, with mapped keys
   held back.
 * The life cycle decided on 2026-12-01: Android stops with the window.
-* Later: pointer capture for mouse look, a clipboard bridge to the
-  desktop, gamepads.
+* The clipboard, shared with the desktop's (frontend.md, "The
+  clipboard").
+* Later: pointer capture for mouse look, gamepads.
 
 ## The options
 

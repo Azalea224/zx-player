@@ -1,5 +1,6 @@
 #include "androiddisplay.h"
 
+#include "clipboard.h"
 #include "viewporter.h"
 
 #include <QCoreApplication>
@@ -160,6 +161,8 @@ void AndroidDisplay::setUp(QWaylandCompositor *compositor, QWaylandOutput *outpu
     } else {
         new Viewporter(compositor);
     }
+    // The desktop's clipboard and Android's, as one.
+    new Clipboard(compositor);
     m_output = output;
     m_pacer.setTimerType(Qt::PreciseTimer);
     connect(&m_pacer, &QChronoTimer::timeout, this, [this] {

@@ -37,6 +37,7 @@ qt_add_qml_module(zxplayer_core
         src/backgroundmode.h src/backgroundmode.cpp
         src/changequeue.h src/changequeue.cpp
         src/compatlist.h src/compatlist.cpp
+        src/clipboard.h src/clipboard.cpp
         src/controlpresets.h src/controlpresets.cpp
         src/controls.h src/controls.cpp
         src/daemonclient.h src/daemonclient.cpp
@@ -46,6 +47,7 @@ qt_add_qml_module(zxplayer_core
         src/imagesmodel.h src/imagesmodel.cpp
         src/installhints.h src/installhints.cpp
         src/networkmodel.h src/networkmodel.cpp
+        src/qtglobals.h src/qtglobals.cpp
         src/settings.h src/settings.cpp
         src/storesmodel.h src/storesmodel.cpp
         src/touchmapper.h src/touchmapper.cpp

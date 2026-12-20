@@ -385,6 +385,8 @@ of it; its head lists the commands.
 * **Android's windows** as the tabs' model (F7), with stand-in toplevels
   (`tst_androidwindows`), and Android's screen, file names and
   screenshots (`tst_androiddisplay`).
+* **The clipboard** against a Wayland client that plays Android's
+  hwcomposer (`tst_clipboard`).
 * **Button mapping** (F8): the profiles and their files (`tst_controls`),
   and the touches from keys on a fake clock: fingers, the D-pad, swipes,
   repeats, the limit of ten (`tst_touchmapper`). The editor is a QML test
@@ -1035,6 +1037,49 @@ with the current tab in a rounded outline. Built the same day:
 * **Not yet:** on the desktop with real keys (the screen was locked), a
   game with controls by hand, and changing a swipe's duration or a
   repeat's rate (as when added). Later: gamepads, mouse look.
+
+### The clipboard (2026-12-20)
+
+Text copied on the desktop can be pasted in Android, and text copied in
+Android on the desktop, with nothing to install or switch on
+(`src/clipboard.h`).
+
+* **Why the window does it.** Android's hwcomposer keeps Android's
+  clipboard as a Wayland client does, on the window's compositor
+  (integration doc §2.2). Qt's compositor has `wl_data_device_manager`,
+  but it only passes a selection from one of its clients to another,
+  and Android is the only client. `retainedSelection` and
+  `overrideSelection` would be Qt's way to take part; they offer the
+  desktop's text only to the client that has the keyboard at that
+  moment, through a lookup that crashes if that client has no data
+  device, and what they retain comes out of a virtual function that a
+  QML `WaylandCompositor` can't override.
+* **How.** `Clipboard` is that global instead of Qt's, which stays
+  hidden from clients like Qt's viewporter (`src/qtglobals.h`: a
+  display has one filter for its globals, shared by both). A selection
+  Android sets is read, as the best text type it offers, and set as
+  `QClipboard`'s text. The desktop's text is offered to Android as the
+  selection when `QClipboard` says it changed and whenever a window of
+  Android's gets the keyboard, which is when Android's hwcomposer is
+  sure to listen. Only libwayland and Qt's public API, so it is there
+  with any Qt.
+* **Limits.** Text only, as Android's side is; at most 4 MiB from
+  Android in one copy; no drag and drop. The window is a Wayland client
+  of the desktop like any other, so it learns of the desktop's
+  clipboard while it has the keyboard, and the desktop takes its text
+  only after a key or a click in it: Android sees what was copied
+  elsewhere once the window is used again, not while it is in the
+  background. There is no switch for it yet: every Android app that may
+  read Android's clipboard reads the desktop's text that way.
+* **Checks.** `tst_clipboard` has Android's side as a Wayland client
+  inside the test, on a compositor with the offscreen platform: both
+  directions, the keyboard's owner told again, an empty clipboard and
+  one without text, a text longer than a pipe holds, a client that
+  leaves in the middle. Seen in headless sway with the real daemon and
+  Android (integration doc §2.2). There Qt could set sway's clipboard
+  only after a click and a key from the tools (`vpc`, `wtype`): a
+  headless seat has no input of its own, and a Qt program alone had the
+  same refused. **Not seen on the desktop (Hyprland).**
 
 ### Questions
 

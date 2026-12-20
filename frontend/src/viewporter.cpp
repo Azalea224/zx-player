@@ -1,5 +1,7 @@
 #include "viewporter.h"
 
+#include "qtglobals.h"
+
 #include <QLoggingCategory>
 #include <QPointer>
 #include <QSet>
@@ -130,17 +132,13 @@ Viewporter::Viewporter(QWaylandCompositor *compositor)
     // deletes itself, so it can't be deleted here (that crashed when the
     // window closed), and its global can't be reached to remove it.
     // Clients would use that one, the later global, so the display hides
-    // every viewporter global but this one from them. Qt sets no filter
-    // of its own. The display goes before this object does, so the filter
-    // never outlives what it points to.
-    wl_display_set_global_filter(
-            compositor->display(),
-            [](const wl_client *, const wl_global *global, void *ours) {
-                return qstrcmp(wl_global_get_interface(global)->name, "wp_viewporter") != 0
-                        || wl_global_get_user_data(global) == ours;
-            },
-            static_cast<QtWaylandServer::wp_viewporter *>(m_global.get()));
+    // every viewporter global but this one from them (qtglobals.h).
+    QtGlobals::showOnlyOurs(compositor->display(), "wp_viewporter",
+                            static_cast<QtWaylandServer::wp_viewporter *>(m_global.get()));
     qCDebug(lc) << "Qt's viewporter hidden from clients";
 }
 
-Viewporter::~Viewporter() = default;
+Viewporter::~Viewporter()
+{
+    QtGlobals::forget(static_cast<QtWaylandServer::wp_viewporter *>(m_global.get()));
+}
