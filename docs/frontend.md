@@ -1058,13 +1058,16 @@ Android on the desktop, with nothing to install or switch on
   hidden from clients like Qt's viewporter (`src/qtglobals.h`: a
   display has one filter for its globals, shared by both). A selection
   Android sets is read, as the best text type it offers, and set as
-  `QClipboard`'s text. The desktop's text is offered to Android as the
-  selection when `QClipboard` says it changed and whenever a window of
-  Android's gets the keyboard, which is when Android's hwcomposer is
-  sure to listen. Only libwayland and Qt's public API, so it is there
+  `QClipboard`'s text. The desktop's text is offered as the selection to
+  the client whose window has the keyboard, and to no other, as the
+  protocol has it: when it gets the keyboard, and when `QClipboard`
+  says it changed. Android's hwcomposer needs the first, since it
+  starts to listen only some time after it asked for its data device;
+  told as it asked, wl-clipboard's `wl-paste` crashed. Only libwayland and Qt's public API, so it is there
   with any Qt.
-* **Limits.** Text only, as Android's side is; at most 4 MiB from
-  Android in one copy; no drag and drop. The window is a Wayland client
+* **Limits.** Text only, as Android's side is; at most 256 KiB either
+  way, since Android moves a clipboard in one binder call; no drag and
+  drop. The window is a Wayland client
   of the desktop like any other, so it learns of the desktop's
   clipboard while it has the keyboard, and the desktop takes its text
   only after a key or a click in it: Android sees what was copied
@@ -1073,8 +1076,9 @@ Android on the desktop, with nothing to install or switch on
   read Android's clipboard reads the desktop's text that way.
 * **Checks.** `tst_clipboard` has Android's side as a Wayland client
   inside the test, on a compositor with the offscreen platform: both
-  directions, the keyboard's owner told again, an empty clipboard and
-  one without text, a text longer than a pipe holds, a client that
+  directions, only the keyboard's owner told, an empty clipboard and
+  one without text, a text longer than a pipe holds and one too long
+  to pass on, the same text copied twice, a client that
   leaves in the middle. Seen in headless sway with the real daemon and
   Android (integration doc §2.2). There Qt could set sway's clipboard
   only after a click and a key from the tools (`vpc`, `wtype`): a

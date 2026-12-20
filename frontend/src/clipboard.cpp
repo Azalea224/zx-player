@@ -145,6 +145,8 @@ private:
     void desktopChanged();
     /// Tells `device`'s client of the selection: our text, or none.
     void offerTo(wl_resource *device);
+    /// Tells the client that has the keyboard, if one has.
+    void offerToFocus();
     /// Android's selection is no longer the one, and what was being read
     /// of it is dropped.
     void dropSource(bool cancel);
@@ -154,6 +156,7 @@ private:
     void flush();
 
     wl_display *m_display;
+    QPointer<QWaylandSeat> m_seat;
     wl_global *m_global;
     wl_listener m_displayGone;
     QList<wl_resource *> m_devices;
@@ -210,6 +213,7 @@ const struct wl_data_offer_interface Clipboard::State::offerRequests = [] {
 Clipboard::State::State(QWaylandCompositor *compositor, QObject *parent)
     : QObject(parent)
     , m_display(compositor->display())
+    , m_seat(compositor->defaultSeat())
     , m_global(wl_global_create(m_display, &wl_data_device_manager_interface, 3, this, bind))
 {
     // Qt's own global of the interface stays, unseen (qtglobals.h).
@@ -226,23 +230,14 @@ Clipboard::State::State(QWaylandCompositor *compositor, QObject *parent)
     wl_display_add_destroy_listener(m_display, &m_displayGone);
 
     QClipboard *desktop = QGuiApplication::clipboard();
-    m_text = desktop->text();
     connect(desktop, &QClipboard::dataChanged, this, &State::desktopChanged);
-    // The selection is told to whoever gets the keyboard, as the protocol
-    // has it. Android's hwcomposer depends on that: it starts to listen
-    // some time after it asked for its data device, so what it was told
-    // then is lost on it (seen 2026-12-20).
-    connect(compositor->defaultSeat(), &QWaylandSeat::keyboardFocusChanged, this,
-            [this](QWaylandSurface *focus) {
-                if (!focus || !focus->client() || !m_display)
-                    return;
-                const wl_client *client = focus->client()->client();
-                for (wl_resource *device : std::as_const(m_devices)) {
-                    if (wl_resource_get_client(device) == client)
-                        offerTo(device);
-                }
-                flush();
-            });
+    desktopChanged();
+    // The selection is told to whoever gets the keyboard, and to nobody
+    // else, as the protocol has it. Android's hwcomposer depends on the
+    // first: it starts to listen some time after it asked for its data
+    // device. wl-clipboard depends on the second: its wl-paste crashed
+    // when it was told as it asked (both seen 2026-12-20).
+    connect(m_seat, &QWaylandSeat::keyboardFocusChanged, this, &State::offerToFocus);
 }
 
 Clipboard::State::~State()
@@ -312,8 +307,6 @@ void Clipboard::State::getDevice(wl_client *client, wl_resource *manager, uint32
     if (!device)
         return;
     self->m_devices.append(device);
-    // What the desktop has, for a client that listens already.
-    self->offerTo(device);
 }
 
 void Clipboard::State::sourceOffer(wl_client *, wl_resource *source, const char *type)
@@ -370,15 +363,32 @@ void Clipboard::State::offerTo(wl_resource *device)
 void Clipboard::State::desktopChanged()
 {
     const QMimeData *data = QGuiApplication::clipboard()->mimeData();
-    const QString text = data && data->hasText() ? data->text() : QString();
+    QString text = data && data->hasText() ? data->text() : QString();
+    // Android's hwcomposer reads every selection whole, whenever it is
+    // told of one, and hands it on in one binder call.
+    if (text.toUtf8().size() > MaxBytes) {
+        qCDebug(lc) << "the desktop's clipboard is too long for Android";
+        text.clear();
+    }
     // Also our own change coming back.
     if (text == m_text)
         return;
     qCDebug(lc) << "the desktop's clipboard for Android:" << text.size() << "characters";
     m_text = text;
     dropSource(true);
-    for (wl_resource *device : std::as_const(m_devices))
-        offerTo(device);
+    offerToFocus();
+}
+
+void Clipboard::State::offerToFocus()
+{
+    QWaylandSurface *focus = m_seat ? m_seat->keyboardFocus() : nullptr;
+    if (!focus || !focus->client() || !m_display)
+        return;
+    const wl_client *client = focus->client()->client();
+    for (wl_resource *device : std::as_const(m_devices)) {
+        if (wl_resource_get_client(device) == client)
+            offerTo(device);
+    }
     flush();
 }
 
@@ -428,19 +438,18 @@ void Clipboard::State::readMore()
     }
     const QString text = QString::fromUtf8(m_read);
     endRead();
-    if (text.isEmpty() || text == m_text)
+    if (text.isEmpty())
         return;
     qCDebug(lc) << "Android's clipboard for the desktop:" << text.size() << "characters";
-    // Before the desktop says it changed, so that isn't passed back.
+    // Also a text it had before: the desktop may not have taken that one
+    // (it takes a selection only after input in the window), and nothing
+    // here knows whether it did. Remembered before the desktop says it
+    // changed, so that isn't passed back to Android.
+    const bool same = text == m_text;
     m_text = text;
     QGuiApplication::clipboard()->setText(text);
-    // Android's other clients, if it ever has any.
-    wl_client *from = m_source ? wl_resource_get_client(m_source) : nullptr;
-    for (wl_resource *device : std::as_const(m_devices)) {
-        if (wl_resource_get_client(device) != from)
-            offerTo(device);
-    }
-    flush();
+    if (same)
+        return;
 }
 
 void Clipboard::State::endRead()

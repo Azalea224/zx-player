@@ -18,9 +18,9 @@ class QWaylandCompositor;
 ///
 /// * a selection Android sets is read and becomes the desktop's
 ///   clipboard (QClipboard);
-/// * the desktop's clipboard is offered to Android as the selection:
-///   whenever it changes, and whenever a window of Android's gets the
-///   keyboard.
+/// * the desktop's clipboard is offered as the selection to the client
+///   whose window has the keyboard: when it gets the keyboard, and
+///   whenever the clipboard changes while it has it.
 ///
 /// Text only, as Android's side is. No drag and drop. It uses libwayland
 /// and Qt's public API alone.
@@ -36,9 +36,10 @@ public:
     /// The text both sides have, as far as this knows.
     QString text() const;
 
-    /// The most text taken from Android in one copy, in bytes: what is
-    /// longer is not passed on.
-    static constexpr qsizetype MaxBytes = 4 * 1024 * 1024;
+    /// The most text passed on either way, in bytes of UTF-8: what is
+    /// longer stays where it was copied. Android moves a clipboard in one
+    /// binder call, which holds less than 1 MiB of its two-byte text.
+    static constexpr qsizetype MaxBytes = 256 * 1024;
 
 private:
     class State;

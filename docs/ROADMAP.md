@@ -409,10 +409,10 @@ none blocks an Arch release.
 - [ ] **6.1** (0.7.0) Desktop shortcuts per app, a Settings toggle, off
   by default; `Exec` names the AppImage where that is what runs.
 - [ ] **6.2** (0.7.0) Files to and from Android; "Open media folder".
-- [x] **6.3** (0.7.0) The clipboard between desktop and Android.
+- [ ] **6.3** (0.7.0) The clipboard between desktop and Android.
   *Text, both ways, built 2026-12-20 (frontend.md, "The clipboard") and
-  seen in headless sway with the real Android; not yet seen on the
-  desktop.*
+  seen in headless sway with the real Android; open until it is seen on
+  the desktop, which decides whether it takes the window's text.*
 - [ ] **6.4** (0.7.0) Backup and restore.
 - [ ] **6.5** (0.7.0) Recording an app's tab with sound.
 - [ ] **6.6** (0.7.0) Rotation.

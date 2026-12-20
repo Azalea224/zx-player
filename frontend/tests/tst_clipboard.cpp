@@ -214,15 +214,31 @@ class TestClipboard : public QObject
         m_compositor->create();
         m_clipboard = new Clipboard(m_compositor);
     }
-    /// Android, connected, with its clipboard set up and told of the
-    /// selection once.
+    /// Android's window, on the compositor's side.
+    QWaylandSurface *m_window = nullptr;
+
+    /// Android, connected, with its clipboard set up and a window that
+    /// has the keyboard, so told of the selection once.
     bool boot(Android &android)
     {
-        if (!android.connectTo(m_socket)
-            || !android.pumpUntil([&] { return android.manager && android.seat; }))
+        if (!android.connectTo(m_socket) || !android.pumpUntil([&] {
+                return android.manager && android.seat && android.compositor;
+            }))
             return false;
         android.device = wl_data_device_manager_get_data_device(android.manager, android.seat);
         wl_data_device_add_listener(android.device, &Android::deviceListener, &android);
+        m_window = nullptr;
+        connect(m_compositor, &QWaylandCompositor::surfaceCreated, this,
+                [this](QWaylandSurface *surface) { m_window = surface; });
+        wl_compositor_create_surface(android.compositor);
+        if (!android.pumpUntil([&] { return m_window != nullptr; }))
+            return false;
+        // Asking for the data device tells it nothing.
+        for (int i = 0; i < 20; ++i)
+            android.pump();
+        if (android.selections != 0)
+            return false;
+        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
         return android.pumpUntil([&] { return android.selections == 1; });
     }
 
@@ -252,31 +268,28 @@ private slots:
         QCOMPARE(android.paste("STRING"), "from the desktop ✓"_ba);
     }
 
-    void theKeyboardsOwnerIsToldAgain()
+    void onlyTheKeyboardsOwnerIsTold()
     {
-        // Android's hwcomposer misses what it is told as it starts.
-        start(u"before Android"_s);
+        start(u"first"_s);
         Android android;
         QVERIFY(boot(android));
-        QWaylandSurface *window = nullptr;
-        connect(m_compositor, &QWaylandCompositor::surfaceCreated, this,
-                [&](QWaylandSurface *surface) { window = surface; });
-        wl_compositor_create_surface(android.compositor);
-        QVERIFY(android.pumpUntil([&] { return window != nullptr; }));
+        // Without the keyboard it hears of nothing.
+        m_compositor->defaultSeat()->setKeyboardFocus(nullptr);
+        QGuiApplication::clipboard()->setText(u"while away"_s);
         for (int i = 0; i < 20; ++i)
             android.pump();
         QCOMPARE(android.selections, 1);
-
-        m_compositor->defaultSeat()->setKeyboardFocus(window);
+        // With it again, it is told what there is now.
+        m_compositor->defaultSeat()->setKeyboardFocus(m_window);
         QVERIFY(android.pumpUntil([&] { return android.selections == 2; }));
-        QCOMPARE(android.paste("text/plain"), "before Android"_ba);
+        QCOMPARE(android.paste("text/plain"), "while away"_ba);
     }
 
     void anEmptyDesktopIsNoSelection()
     {
         start({ });
         Android android;
-        // Told at once, so that nothing waits for it.
+        // Told so, so that nothing waits for it.
         QVERIFY(boot(android));
         QVERIFY(!android.selection);
     }
@@ -358,14 +371,37 @@ private slots:
 
     void aLongTextGoesThroughWhole()
     {
-        // More than a pipe holds, both ways.
-        const QByteArray big = QByteArray(300 * 1024, 'a') + "end";
+        // More than a pipe holds.
+        const QByteArray big = QByteArray(200 * 1024, 'a') + "end";
         start({ });
         Android android;
         QVERIFY(boot(android));
         QGuiApplication::clipboard()->setText(QString::fromLatin1(big));
         QVERIFY(android.pumpUntil([&] { return android.selections == 2; }));
         QCOMPARE(android.paste("text/plain"), big);
+
+        // More than Android's clipboard moves: nothing to paste.
+        QGuiApplication::clipboard()->setText(QString(Clipboard::MaxBytes + 1, u'a'));
+        QVERIFY(android.pumpUntil([&] { return android.selections == 3; }));
+        QVERIFY(!android.selection);
+    }
+
+    void theSameTextCopiedAgainIsSetAgain()
+    {
+        // The desktop may have refused it the first time.
+        start({ });
+        Android android;
+        QVERIFY(boot(android));
+        android.copy("twice");
+        QVERIFY(android.pumpUntil(
+                [&] { return QGuiApplication::clipboard()->text() == u"twice"_s; }));
+        // Something else took the desktop's clipboard unseen.
+        QSignalBlocker unseen(QGuiApplication::clipboard());
+        QGuiApplication::clipboard()->setText(u"other"_s);
+        unseen.unblock();
+        android.copy("twice");
+        QVERIFY(android.pumpUntil(
+                [&] { return QGuiApplication::clipboard()->text() == u"twice"_s; }));
     }
 
     void aClientThatLeavesIsNoHarm()

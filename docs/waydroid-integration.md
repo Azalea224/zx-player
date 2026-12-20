@@ -159,9 +159,10 @@ which:
   Waydroid still registers it, and newer images never call it.
   **zx-player does not support this way, and pyclip is no dependency of
   its packages:** on the window's compositor `wl-paste` opens a window
-  of its own to get the keyboard, which takes it from the open app, and
-  with nothing copied it waited without end (seen headless 2026-12-20,
-  with the stand-in daemon).
+  of its own to get the keyboard, which takes it from the open app
+  (seen headless 2026-12-20, with the stand-in daemon). With Qt's own
+  global, before the window had its own, it then waited without end
+  when nothing was copied; with the window's it answers either way.
 
 → The window serves `wl_data_device_manager` itself, with the desktop's
 clipboard behind it (frontend.md, "The clipboard"). *Seen 2026-12-20 on
@@ -169,7 +170,8 @@ the verification machine, in headless sway with the real daemon, system
 image of 2026-09-27 and waydroid-nvidia 0.4.0: `lshal` lists
 `IWaydroidClipboard/default`; text copied in sway was pasted into
 Settings' search field, also when it was copied before Android started;
-text copied in that field was sway's clipboard afterwards.*
+text copied in that field was sway's clipboard afterwards. pyclip was
+not installed, and `service list` had no `waydroidclipboard`.*
 
 ### 2.3 What Waydroid does *not* expose on D-Bus
 
