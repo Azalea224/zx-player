@@ -49,21 +49,25 @@ async fn main() -> anyhow::Result<()> {
         backend.subscribe_apps(),
         backend.subscribe_background(),
     ));
-    let images = backend.subscribe_images();
-    let images_conn = conn.clone();
-    tokio::spawn(async move {
-        if let Err(e) = service::forward_images(images_conn, images).await {
-            error!("images signal forwarder exited: {e}");
-        }
-    });
+    let images = tokio::spawn(service::forward_images(
+        conn.clone(),
+        backend.subscribe_images(),
+    ));
 
     let mut term = signal(SignalKind::terminate())?;
-    tokio::select! {
-        _ = tokio::signal::ctrl_c() => {}
-        _ = term.recv() => {}
-        res = fwd => error!("property forwarder exited: {res:?}"),
+    let shutdown = async {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    };
+    // A forwarder's end is a failure, which the unit restarts the daemon
+    // after; the new one finds the running session again.
+    let res = service::until_shutdown(shutdown, fwd, images).await;
+    if let Err(e) = &res {
+        error!("{e}");
     }
     // The Waydroid session lives in its own systemd unit and outlives us by design.
     info!("shutting down");
-    Ok(())
+    res
 }

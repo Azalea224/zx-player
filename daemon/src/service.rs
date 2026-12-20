@@ -801,6 +801,35 @@ pub async fn forward_images(
     }
 }
 
+/// The daemon's life after its start: until `shutdown` (a signal) ends it
+/// well, or a signal forwarder ends, which is an error for `main` to
+/// leave with. Without the forwarders no client hears of a change, and a
+/// daemon that left with 0 then would not be restarted by its unit
+/// (`Restart=on-failure`).
+///
+/// `changes` (`forward_changes`) never ends by itself: the backend keeps
+/// the status sender for the daemon's life. `images` (`forward_images`)
+/// may, without an error, for a backend that never sends: only its error
+/// or panic counts.
+pub async fn until_shutdown(
+    shutdown: impl std::future::Future<Output = ()>,
+    mut changes: JoinHandle<zbus::Result<()>>,
+    mut images: JoinHandle<zbus::Result<()>>,
+) -> anyhow::Result<()> {
+    tokio::pin!(shutdown);
+    let mut images_open = true;
+    loop {
+        tokio::select! {
+            _ = &mut shutdown => return Ok(()),
+            res = &mut changes => anyhow::bail!("property forwarder exited: {res:?}"),
+            res = &mut images, if images_open => match res {
+                Ok(Ok(())) => images_open = false,
+                res => anyhow::bail!("images signal forwarder exited: {res:?}"),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1063,5 +1092,66 @@ mod tests {
         assert_eq!(gpu_of(&st), "software");
         let d = status_dict("fake", &["gpu"], st.clone());
         assert_eq!(d["gpu"].downcast_ref::<&str>().unwrap(), gpu_of(&st));
+    }
+
+    fn ends_with(res: zbus::Result<()>) -> JoinHandle<zbus::Result<()>> {
+        tokio::spawn(async move { res })
+    }
+    fn never_ends() -> JoinHandle<zbus::Result<()>> {
+        tokio::spawn(std::future::pending())
+    }
+    fn failure() -> zbus::Result<()> {
+        Err(zbus::Error::Failure("gone".into()))
+    }
+
+    #[tokio::test]
+    async fn a_signal_ends_the_daemon_well() {
+        assert!(until_shutdown(async {}, never_ends(), never_ends())
+            .await
+            .is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_property_forwarders_end_is_a_failure() {
+        let pending = std::future::pending::<()>;
+        for res in [failure(), Ok(())] {
+            let e = until_shutdown(pending(), ends_with(res), never_ends())
+                .await
+                .unwrap_err();
+            assert!(e.to_string().contains("property forwarder"), "{e}");
+        }
+        let panics = tokio::spawn(async { panic!("forwarder") });
+        assert!(until_shutdown(pending(), panics, never_ends())
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn the_images_forwarder_may_end_but_not_fail() {
+        let pending = std::future::pending::<()>;
+        let e = until_shutdown(pending(), never_ends(), ends_with(failure()))
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("images"), "{e}");
+        let panics = tokio::spawn(async { panic!("forwarder") });
+        assert!(until_shutdown(pending(), never_ends(), panics)
+            .await
+            .is_err());
+
+        // A backend without images: its forwarder ends at once, and the
+        // daemon lives on until the signal.
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let images = ends_with(Ok(()));
+        let run = tokio::spawn(until_shutdown(
+            async {
+                stopped.await.ok();
+            },
+            never_ends(),
+            images,
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!run.is_finished());
+        stop.send(()).unwrap();
+        assert!(run.await.unwrap().is_ok());
     }
 }
