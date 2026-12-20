@@ -3,6 +3,35 @@
 Each version's section is its GitHub release's notes
 (`.github/workflows/release.yml`, docs/packaging.md).
 
+## 0.4.3 (2026-12-20)
+
+Copy and paste between your computer and Android, and a service that
+comes back when part of it has died.
+
+* **The clipboard is shared with Android:** text copied on the computer
+  can be pasted in Android's apps, and text copied in an app on the
+  computer. Nothing is installed for it. It is text only, up to
+  256 KiB, and Android gets what was copied elsewhere once the window
+  is used again, not while it is in the background. It needs an
+  Android image from March 2025 or newer, which keeps Android's
+  clipboard in a way the window can reach.
+* **Its switch:** Settings, Display, "Share the clipboard with
+  Android", on unless you turn it off. While it is on, Android's apps
+  can read what you last copied on the computer whenever the window is
+  in use.
+* **The service is restarted when it can no longer tell windows of
+  changes:** `zx-playerd` left with success when the part that sends
+  its signals died, so systemd left it down and windows went stale. It
+  now leaves with a failure, which its unit restarts it after. Android
+  keeps running through that.
+
+Seen on one machine (Arch, Hyprland, waydroid-nvidia 0.4.0): the
+clipboard both ways and the switch in a headless window with Android,
+and the clipboard on the desktop. Not proven yet: the switch on the
+desktop; the clipboard in the AppImage, with another Android image or
+on another desktop; the service's restart by systemd after a real
+failure.
+
 ## 0.4.2 (2026-12-05)
 
 Games that come as several files, Android's size and model without a
