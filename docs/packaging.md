@@ -113,12 +113,7 @@ What it needs at run time, besides Qt (with Qt SVG, `qt6-svg`, for every
 icon; no icon theme, since the window carries its own for where none is
 installed): Waydroid, curl (Settings, update
 checks), polkit's pkexec (the password dialogs) and systemd's user
-session; nftables for "Download apps over TCP" (integration doc §6.18);
-python-pyclip, with wl-clipboard, for Waydroid's clipboard service
-(integration doc §2.2), an optional dependency of the three packages.
-The AppImage can't carry pyclip, since Waydroid runs in the system's
-Python: there it is `sudo python3 -m pip install pyclip
---break-system-packages` where the system has no package of it.
+session; nftables for "Download apps over TCP" (integration doc §6.18).
 Waydroid is in Arch's `extra` repository (or waydroid-nvidia-bin, from the
 AUR, which provides it).
 

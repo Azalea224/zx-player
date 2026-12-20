@@ -409,12 +409,10 @@ none blocks an Arch release.
 - [ ] **6.1** (0.7.0) Desktop shortcuts per app, a Settings toggle, off
   by default; `Exec` names the AppImage where that is what runs.
 - [ ] **6.2** (0.7.0) Files to and from Android; "Open media folder".
-- [ ] **6.3** (0.7.0) The clipboard between desktop and Android.
-  *Waydroid's own clipboard service needs pyclip, an optional
-  dependency of the packages since 2026-12-20. It copies and pastes on
-  the window's compositor, whose clipboard didn't cross to the
-  desktop's in a headless try without Android (integration doc §2.2):
-  to be seen with Android, and the window may have to pass it on.*
+- [x] **6.3** (0.7.0) The clipboard between desktop and Android.
+  *Text, both ways, built 2026-12-20 (frontend.md, "The clipboard") and
+  seen in headless sway with the real Android; not yet seen on the
+  desktop.*
 - [ ] **6.4** (0.7.0) Backup and restore.
 - [ ] **6.5** (0.7.0) Recording an app's tab with sound.
 - [ ] **6.6** (0.7.0) Rotation.

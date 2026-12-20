@@ -8,7 +8,7 @@ verification log), and for the frontend `docs/frontend.md`.
 
 ## After 0.4.2, not released (2026-12-20)
 
-Both need a changelog entry at the next version.
+The first two need a changelog entry at the next version.
 
 - **The daemon leaves with a failure when a signal forwarder dies**
   (GitHub issue 1): it left with 0, which `Restart=on-failure` doesn't
@@ -19,16 +19,22 @@ Both need a changelog entry at the next version.
   and SIGTERM seen to still leave with 0 on a private bus; a forwarder's
   death and systemd's restart after it not seen. The AppImage's own
   daemon has no unit and is not restarted.
-- **pyclip for the clipboard** (the maintainer): Waydroid's clipboard
-  service starts only with the Python module pyclip. `python-pyclip`
-  (Arch's `extra`) and `wl-clipboard` are optional dependencies of the
-  three packages, and README, the wiki and packaging.md say what to
-  install beside the AppImage. Not installed on this machine by this
-  work, and not seen with Android. Headless with the stand-in daemon,
-  wl-clipboard's selection on the window's compositor did not reach
-  sway's clipboard, nor the other way (integration doc §2.2): pyclip
-  may not be all the window needs for the desktop's clipboard, which is
-  roadmap 6.3. The maintainer's own try with Android decides.
+- **The clipboard between the desktop and Android** (roadmap 6.3, asked
+  for by the maintainer): text, both ways, with nothing to install. The
+  window serves `wl_data_device_manager` in place of Qt's, with the
+  desktop's clipboard behind it (`src/clipboard.h`; frontend.md, "The
+  clipboard"). Unit-tested, and seen in headless sway with the real
+  daemon and Android: sway's text pasted in Settings' search field,
+  also when copied before Android started, and text copied there read
+  back from sway. **Not seen on the desktop**, and the installed
+  zx-player is still 0.4.2 without it.
+- **pyclip is not what the clipboard needs.** It was added to the
+  packages as an optional dependency on 2026-12-20 and taken out again
+  the same day: images since March 2025 keep the clipboard in the
+  hwcomposer, over Wayland, and never call the session's Python service
+  that pyclip is for; on the window's compositor that service's
+  `wl-paste` takes the keyboard from the open app and can wait without
+  end (integration doc §2.2).
 
 ## Handoff after 0.4.2 (2026-12-06)
 

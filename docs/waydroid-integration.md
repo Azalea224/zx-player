@@ -129,24 +129,47 @@ having imported `WAYLAND_DISPLAY`.
 Session failure modes exit with **status 0** when the container isn't
 listening (`session_manager.py:97-105`), or **1** for env errors (`:63,67`).
 
-**The clipboard** is one of the session's own services
-(`session_manager.py:108`), and it starts only where the Python that runs
-Waydroid can import `pyclip` (`services/clipboard_manager.py:7-12,34-40`);
-without it the service is skipped with a line at debug level, and nothing
-is copied either way. pyclip is Arch's `python-pyclip`, an optional
-dependency of Waydroid's package and of ours, and on Wayland it works
-through wl-clipboard's `wl-copy` and `wl-paste`, which run in the
-session's environment: on the `WAYLAND_DISPLAY` the session was started
-with, which is the window's own compositor (§6, "Which compositor").
-zx-player does nothing for the clipboard itself (roadmap 6.3). *Not seen
-with Android: pyclip isn't installed on this machine (2026-12-20). Seen
-that day in headless sway with the stand-in daemon, without Android:
-`wl-copy` on the window's compositor set a selection that `wl-paste`
-read back there, and no tab appeared for it; sway's `wl-paste` said
-"Nothing is copied", and what `wl-copy` put on sway's clipboard never
-reached a `wl-paste` on the window's compositor, which waited until its
-timeout. So in the window the service may reach only the window's own
-clipboard, not the desktop's.*
+**The clipboard** has had two ways out of Android, and the image decides
+which:
+
+* **Images since March 2025: the hwcomposer, as a Wayland client.**
+  Android's clipboard goes through a service of the hwcomposer's,
+  `vendor.waydroid.clipboard@1.0::IWaydroidClipboard`
+  (`hwcomposer/WaydroidClipboard.cpp` in Waydroid's
+  `android_hardware_waydroid`, which is not in `refs/`; Android's side is
+  the patch "WayDroidClipboard: Switch to vendor.waydroid.clipboard
+  service" of 2025-03-19 in `android_vendor_waydroid`, which removes the
+  old interface). When an app copies, the hwcomposer makes a
+  `wl_data_source` with five text types (`text/plain;charset=utf-8`,
+  `UTF8_STRING`, `text/plain`, `TEXT`, `STRING`) and sets it as the
+  selection of its `wl_data_device`. When it is told of a selection
+  that offers one of those, it reads it at once, and that is what
+  Android pastes. It is text only, on the compositor the session was
+  started on, and nothing on the host is needed for it. It listens for
+  selections only some time after it asked for its data device, so the
+  compositor must tell it again when its window gets the keyboard, as
+  the protocol has it. waydroid-nvidia's hwcomposer has the same
+  service (its 0.4.0, by its symbols).
+* **Older images: the session's Python service.** `waydroid session`
+  registers the binder service `waydroidclipboard`
+  (`session_manager.py:108`, `interfaces/IClipboard.py`), but only where
+  its Python can import `pyclip` (`services/clipboard_manager.py:7-12,
+  34-40`; Arch's `python-pyclip`), which on Wayland runs wl-clipboard's
+  `wl-copy` and `wl-paste` on the session's `WAYLAND_DISPLAY`. Newer
+  Waydroid still registers it, and newer images never call it.
+  **zx-player does not support this way, and pyclip is no dependency of
+  its packages:** on the window's compositor `wl-paste` opens a window
+  of its own to get the keyboard, which takes it from the open app, and
+  with nothing copied it waited without end (seen headless 2026-12-20,
+  with the stand-in daemon).
+
+→ The window serves `wl_data_device_manager` itself, with the desktop's
+clipboard behind it (frontend.md, "The clipboard"). *Seen 2026-12-20 on
+the verification machine, in headless sway with the real daemon, system
+image of 2026-09-27 and waydroid-nvidia 0.4.0: `lshal` lists
+`IWaydroidClipboard/default`; text copied in sway was pasted into
+Settings' search field, also when it was copied before Android started;
+text copied in that field was sway's clipboard afterwards.*
 
 ### 2.3 What Waydroid does *not* expose on D-Bus
 
