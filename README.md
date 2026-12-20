@@ -48,7 +48,12 @@ chmod +x zx-player-*-x86_64.AppImage
 It needs glibc 2.39 or newer (Ubuntu 24.04, Linux Mint 22, Debian 13,
 Fedora 43 and newer), and no libfuse2. It carries its own Qt 6.12, fonts
 and zx-player's service, which it runs while the window is open, unless
-an installed zx-player's already runs. Waydroid stays yours to install.
+an installed zx-player's already runs. Waydroid stays yours to install,
+and so does what Waydroid itself looks for on the system: for the
+clipboard between the desktop and Android, the Python module pyclip
+(`python3-pyclip` or `python-pyclip` where the system has such a
+package, else `sudo python3 -m pip install pyclip
+--break-system-packages`) and wl-clipboard.
 `./zx-player-*.AppImage zxctl status` is the service's command line. It
 doesn't update itself: Settings says when a newer one is out, and you
 download that. Where the AppImage can't mount itself,
@@ -71,7 +76,7 @@ What the system needs:
 | To run | Waydroid, initialized, on a kernel with binder; a Wayland desktop; systemd's user session; polkit (`pkexec`); curl |
 | To build | Rust 1.80 or newer with cargo; CMake 3.21 or newer and a C++ compiler; ninja if you have it |
 | Qt | 6.8 or newer: Base, Declarative and Wayland Compositor, **with their private headers**, and Qt SVG to run. Tested with 6.12 only, and how Android draws with the GPU was built on 6.12 |
-| Optional | `adb` (android-tools), nftables, the Rubik font (the AppImage has it inside) |
+| Optional | `adb` (android-tools), nftables, pyclip for Waydroid's Python with wl-clipboard (the clipboard between the desktop and Android), the Rubik font (the AppImage has it inside) |
 
 Qt decides where this works. Debian 13, Ubuntu 26.04 and Fedora 43 and
 newer have a new enough one; Ubuntu 24.04 and Linux Mint 22 (Qt 6.4)

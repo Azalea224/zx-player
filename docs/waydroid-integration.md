@@ -129,6 +129,18 @@ having imported `WAYLAND_DISPLAY`.
 Session failure modes exit with **status 0** when the container isn't
 listening (`session_manager.py:97-105`), or **1** for env errors (`:63,67`).
 
+**The clipboard** is one of the session's own services
+(`session_manager.py:108`), and it starts only where the Python that runs
+Waydroid can import `pyclip` (`services/clipboard_manager.py:7-12,34-40`);
+without it the service is skipped with a line at debug level, and nothing
+is copied either way. pyclip is Arch's `python-pyclip`, an optional
+dependency of Waydroid's package and of ours, and on Wayland it works
+through wl-clipboard's `wl-copy` and `wl-paste`, which run in the
+session's environment: on the `WAYLAND_DISPLAY` the session was started
+with, which is the window's own compositor (§6, "Which compositor").
+zx-player does nothing for the clipboard itself (roadmap 6.3). *Not seen
+on this machine: pyclip isn't installed here (2026-12-20).*
+
 ### 2.3 What Waydroid does *not* expose on D-Bus
 
 * There is no state-change signal on either bus. The only events are

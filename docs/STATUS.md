@@ -1,10 +1,30 @@
 # zx-player status (handoff)
 
-Last updated 2026-12-06: **0.4.2 is released and installed**, see "Handoff after 0.4.2" just below. Before that, 2026-12-05 (the background mode and GameMode's try against the real service, roadmap 2.8; before it the density over adb and the device profile in Settings, and before them XAPK, APKS, APKM and OBB installs, all built after 0.4.1 and tried against Android that day: "Seen on a real Android, 2026-12-05"). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
+Last updated 2026-12-20 (see "After 0.4.2, not released"); before that 2026-12-06: **0.4.2 is released and installed**, see "Handoff after 0.4.2" just below. Before that, 2026-12-05 (the background mode and GameMode's try against the real service, roadmap 2.8; before it the density over adb and the device profile in Settings, and before them XAPK, APKS, APKM and OBB installs, all built after 0.4.1 and tried against Android that day: "Seen on a real Android, 2026-12-05"). 2026-12-04: **0.4.1 is tagged** (app stores: F-Droid, Aurora Store and Obtainium from Settings and Home, see "Stores" below), after **0.4.0** the same day (the 16:9 screen, fixed resolutions, the floating window's fit, the service's version and its restart banner, drawn touches, a wiki in `wiki/` and on GitHub; CHANGELOG.md has it all, and what is not proven yet). Before that, 2026-12-03, end of day: **0.3.0 is released and installed**; see "Handoff after 0.3.0" just below. Before that (job 2's display settings and job 5's themes built headless, see "The roadmap after 0.2.0"; ARM translation from Settings, built and not yet installed on hardware; control presets; Arch only, with packages for the AUR and an update check; a second app's crash fixed; 0.1.0 released; F8, button mapping, built;
 the history rewritten without personal details and pushed to a private
 GitHub repository). Read this first in a new session, then `CLAUDE.md`, `docs/api.md` and
 `docs/waydroid-integration.md` (§6 has the design rules, §7 the hardware
 verification log), and for the frontend `docs/frontend.md`.
+
+## After 0.4.2, not released (2026-12-20)
+
+Both need a changelog entry at the next version.
+
+- **The daemon leaves with a failure when a signal forwarder dies**
+  (GitHub issue 1): it left with 0, which `Restart=on-failure` doesn't
+  restart, so windows went stale until something activated it again.
+  `service::until_shutdown` holds both forwarders now. The properties'
+  one ending at all is a failure; the images' one only with an error or
+  a panic, since a backend without images ends it at once. Unit-tested,
+  and SIGTERM seen to still leave with 0 on a private bus; a forwarder's
+  death and systemd's restart after it not seen. The AppImage's own
+  daemon has no unit and is not restarted.
+- **pyclip for the clipboard** (the maintainer): Waydroid's clipboard
+  service starts only with the Python module pyclip. `python-pyclip`
+  (Arch's `extra`) and `wl-clipboard` are optional dependencies of the
+  three packages, and README, the wiki and packaging.md say what to
+  install beside the AppImage. Not installed on this machine by this
+  work, and a copy and paste not seen in the window.
 
 ## Handoff after 0.4.2 (2026-12-06)
 

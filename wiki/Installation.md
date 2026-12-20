@@ -68,6 +68,7 @@ makepkg -si
 |---|---|
 | [`android-tools`](https://archlinux.org/packages/extra/x86_64/android-tools/) | adb: uninstalling apps without Android's own dialog, hiding Android's navigation bar, and since 0.4.2 installing XAPK, APKS and APKM files, changing the screen density at once and muting Android while the window isn't in use |
 | [`nftables`](https://archlinux.org/packages/extra/x86_64/nftables/) | "Download apps over TCP" in Settings (Waydroid needs it anyway) |
+| [`python-pyclip`](https://archlinux.org/packages/extra/any/python-pyclip/) and [`wl-clipboard`](https://archlinux.org/packages/extra/x86_64/wl-clipboard/) | The clipboard between the desktop and Android: Waydroid's own clipboard service starts only with pyclip, which copies and pastes with wl-clipboard on Wayland. Restart Android after installing them |
 | [`gamemode`](https://archlinux.org/packages/extra/x86_64/gamemode/) | "GameMode while an app is open" in Settings (GameMode changes the processor's settings only for users in the group `gamemode`) |
 | [`ttf-rubik-vf`](https://aur.archlinux.org/packages/ttf-rubik-vf) (AUR) | The font the window is designed in |
 
